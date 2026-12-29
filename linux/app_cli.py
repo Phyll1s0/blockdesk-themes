@@ -11,6 +11,7 @@ import app_formats
 import app_registry as registry
 import app_transactions as tx
 import app_exports
+import icon_theme
 import native_export
 import palette
 
@@ -98,6 +99,16 @@ def make_parser():
     q=sub.add_parser("dashboard",help="Generate an offline read-only visual preview of the actual application plan")
     add_plan(q)
     q.add_argument("--output",required=True,type=Path)
+    for command in ("icons-plan", "icons-export"):
+        q=sub.add_parser(command,help="Review app-specific icon aliases" if command=="icons-plan" else "Export native Freedesktop icon theme with inherited fallback")
+        q.add_argument("source",type=Path)
+        if command=="icons-export":
+            q.add_argument("output",type=Path)
+            q.add_argument("--expect",help="Exact icons-plan digest if selecting application aliases")
+        q.add_argument("--look",choices=palette.MODES,required=True)
+        q.add_argument("--desktop-id",action="append",default=[],help="Explicit application desktop-entry ID (repeatable)")
+        q.add_argument("--inherit",default="hicolor",help="Existing parent icon theme name")
+        q.add_argument("--role",action="append",default=[],help="Override inferred role: desktop-id=known-glyph")
     q=sub.add_parser("sddm-lab",help="Run a disposable SDDM Qt6 test-mode background smoke (no authentication)")
     q.add_argument("scene",type=Path)
     q.add_argument("--binary",type=Path,help="Independently verified sddm-greeter-qt6 executable")
@@ -119,12 +130,15 @@ def bundle(scene, output):
         palette.studio(scene,output/"Studio.html",output/"palette.json",True)
         native_export.export(scene,output/"native")
         app_exports.export(doc,output/"apps")
+        for mode in palette.MODES:
+            icon_theme.export(doc,mode,output/"icons"/mode)
         (output/"README.md").write_text("""# ScenePack · Linux scene bundle
 
 Open Studio.html without a server or account. The native/ folder contains
 the fixed Plasma wallpaper and separate non-authenticating login background
 lab; see its README. The apps/ folder contains the same light/dark palette
-as native-format exports (review and opt in manually). Palette changes never
+as native-format exports (review and opt in manually). icons/ contains new
+Freedesktop icon themes with standard semantic glyphs and inherited fallback. Palette changes never
 replace the original scene or its assets.
 
 This command did not install anything. To make actual app config edits, run
@@ -136,7 +150,7 @@ transactions, not silently bundled into app configuration edits.
 """,encoding="utf-8")
     except BaseException as exc:
         raise ValueError(f"Bundle incomplete; inspect newly allocated directory {output}.") from exc
-    return {"path":str(output),"outputs":["Studio.html","palette.json","native/","apps/","README.md"],
+    return {"path":str(output),"outputs":["Studio.html","palette.json","native/","apps/","icons/","README.md"],
             "message":"Unified scene bundle generated; no configuration, system setting, or login was modified."}
 
 
@@ -181,6 +195,12 @@ def run(argv):
         return app_exports.export(colors_from(args.source),args.output)
     if cmd=="bundle":
         return bundle(args.scene,args.output)
+    if cmd in ("icons-plan","icons-export"):
+        doc=colors_from(args.source)
+        roles=_target_args(args.role)
+        if cmd=="icons-plan":
+            return icon_theme.plan(doc,args.look,args.desktop_id,args.inherit,roles)
+        return icon_theme.export(doc,args.look,args.output,args.desktop_id,args.inherit,roles,args.expect)
     if cmd=="sddm-lab":
         import sddm_lab
         return sddm_lab.smoke(args.scene,args.binary)

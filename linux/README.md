@@ -10,6 +10,7 @@
 | 色板工作室 | 本地抽取明暗色板、编辑、对比度校验、终端/编辑器与登录外观示意 |
 | 通用应用适配 | 8 个内置适配方式（Kitty/Ghostty/Alacritty/VS Code/VSCodium/Cursor/Foot 两种格式）及本地未知应用声明式映射；计划、应用、验证、撤销 |
 | 其他配件 | 导出 Konsole、KDE Color Scheme、Waybar、GTK3、Neovim 等原生颜色格式，不自动激活 |
+| 原生图标主题 | 24 种原创标准语义图标，陌生应用可选显式桌面项 Icon 名进行类别映射，未选图标继承原主题 |
 | Plasma 6 | 固定 QML 墙纸插件实验导出，原生实机尚未验证 |
 | 登录画面 | 独立 Qt Quick 背景实验台；实际 SDDM Qt6 test mode 已离屏验证，不接触认证，不部署 SDDM |
 | Finder、动态 Dock、真实锁屏 | 尚不支持，不修改对应 Linux 应用或系统配置 |
@@ -53,6 +54,10 @@ Chrome 导入返回导出目录。在 `chrome://extensions/` 打开开发者模�
 ```
 
 每个应用按明确的公开配置接口映射语义色板；陌生应用通过明确选择的真实配置、已有颜色字段和文档生成 `scene.adapter/1` JSON，不需要写插件程序。检测、预检、真实运行分开报告；不声称所有应用、私有 UI 自动兼容。检查、应用、撤销、开发与贡献见 **[通用应用适配器指南](APP_ADAPTERS.md)**。不要对尚未确认的实际配置执行 apply。
+
+还可以试用 [原生图标主题预览](demo/Tidal-Radio-Icon-Preview.html)：不需要应用私有 UI 接口，使用 Freedesktop 原生主题规范。未知应用经只读识别其自己声明的、可安全映射的图标名和类别，明确选择后生成新主题；原品牌图标文件并未更改，不支持主题解析的应用保留原图标。
+
+![Debian Chromium 实际渲染的统一原生图标预览](demo/Tidal-Radio-Icon-Preview.jpg)
 
 ## 配色工作室与实际 demo
 

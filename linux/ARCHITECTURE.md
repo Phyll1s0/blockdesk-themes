@@ -1,6 +1,6 @@
 # 景匣 Linux：从主题应用走向桌面环境
 
-**设计日期：2026-12-30。** 本分支真实交付：GNOME 42+ 静态日夜墙纸、Chrome 本地组件、双配色工作室、通用应用颜色适配器、10 种原生主题格式导出、固定的 Plasma 6 WallpaperItem 插件源码导出，以及不接收认证凭据的 Qt Quick 登录背景实验台。云机没有真实 GNOME/KDE/SDDM 会话；已在隔离 Qt 6.8.3 offscreen 软件渲染实际共享 QML 场景与登录背景实验台，实际 SDDM 0.21 Qt6 greeter 离屏 test-mode 加载/动画已验证；未验证真实桌面宿主/生产认证；以下锁屏、系统面板等仍是设计路线，不应误认为全部实现。
+**设计日期：2026-12-30。** 本分支真实交付：GNOME 42+ 静态日夜墙纸、Chrome 本地组件、双配色工作室、通用应用颜色适配器、10 种原生应用主题格式导出、Freedesktop 图标主题导出、固定的 Plasma 6 WallpaperItem 插件源码导出，以及不接收认证凭据的 Qt Quick 登录背景实验台。云机没有真实 GNOME/KDE/SDDM 会话；已在隔离 Qt 6.8.3 offscreen 软件渲染实际共享 QML 场景与登录背景实验台，实际 SDDM 0.21 Qt6 greeter 离屏 test-mode 加载/动画已验证；未验证真实桌面宿主/生产认证；以下锁屏、系统面板等仍是设计路线，不应误认为全部实现。
 
 ## 1. 选择系统层
 
@@ -66,6 +66,7 @@ Hyprland 原生 [hyprpaper](https://wiki.hypr.land/hypr-ecosystem/user/hyprpaper
 - native_export.py / native/：固定 renderer 生成器，导出声明式素材+可信 QML；Plasma/UI 与独立 greeter-background 实验台分开。下一阶段增设独立 renderer backend。
 - app_registry.py / app_formats.py：版本化 `scene.adapter/1`、桌面项与配置候选只读发现、语义色板映射、公开主题接口。未知应用通过明确选择的现有 JSONC/TOML/INI 颜色字段声明映射，拒绝任意代码、任意文件。
 - app_transactions.py：精确计划摘要、私有且耐久 journal、原子单文件写入/read-back、逆序恢复、受管字段冲突保护与保留独立手工改动。
+- icon_theme.py：固定原创图标几何、Freedesktop 原生主题导出，显式本地图标名选择和继承回退；不读取现有品牌资源或修改启动项。
 - app_exports.py：十种纯原生格式导出；app_dashboard.py：真实计划或隔离 fixture 的离线控制台；sddm_lab.py：独立无认证真实 greeter test mode。
 - 独立 GNOME desktop 与 Chrome 适配仍使用原事务；Plasma 6 桌面和 Hyprland 实际安装/运行控制后续接入。
 - 私有事务 journal + 内容地址缓存；未来为新 backend 增加 backend id、version、scope 记录，禁止跨环境混用。

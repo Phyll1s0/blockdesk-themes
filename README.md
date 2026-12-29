@@ -1,6 +1,6 @@
 # 景匣 ScenePack
 
-> Linux 预览版：GNOME 静态墙纸、通用应用颜色适配器（发现 → 声明式映射 → 计划 → 应用 → 读回 → 恢复）、10 种原生主题格式、Plasma 6 实验壁纸与 SDDM 测试模式背景。[Linux 使用说明](linux/README.md) · [通用适配器](linux/APP_ADAPTERS.md) · [交互控制中心 demo](linux/demo/Tidal-Radio-Control-Center.html) · [配色工作室 demo](linux/demo/Tidal-Radio-Studio.html)。以下是完整 macOS 版本。
+> Linux 预览版：GNOME 静态墙纸、通用应用颜色适配器（发现 → 声明式映射 → 计划 → 应用 → 读回 → 恢复）、10 种原生应用主题格式、可扩展 Freedesktop 图标主题、Plasma 6 实验壁纸与 SDDM 测试模式背景。[Linux 使用说明](linux/README.md) · [通用适配器](linux/APP_ADAPTERS.md) · [交互控制中心 demo](linux/demo/Tidal-Radio-Control-Center.html) · [配色工作室 demo](linux/demo/Tidal-Radio-Studio.html) · [原生图标 demo](linux/demo/Tidal-Radio-Icon-Preview.html)。以下是完整 macOS 版本。
 
 [下载景匣 1.3.1 · Apple 芯片](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.3.1/ScenePack-Mac-arm64.zip) · [创作 Skill](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.3.1/scene-pack.zip) · [潮汐电台主题包](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.3.1/Tidal-Radio.scenepack) · [离线演示](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.3.1/Tidal-Radio.html)
 

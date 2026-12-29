@@ -48,6 +48,8 @@ def discover(environ=None, which=None, display_manager=None):
              detail="apps discover/inspect/draft-adapter/plan/apply/verify/undo；检测不等于运行时兼容"),
         dict(id="app-theme-exports", status="available", scope="export",
              detail="明暗十种主题格式；不自动激活"),
+        dict(id="freedesktop-icon-theme", status="available", scope="export",
+             detail="原生标准图标与显式选中的 app icon 名映射；未选项继承指定父主题，不改启动项"),
         dict(id="plasma-panel-theme", status="experimental-export", scope="user-shell",
              detail="KColorScheme 颜色文件可导出；Plasma Style/面板布局尚未自动管理"),
         dict(id="layer-shell-renderer", status="planned", scope="user-shell",

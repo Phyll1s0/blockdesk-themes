@@ -66,7 +66,7 @@
 ./linux/scenepack apps bundle Tidal-Radio.scenepack radio-bundle
 ```
 
-该命令只导出新目录。不在不同后端（GNOME、Chrome、应用配置、权限隔离的登录实验）假装一次事务已经完成。
+该命令只导出新目录（包括明暗两个原生图标主题）。不在不同后端（GNOME、Chrome、应用配置、权限隔离的登录实验）假装一次事务已经完成。
 
 ## 3. 为从未见过的应用增加映射
 
@@ -127,7 +127,25 @@ EOF
 - 配置通过完整解析、精确编辑源文本及再次语义验证；不重新格式化整个 JSONC 文档。包含/继承导致未知覆盖行为时，适配应拒绝或仅导出。不会提供任意外部文件执行、hook、注入、主题包自带代码。
 - 每个本地描述符显式传入。共享 JSON 描述符前核对没有个人路径或敏感数据；未经真实应用版本测试，标记 fixture-only。希望加入内置 registry 的贡献请提供官方文档、真实应用版本、最小脱敏 fixture、预览/应用/原样撤销和保留其它字段的测试，必要时记录运行时结果。
 
-## 4. 故障恢复、性能与边界
+## 4. 系统图标配件：不认识的应用也可沿用同一视觉语义
+
+[原生图标预览](demo/Tidal-Radio-Icon-Preview.html) 中的 24 个标准角色覆盖文件夹/设备/终端/编辑器/设置等，以及一个合成的陌生应用 Scene Notes。这是实际生成的 SVG，不是复制现有应用 logo。所有 SVG 由固定原创几何和经过对比度校验的色板组成，未使用任何应用提供的图像数据。
+
+原生 KDE、GNOME 或其他实现 Freedesktop icon theme lookup 的桌面，以应用 `.desktop` 的 `Icon` 符号名选择图标。景匣只读取你明确选定的桌面项，识别可安全映射且与桌面项 ID 相符的图标名，从公开 `Categories` 推断角色；不读取或执行 `Exec`，不修改原桌面项、真实品牌图标或程序。绝对路径、通用/共享/安全状态图标、隐藏项、符号链接及名称不匹配的项 fail closed。用户可以用 `--role` 覆盖预选角色（仅固定 glyph，不让描述符传入 SVG 代码）。
+
+```sh
+# 先检查 apps discover 中的精确 desktop-entry ID；用已有图标主题作为父主题。
+./linux/scenepack apps icons-plan palette.json --look dark --inherit Adwaita \
+  --desktop-id org.example.SceneNotes.desktop
+./linux/scenepack apps icons-export palette.json radio-icons --look dark --inherit Adwaita \
+  --desktop-id org.example.SceneNotes.desktop --expect '<icons-plan.digest>'
+# 也可以完全不选应用，仅导出系统语义图标；默认继承 hicolor。
+./linux/scenepack apps icons-export palette.json radio-icons-standard --look light --inherit hicolor
+```
+
+这里 Scene Notes 是虚构 fixture，替换为本机真实桌面项；父主题请按本机当前原生设置修改。生成 `index.theme`、SVG、计划与摘要、可离线打开的 Icon-Preview.html。使用前先阅读输出 README；如愿意试用，由用户自己安装到一个新的 `~/.local/share/icons/ScenePack-...` 目录，进入原生外观设置选择。先选回原主题再删除新增目录即可。未选图标继承指定父主题及 hicolor；不支持主题解析的应用不会改变。**实测真实 GTK3 icon lookup、SVG rasterization，陌生应用符号名命中自有主题、未选项实际来自合成父主题，两种色板通过。** Plasma 原生 UI 选择、GNOME 图标系统实际效果、各私有 UI 仍待实机验证。规范：[Icon Theme](https://specifications.freedesktop.org/icon-theme/latest/) · [Desktop Entry](https://specifications.freedesktop.org/desktop-entry/latest-single/) · [标准图标命名](https://specifications.freedesktop.org/icon-naming/)。
+
+## 5. 故障恢复、性能与边界
 
 计划绑定 XDG root、解析器与描述符、所选配色、输入字节 SHA256、文件身份/权限。每个事务最多 16 份现存配置，每份最大 512 KiB。应用前重建计划，过期计划拒绝写入。日志、原文件备份和拟写入文件在 XDG_STATE_HOME/scenepack/apps-v1 私有目录（0700/0600）；每次写入同目录临时文件并原子替换，fsync，读回；故障逆向恢复可恢复项，保留冲突。中断后先 history/verify，再 undo。日志保留了完整原配置（可能私密），不要复制给别人。日志不会自动清空；如不再需要恢复，可由用户自行管理该私有目录。不要用 sudo。
 
@@ -139,14 +157,14 @@ EOF
 | SDDM 0.21 Qt6 | 真实 greeter `--test-mode` 离屏加载图片且有动画 | 生产登录、真实用户/账号/认证、锁屏，均不修改 |
 | Kitty、Foot、Neovim、GTK3 | 上表真实配置解析/色组读回 | 都不等于每个应用的整套 GPU/UI 兼容 |
 
-## 5. 参考公开主题接口
+## 6. 参考公开主题接口
 
 - [Kitty 配置](https://sw.kovidgoyal.net/kitty/conf/) · [Ghostty 配置](https://ghostty.org/docs/config/reference) · [Alacritty man page](https://github.com/alacritty/alacritty/blob/master/extra/man/alacritty.5.scd)
 - [VS Code 主题色](https://code.visualstudio.com/api/references/theme-color) · [Foot 旧版手册](https://manpages.debian.org/trixie/foot/foot.ini.5.en.html) / [现代手册](https://manpages.debian.org/testing/foot/foot.ini.5.en.html)
 - [Konsole 颜色方案](https://docs.kde.org/stable_kf6/en/konsole/konsole/profiles.html) · [KDE 主题规范](https://develop.kde.org/docs/plasma/theme/theme-details/) · [KColorScheme](https://api.kde.org/kcolorscheme.html)
 - [Waybar 样式](https://github.com/Alexays/Waybar/blob/master/man/waybar-styles.5.scd.in) · [GTK3 CSS](https://docs.gtk.org/gtk3/css-overview.html) · [Neovim colorscheme](https://neovim.io/doc/user/syntax.html#%3Acolorscheme) · [SDDM theming](https://github.com/sddm/sddm/blob/develop/docs/THEMING.md)
 
-## 6. 可复现测试与演示
+## 7. 可复现测试与演示
 
 ```sh
 /usr/bin/python3 -I -B -m unittest discover -s tests -p 'test_*.py'
