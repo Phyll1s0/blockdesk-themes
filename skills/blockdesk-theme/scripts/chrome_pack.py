@@ -7,7 +7,7 @@ import shutil
 from tempfile import TemporaryDirectory
 
 SKILL = Path(__file__).resolve().parents[1]
-VERSION = "0.9.0"
+VERSION = "0.10.0"
 
 def rgb(value):
     return [int(value[i:i+2],16) for i in (1,3,5)]
@@ -56,7 +56,7 @@ def export_chrome(skin, output, orbit_png=None, gallery="auto"):
             "theme":{"colors":colors, "images":{"theme_ntp_background":"scene.png"},
                      "properties":{"ntp_background_alignment":"center","ntp_background_repeat":"no-repeat"}}
         })
-        (theme/"scene.png").write_bytes((art/"frequency.png").read_bytes() if collection else png)
+        (theme/"scene.png").write_bytes((art/"teahouse.png").read_bytes() if collection else png)
         for component,label,files in [
             ("newtab","新标签页",["index.html","style.css","tab.js"]),
             ("google-site","Google 搜索外观",["site.css","home.css","results.css"])
@@ -79,10 +79,10 @@ def export_chrome(skin, output, orbit_png=None, gallery="auto"):
                     shutil.copyfile(template/file,dest/file)
             (dest/"palette.css").write_text(css,encoding="utf-8")
             if collection and component=="newtab":
-                for src,dst in [("afterlight","scene"),("skyport","skyport"),("frequency","frequency"),("teahouse","teahouse"),("eclipse","eclipse")]:
+                for src,dst in [("teahouse","scene"),("eclipse","eclipse")]:
                     shutil.copyfile(art/(src+".png"),dest/(dst+".png"))
             elif collection:
-                shutil.copyfile(art/"skyport.png",dest/"scene.png")
+                shutil.copyfile(art/"eclipse.png",dest/"scene.png")
             else:
                 (dest/"scene.png").write_bytes(png)
         shutil.copyfile(SKILL/"chrome"/"README.md",package/"README.md")

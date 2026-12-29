@@ -34,6 +34,14 @@ if ["--theme","--check-skin","--apply-skin","--preview","--undo-theme"].contains
 }else if mode != "--verify" && mode != "--icons"{
     Skin.current=SkinStore.get() ?? .lake
 }
+if mode=="--finder-folders"{
+    guard args.count==3,["on","off"].contains(args[2]) else{fail("使用 --finder-folders on 或 off")}
+    do{
+        let count=try FinderFolders(home:fm.homeDirectoryForCurrentUser).sync(enabled:args[2]=="on")
+        print("Finder",args[2],count)
+        exit(0)
+    }catch{fail(error.localizedDescription)}
+}
 guard let picture=try? Skin.current.picture() else{fail("缺少工坊底图")}
 func artData(size:NSSize, paint:()->Void)throws ->Data{
     let w=Int(size.width),h=Int(size.height)
@@ -51,12 +59,13 @@ func writeArt(_ file:URL, size:NSSize, paint:()->Void)throws {
 }
 // All testing/export modes are offline, independent of the running desktop.
 if args.count==3 && args[1]=="--icons" {
+    Skin.current=Skin.sixth ?? .orbit
     let folder=URL(fileURLWithPath:args[2])
     for v in [16,32,128,256,512]{for scale in [1,2]{
         let w=CGFloat(v*scale),sz=NSSize(width:w,height:w)
         let n="icon_\(v)x\(v)"+(scale==1 ? "":"@2x")+".png"
         try writeArt(folder.appendingPathComponent(n),size:sz){
-            drawArtifact("chest",in:.init(origin:.zero,size:sz),phase:0,time:Date())
+            TapeRail().appIcon(in:.init(origin:.zero,size:sz))
         }
     }}
     exit(0)
@@ -92,7 +101,7 @@ if preview || (args.count==3 && args[1]=="--verify") {
         NativeMark.drawEdge(.init(x:0,y:0,width:500,height:3),skin)
         badge.draw(in:.init(x:round(250-badge.size.width/2),y:6,width:badge.size.width,height:badge.size.height))
     }
-    let test=output.appendingPathComponent("试用工作台",isDirectory:true)
+    let test=output.appendingPathComponent("示例目录",isDirectory:true)
     for part in ["笔记","项目","影像","声音"]{try fm.createDirectory(at:test.appendingPathComponent(part),withIntermediateDirectories:true)}
     let case1=LakeCabinet(root:test,onClosed:{})
     try case1.renderPreview(test,to:output.appendingPathComponent("储物柜.png"))

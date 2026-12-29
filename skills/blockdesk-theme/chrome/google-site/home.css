@@ -1,65 +1,118 @@
-/* Keep the native account strip on its own background. This layer starts
-   below it, stays behind the page, and disappears if results replace home
-   without a full navigation. Never insert images into the search form. */
+/* Only the Google homepage. The artwork spans the viewport even where
+   Google paints a second page around the form. Keep native popup surfaces. */
 @media (forced-colors: none) {
   body:has(form#tsf, form[role="search"][action="/search"]):not(:has(#rso, #top_nav, #res)) {
-    isolation: isolate;
-    --bd-scene-top: 64px;
-    --bd-stripe: 6px;
-  }
-
-  body:has(form#tsf, form[role="search"][action="/search"]):not(:has(#rso, #top_nav, #res))::before {
-    content: "";
-    position: fixed;
-    inset: var(--bd-scene-top) 0 0;
-    z-index: -1;
-    pointer-events: none;
-    background:
-      repeating-linear-gradient(116deg,
-        var(--accent) 0 14px, var(--base) 14px 20px,
-        var(--accent) 20px 34px, var(--base) 34px 40px,
-        var(--signal) 40px 46px, var(--base) 46px 52px)
-        top / 100% var(--bd-stripe) no-repeat,
-      repeating-linear-gradient(116deg,
-        var(--signal) 0 16px, var(--base) 16px 22px,
-        var(--ink) 22px 30px, var(--base) 30px 36px)
-        bottom / 100% var(--bd-stripe) no-repeat,
-      radial-gradient(ellipse 55% 58% at 50% 39%, rgb(0 0 0 / 66%), transparent),
-      linear-gradient(rgb(0 0 0 / 26%), rgb(0 0 0 / 14%) 55%, rgb(0 0 0 / 64%)),
-      url("chrome-extension://__MSG_@@extension_id__/scene.png") center / cover no-repeat,
-      var(--base);
-  }
-
-  /* Native Google action buttons only. Avoid menus, accounts and suggestions. */
-  form#tsf input[type="submit"]:is([name="btnK"], [name="btnI"]) {
-    background: var(--accent) !important;
-    color: var(--base) !important;
-    border-color: var(--base) !important;
-    border-radius: 5px !important;
-    box-shadow: 0 0 0 2px var(--base), 3px 4px 0 1px var(--signal) !important;
-    font-weight: 700 !important;
-  }
-
-  form#tsf input[type="submit"]:is([name="btnK"], [name="btnI"]):is(:hover, :focus-visible) {
-    background: var(--ink) !important;
-    box-shadow: 0 0 0 2px var(--base), 3px 4px 0 1px var(--accent) !important;
-  }
-
-  #SIvCob {
-    background-color: var(--surface) !important;
-    color: var(--ink) !important;
-    border-radius: 6px;
-    box-shadow: 0 0 0 4px var(--surface);
-  }
-
-  #SIvCob a {
-    color: var(--accent) !important;
-  }
-}
-
-@media (forced-colors: none) and (max-width: 640px) {
-  body:has(form#tsf, form[role="search"][action="/search"]):not(:has(#rso, #top_nav, #res)) {
-    --bd-scene-top: 60px;
-    --bd-stripe: 4px;
+    isolation:isolate;
+    --bd-white:#f6f4ff;
+    --bd-glass:rgba(13,14,33,.78);
+    --bd-line:rgba(216,220,255,.22);
+    background-color:#111123 !important;
+    color:var(--bd-white);
+    &::before {
+      content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
+      background:
+        linear-gradient(180deg,rgba(7,8,24,.80),rgba(7,8,24,.12) 26%,rgba(7,8,24,.06) 65%,rgba(7,8,24,.88)),
+        radial-gradient(ellipse 44% 42% at 50% 45%,rgba(12,13,39,.58),transparent),
+        url("chrome-extension://__MSG_@@extension_id__/scene.png") center / cover no-repeat, #101125;
+    }
+    /* Keep native controls and actions intact. */
+    & > :where(div,main):not([role="dialog"],[role="menu"],[popover]),
+    & :where(div,main,section):has(form#tsf,form[role="search"]),
+    & :where(header,footer,aside,nav,[role="banner"],[role="navigation"],[role="contentinfo"],#gb,#footer,#fbar,.fbar,.L3eUgb,.o3j99,.c93Gbe,.KxwPGc,.uU7dJb),
+    & :where(.c93Gbe,#footer,#fbar,[role="contentinfo"],footer,.fbar) :where(div,section) {
+      background-color:transparent !important;
+      border-color:transparent !important;
+      box-shadow:none !important;
+    }
+    & :where(#gb,#gb a,header a,footer,footer a,footer div,.c93Gbe,.c93Gbe a,.c93Gbe div,.KxwPGc,.KxwPGc a,.uU7dJb,#fbar a,[role="contentinfo"],[role="contentinfo"] a,#SIvCob) {
+      color:var(--bd-white) !important;text-shadow:0 1px 4px #050716;
+    }
+    & :where(#gb,header) :where(svg,[role="button"]):not([role="dialog"] *) {
+      color:var(--bd-white) !important;fill:currentColor;
+    }
+    & :where(aside,nav,[role="navigation"]):not([role="dialog"] *) :where(a,button,[role=button]) {
+      color:var(--bd-white) !important;
+    }
+    & :where(#SIvCob a,footer a:hover,#gb a:hover) {color:#b7fcff !important}
+    & #SIvCob {background:none !important;box-shadow:none !important}
+    & :is(form#tsf,form[role="search"]):not(:has(.RNNXgb)) {box-shadow:none!important}
+    & :is(form#tsf,form[role="search"]) :is(.RNNXgb,.A8SBwf:not(:has(.RNNXgb))) {
+      box-shadow:0 0 0 1px #dadfff61,0 6px 24px #03041747 !important;
+    }
+    & :is(form#tsf,form[role="search"]):focus-within :is(.RNNXgb,.A8SBwf:not(:has(.RNNXgb))) {
+      box-shadow:0 0 0 2px #c2f7ff,0 6px 28px #05051863 !important;
+    }
+    & :where(input[name="btnK"],input[name="btnI"]) {
+      color:var(--bd-white) !important;background:var(--bd-glass) !important;
+      border:1px solid var(--bd-line) !important;border-radius:16px !important;
+    }
+    /* The compact side rail in the conversational layout has no navigation
+       role. Identify its home link, not a fixed screen width or locale. */
+    & :is(div,section,aside,nav,header):has(a[href*="/webhp"]):not(:has(form)),
+    & :is(div,section,aside,nav):has(> a[href*="/webhp"]) > div {
+      background:transparent!important;box-shadow:none!important;
+      border-color:transparent!important;
+    }
+    & :is(div,section,aside,nav):has(a[href*="/webhp"]):not(:has(form)) :is(button,[role="button"],svg):not(a *,[role=dialog] *,[role=menu] *) {
+      color:var(--bd-white)!important;
+    }
+    & :where(div,footer):has(a[href*="policies.google.com/privacy"]):not(:has(form)) :where(div,span) {
+      color:var(--bd-white)!important;text-shadow:0 1px 4px #050716;
+    }
+    & :is(form#tsf,form[role=search]) :is(.RNNXgb,.A8SBwf:not(:has(.RNNXgb))) {
+      background:rgba(14,14,32,.92)!important;color:var(--bd-white)!important;
+      border-color:transparent!important;
+    }
+    & .RNNXgb :is(div,span,button,textarea,input[type=text],[role=button],svg):not([role=dialog] *,[role=menu] *,[role=listbox] *,[role=tooltip] *,.aajZCb *) {
+      color:var(--bd-white)!important;caret-color:#adfaff!important;
+    }
+    & .RNNXgb :is(textarea,input[type=text],div:has(textarea)) {background-color:transparent!important}
+    & .RNNXgb :is(textarea,input)::placeholder {color:#d5d8e6!important}
+    & .RNNXgb svg:not([role=dialog] *,[role=menu] *,[role=listbox] *) {fill:currentColor!important}
+    & :is(form#tsf,form[role=search]) :is([aria-pressed],button,[role="button"],a[href]):not(.RNNXgb *,.aajZCb *,[role=listbox] *,[role=menu] *,[role=dialog] *,[role=tooltip] *,[aria-haspopup]),
+    & .RNNXgb :is([aria-pressed],button[aria-pressed]) {
+      background:var(--bd-glass)!important;border-color:var(--bd-line)!important;
+      color:var(--bd-white)!important;box-shadow:inset 0 0 0 1px var(--bd-line)!important;
+    }
+    & :is(form#tsf,form[role=search]) :is([aria-pressed],button,[role="button"]) :is(div,span,svg):not([role=listbox] *,[role=menu] *,[role=dialog] *,[role=tooltip] *,[role=option] *) {
+      color:inherit!important;
+    }
+    & :is(form#tsf,form[role=search]) :is([aria-pressed],button,[role=button]):is(:hover,:focus-visible,[aria-pressed=true]):not(.aajZCb *,[role=listbox] *,[role=menu] *,[role=dialog] *) {
+      background-color:#414364!important;color:#c0fbff!important;
+    }
+    /* Some variants paint the rail and mode chip on a nested element
+       or pseudo-element instead of the control. */
+    & :has(a[href*="/webhp"]):not(:has(form)) :is(div,section,span,button,[role=button]):not([role=menu] *,[role=dialog] *,[role=menu],[role=dialog],[role=tooltip]),
+    & :has(a[href*="/webhp"]):not(:has(form))::before,
+    & :has(a[href*="/webhp"]):not(:has(form))::after,
+    & :has(a[href*="/webhp"]):not(:has(form)),
+    & .RNNXgb :is(div,span,button,a,[role=button]):not(.aajZCb *,[role=menu],[role=dialog],[role=tooltip],[role=dialog] *,[role=menu] *),
+    & .RNNXgb :is(div,button,a,[role=button]):not([role=dialog] *,[role=menu] *)::before,
+    & .RNNXgb :is(div,button,a,[role=button]):not([role=dialog] *,[role=menu] *)::after {
+      background-color:transparent!important;
+    }
+    & .RNNXgb :is([aria-pressed],[aria-checked],[role=switch]) {
+      background:#37364c!important;color:#f6f4ff!important;
+    }
+    & .RNNXgb :is([aria-pressed=true],[aria-checked=true]) {
+      background:#454681!important;box-shadow:inset 0 0 0 1px #acfcff!important;
+    }
+    & :has(a[href*="/webhp"]):not(:has(form)) :is(button,[role=button]):is(:hover,:focus-visible) {
+      background-color:#3a3960!important;
+    }
+    /* The suggestion panel opens below the field. Let Google handle the
+       items, selection and focus. Respect keyboard as well as pointer input. */
+    & :is(form#tsf,form[role=search]) :is(.aajZCb,[role=listbox],div:has([role=listbox]):not(:has(textarea,input[name=q]))) {
+      color:var(--bd-white)!important;background-color:#191a30!important;
+      border-color:var(--bd-line)!important;
+    }
+    & :is(form#tsf,form[role=search]) :is(.aajZCb,[role=listbox]) :is(ul,li,div,span,b,a,button,[role=option]) {
+      background-color:transparent!important;color:var(--bd-white)!important;
+      border-color:var(--bd-line)!important;
+    }
+    & :is(form#tsf,form[role=search]) :is(.aajZCb,[role=listbox]) :is(.sbhl,[role=option]:is(:hover,[aria-selected=true]),li:hover) {
+      background-color:#3e4161!important;color:#d6fbff!important;
+    }
+    & :is(form#tsf,form[role=search]) :is(.aajZCb,[role=listbox]) :is(a,[role=button]) {color:#b1eefb!important}
   }
 }

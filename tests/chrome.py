@@ -71,7 +71,14 @@ class ChromeExport(unittest.TestCase):
         css = (page / "style.css").read_text(encoding="utf-8")
         images = set(re.findall(r'url\([\'"]?([^\'")]+)[\'"]?\)', css))
         self.assertEqual(images, {p.name for p in page.glob("*.png")})
-        self.assertGreaterEqual(len(images), 5)
+        self.assertEqual(images, {"scene.png","eclipse.png"})
+        art = TOOL.parents[1] / "chrome" / "art"
+        self.assertEqual({p.name for p in art.glob("*.png")}, {"teahouse.png", "eclipse.png"})
+        self.assertEqual(digest(page / "scene.png"), digest(art / "teahouse.png"))
+        self.assertEqual(digest(page / "eclipse.png"), digest(art / "eclipse.png"))
+        self.assertEqual(digest(out / "google-site" / "scene.png"), digest(page / "eclipse.png"))
+        self.assertNotIn(".shade:after", css)
+        self.assertIn("['tea','eclipse']", (page / "tab.js").read_text(encoding="utf-8"))
         self.assertEqual(len({digest(page / file) for file in images}), len(images))
 
         site = manifests["google-site"]
@@ -94,6 +101,9 @@ class ChromeExport(unittest.TestCase):
                 self.assertNotRegex(css, r"@import|https?://")
                 if file == "home.css":
                     self.assertIn("chrome-extension://__MSG_@@extension_id__/scene.png", css)
+                    self.assertRegex(css, r"position:\s*fixed;\s*inset:\s*0;")
+                    for key in ["[role=listbox]", "[aria-selected=true]", ":focus-within", "forced-colors: none"]:
+                        self.assertIn(key, css)
                 else:
                     self.assertNotIn("url(", css)
 

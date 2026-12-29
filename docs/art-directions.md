@@ -1,22 +1,17 @@
-# 新标签页画廊
+# 茶楼与日蚀
 
-每次打开新标签页换一幅画。搜索框的位置保持不变，按钮、阴影和画面焦点跟着场景调整。右上角的双箭头换图，四角图标收起搜索框和时钟。
+两幅插画都把左侧留给搜索框。茶楼用薄荷绿和朱红，日蚀用紫色和冷青色。[Chrome 组件](chrome.md)会随画面调整按钮和阴影。
 
-| 茶楼街景 | 日蚀 |
+| [茶楼街景](../skills/blockdesk-theme/chrome/art/teahouse.png) | [日蚀](../skills/blockdesk-theme/chrome/art/eclipse.png) |
 | --- | --- |
 | ![茶楼街景](../skills/blockdesk-theme/chrome/art/teahouse.png) | ![日蚀](../skills/blockdesk-theme/chrome/art/eclipse.png) |
-| 耳机猫 | 云上列车 |
-| ![耳机猫](../skills/blockdesk-theme/chrome/art/frequency.png) | ![云上列车](../skills/blockdesk-theme/chrome/art/skyport.png) |
-| 海上雨夜 | [安装方法](chrome.md) |
-| ![海上雨夜](../skills/blockdesk-theme/chrome/art/afterlight.png) | ![新标签页](chrome.png) |
 
-## 参考
+## 构图参考
 
-- [首发主视觉](https://blog.playstation.com/2024/06/28/zenless-zone-zero-debuts-on-ps5-july-4-details-on-combat-new-area-and-characters-unveiled/)用黄色斜线串起前后景。耳机猫用裁切的唱片、耳罩和撞色轮廓形成类似的方向感。
-- [2.0 卫非地市集](https://blog.playstation.com/2025/05/23/zenless-zone-zero-version-2-0-launches-on-june-6/)将红柱、绿色墙砖和扇形招牌放进现代街区。茶楼改用斜坡视角，从遮阳篷下望向街角。
-- [PlayStation 游戏画廊](https://www.playstation.com/en-us/games/zenless-zone-zero/)中，城市上空的巨大暗球和风暴里低饱和的建筑，分别启发了日蚀的尺度和海上雨夜的冷暖对比。云上列车让桥梁、车厢与远处城市沿对角线展开。
+- [卫非地市集](https://blog.playstation.com/2025/05/23/zenless-zone-zero-version-2-0-launches-on-june-6/)的红柱、绿色墙砖和扇形招牌给了茶楼配色灵感。画面从遮阳篷下望向斜坡上的街角。
+- [PlayStation 游戏画廊](https://www.playstation.com/en-us/games/zenless-zone-zero/)里的巨型天象启发了日蚀的构图。屋顶上穿红衣的骑手让城市和天空显得更辽阔。
 
-官方图片只用于参考。随包插画使用内置 ImageGen 制作，未打包游戏截图、人物立绘或官方标识。
+官方图片仅供参考。两幅插画均由内置 ImageGen 生成，包内未包含游戏截图、人物立绘或官方标识。
 
 ## 生成提示词
 
@@ -40,46 +35,4 @@ In the lower right third, on the sharp tip of a raised dark industrial rooftop, 
 Asymmetric composition: sky phenomenon centered at 81 percent across and 3 percent down. Brightest light at 73 percent across. The left 40 percent is a broad low-contrast, deep indigo shadow from a close overhead motorway viaduct and a few shadowed distant skyscrapers. Keep the left center dark, still, simple and restful. Use a sweeping diagonal of the bridge to guide the eye into the mist, no division or panel.
 Visual treatment: Masterful hand-painted contemporary East Asian animated film background art. Graphic shapes, crisp cel-shaded key art, bold light-against-dark silhouettes, finely inked architectural detail and loose luminous clouds, rich atmospheric perspective. A focused palette of midnight indigo, soft white concrete, lilac, vivid electric violet, one radiant hairline of mint cyan along the black planetary rim and a single pinpoint splash of vermilion at the courier. Poetic and ominous. Negative space is essential.
 Absolutely NO writing of any kind, no letters, numbers, glyphs, pseudo-text, signage, logos, watermark, framing, interface, HUD, game assets or recognizable characters. No starfield, no cyberpunk billboards, no extra moons, no fireball, no giant character portrait, no neon clutter. Original environment and figure design.
-```
-
-### 耳机猫
-
-```text
-## Initial artwork
-
-Use case: stylized-concept
-Asset type: a single full-bleed opaque 16:9 widescreen poster artwork for a browser wallpaper. Pure art, absolutely no writing.
-Primary request: A fiercely graphic, impeccably art-directed underground music and streetwear screen print, with the punch of a handmade die-cut skateboard sticker. One original, cool short-haired white cat with a few large, asymmetric ink-black patches. Close portrait, clean left-facing profile, one sharp half-lidded chartreuse eye and a self-possessed expression, triangular ears, cream whiskers flying back. The cat wears a massive pair of vermilion orange-red over-ear headphones with a sculpted headband, a huge cushioned earcup and black rubber trim, completely blank undecorated shells. Clear cat anatomy, a bold silhouette, and powerful thick tapering black brush contours. No clothes, no human body. A single oversized glossy black vinyl record sits behind the headphone and cat silhouette on the right, its concentric circular grooves and acid yellow-green arcs creating an unforgettable rhythm of stark geometric shapes.
-Framing: Extremely asymmetrical panoramic landscape composition. Concentrate the cat's face and headphones within the rightmost third, especially between 70% and 92% of canvas width. Keep the cat’s nose to the right of 66% of the frame, ear tips well inside the top edge, eye near 76% across. Crop the shoulder at the lower right. Frame the silhouette with a broad, irregular warm ivory cut-paper contour, with a flat acid-lime burst behind it and the record cropped by the right edge. The remaining left two-thirds is open matte near-black paper with generous breathing room. At the extreme left edge only, cut two or three oversized flat diagonal slashes of electric chartreuse, warm cream and vermilion in from outside the frame, irregularly cropped, with a few bold halftone patches. Leave the middle completely clear and dark. Keep the entire rectangle from x=22% to 65%, y=15% to 73% quiet near-black paper, with only a subtle fine dry-ink texture. This should feel like one coherent designed artwork, with a strong silhouette legible at thumbnail size.
-Medium and palette: Limited four-ink screen printing, rich soft black, fluorescent acid yellow-green, hot red-orange and muted warm oatmeal paper white. Large areas of solid color, coarse round Ben-Day dots in selected shadow planes, tactile dry ink, slight edge misregistration and subtle paper grain. Angular subtractive comic shading, compact iconic forms, fashion-forward editorial illustration with the boldness of an independent record sleeve. Flat, striking, confident and precise.
-Constraints: No letters, words, numbers, lettering fragments, typographic shapes, pseudo-writing, graffiti tags, slogans, stamps, badges, branding, logos, watermarks, writing on the record or headphones, web interface or search bar anywhere. No people, other animals, extra subjects or scenery. Avoid 3D, photorealism, gradients, visual clutter, photomockups, poster frames or borders.
-
-## Final composition adjustment using the initial artwork
-
-Use case: precise-object-edit
-Asset: A single full bleed 16:9 wallpaper.
-Image 1 is the edit target. Retain this exact original hand-printed cat, orange-red headphones, vinyl record, lime glow, left diagonal edge marks, and black grainy paper. Fix the empty-space composition. This wallpaper needs about twice as much open black space as now. SCALE DOWN THE ENTIRE CAT, RECORD AND LIME SHAPE TOGETHER to about 58 percent of their current size and PIN THIS SMALLER STICKER TO THE LOWER RIGHT EDGE. The cat must now fit completely into the RIGHTMOST THIRD ONLY. Leave plenty of blank black paper ABOVE the cat. Keep its ears comfortably inside the frame, the head slightly below the upper right corner, its bare shoulders touching the bottom right, and the vinyl extending to the rightmost edge. The cat's nose, whiskers and all yellow burst points must be entirely to the RIGHT of the two-thirds line. Continue the textured black ink of the existing background across the whole middle so a very large expanse of beautiful inky black paper fills 70% of the full canvas. No bright marks in the center. Do not change the diagonal colored slashes at the extreme left margin. Preserve the exact illustration character, sharp expressive eye, black-and-white coat, tactile screenprint grain, warm paper accents, chunky contours and bold halftone print. Do not add any new elements. No text, icons, lettering, numbers, people, logos or interface.
-```
-
-### 云上列车
-
-```text
-Use case: stylized-concept
-Asset type: one original high-resolution opaque 16:9 widescreen landscape illustration, full bleed to every edge, a clean wallpaper for later compositing.
-Primary request: The last express through a floating city on the longest day of summer. An exhilarating outdoor view high above the cloud sea. Pure youthful freedom, the feeling of being lifted by a powerful warm updraft. A meticulously hand-painted Japanese animation background with confident fine ink outlines, purposeful graphic cel shadows, lovely brushwork in the clouds, and striking color design.
-Composition: An asymmetric, ultra-deep view out from an open rooftop. Reserve the central 48% of the canvas width from about 16% to 65% of frame height as beautifully luminous yet comparatively dark uncluttered indigo-blue sky, a quiet natural expanse with only the faintest gradients for a legible future overlay. No objects, buildings, train, flags, contrails, brilliant cloud edges or sun in this central area. No overlays of any sort in the artwork itself. All high contrast shapes and most detail belong at the far sides, upper right and bottom. Let the cloud sea, city and the far horizon recede in many atmospheric layers along the bottom quarter. Keep the composition natural without an artificial dark patch, vignette or box.
-Subject: In the upper-right third a distinctive warm ivory electric sky train with a deep ink-blue windshield and a tangerine stripe rounds an elevated sea-green steel railway sweeping in from the right edge toward a suspended city on the far right. Articulate the foreshortened train cars, illuminated windows, open lattice trusses, rails, rivets and arching structural supports with beautiful precision. Keep the train and rails to the right of center, a clear focal silhouette against enormous glowing cumulonimbus cloud towers. Slender orange and golden yellow towers with aerials, open terraces, cable lines and small connecting sky bridges rise out of banks of mist along both outer edges. A scattering of small, wind-whipped triangular saffron, vermilion and turquoise fabric pennants on the far left flutter upwards into frame, streaming on taut diagonal cords. A few delicate curls of vapor catch the wind. Tiny suspended neighborhoods miles below create breathtaking scale.
-Lighting: A vivid late summer sunset breaking through the far right clouds, molten apricot rim light, peach-pink cloud tops with cool periwinkle and ultramarine undersides. Deep saturated indigo sky, teal metalwork, dark blue-green foreground shadows and selective sunlit yellow-orange accents. Luminous reflected highlights, exquisite atmospheric perspective, controlled bloom, crisp art direction. Lively, warm, inviting, spacious.
-Constraints: Completely original environment and train design. No people, characters, faces, animals, readable words, letters, numbers, type, signs, logos, brand symbols, emblems, watermarks, webpage, search bar, user interface, frames, borders or interior. No photorealism, plastic 3D rendering or collage.
-```
-
-### 海上雨夜
-
-```text
-Use case: stylized-concept
-Asset type: one full-bleed 16:9 widescreen illustrated wallpaper, landscape 2048 by 1152, entirely text-free.
-A Japanese urban anime feature-film establishing shot of a strange oceanographic research station in a violent midnight rainstorm. Exterior only, out on the open ocean. The eye looks past the edge of a vast, asymmetrically cantilevered marine rail line on the lower RIGHT towards the distant main offshore platform, isolated amid churning deep indigo water. The rail sweeps inward from the bottom right in strong perspective. Countless tiny platform seams, rain-wet maintenance catwalks, cables, boxy laboratory buildings and spray over structural pylons convey scale. The foreground is sharp, distant modular piers recede through successive veils of blue rain mist.
-The single unforgettable focal silhouette, centered THREE QUARTERS ACROSS THE FRAME at x=76%, is a monumental orange industrial deep-sea lifting crane built around a tilted, nearly complete annular steel truss. Its angled lattice ring towers high above the base against luminous storm clouds. Clearly engineered beams, winches, dangling suspended cable, bolted panels and short fluorescent safety-yellow hazard stripes. Leave air above the ring. Dramatic backlit storm on the RIGHT in electric cyan with blue-white lightning far behind the derrick, broken turquoise reflections on the waves, glowing orange warning lights and long wet reflections along the rail. Precise, sparse pops of acid yellow.
-Keep the entire LEFT 40% dark, low contrast, atmospheric and undisturbed, only quiet gradients of indigo clouds, soft slanting rain and dim ocean fading through haze. No objects, bright details or lightning on the left. This is natural spatial composition with continuous open water across the entire image, no panels or artificial dividing line.
-Bold clean ink contours, confident cel-shaded shadow shapes and sumptuous hand-painted anime background art with exquisite layered atmosphere, restrained graphic texture, dynamic diagonal rain, rich blacks, tactile industrial surfaces. Mysterious, investigative, cinematic. A wholly original design. No human figures, no characters, no logos, no emblems, no letters or numbers, no text anywhere, no signs, no watermark, no UI, no HUD, no borders, no mockup. No window view, no cockpit, no room, no workshop, no spacecraft, no portal.
 ```

@@ -11,7 +11,7 @@ struct LakePoint {
     }
 }
 private let woodTargets:[LakePoint]=[
-    LakePoint(.folder,"工作台",130,163,150,123),
+    LakePoint(.folder,"访达",130,163,150,123),
     LakePoint(.chest,"打开木箱",114,306,165,98),
     LakePoint(.mail,"邮件",122,430,156,76),
     LakePoint(.terminal,"终端",15,495,191,139),
@@ -22,7 +22,7 @@ private let woodTargets:[LakePoint]=[
 ]
 
 private let spaceTargets=[LakePoint(.compass,"浏览器",48,86,225,180),
-    LakePoint(.chest,"工作台",60,293,184,78),
+    LakePoint(.chest,"访达",60,293,184,78),
     LakePoint(.terminal,"终端",48,393,263,130),
     LakePoint(.book,"备忘录",199,532,199,45),
     LakePoint(.light,"舱内夜灯",355,395,116,133),

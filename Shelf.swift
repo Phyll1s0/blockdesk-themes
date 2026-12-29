@@ -7,13 +7,13 @@ enum LakeItem: String, CaseIterable {
         switch self {
         case .compass: return "浏览器"
         case .mail: return "邮件"
-        case .folder: return "工作台"
+        case .folder: return "访达"
         case .book: return "备忘录"
         case .camera: return "照片"
         case .clock: return "时钟"
         case .gear: return "系统设置"
         case .terminal: return "终端"
-        case .chest: return "工作台"
+        case .chest: return "访达"
         case .desktop: return "桌面"
         case .applications: return "应用程序"
         case .light: return "灯光"
@@ -128,11 +128,11 @@ enum DockPiece:Equatable {
     var name:String{
         switch self{
         case .program(let app):return app.title
-        case .cabinet:return "工作台"
+        case .cabinet:return "访达"
         case .home:
             if Skin.current.tape {return "回到录像店"}
             return Skin.current.modern ? "回到飞船":"湖畔桌面"
-        case .all:return "全部应用与设置"
+        case .all:return Skin.current.tape ? "启动台" : "全部应用与设置"
         case .fold:return "收起工具栏"
         case .unfold:return "展开工具栏"
         }

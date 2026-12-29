@@ -1,5 +1,20 @@
 import AppKit
 
+// One set of real destinations for Finder menus and the optional browser.
+// Previews can supply a sample desktop without touching any user directory.
+enum FinderPlaces {
+    static let desktop=FileManager.default.urls(for:.desktopDirectory,in:.userDomainMask)[0]
+    static let downloads=FileManager.default.urls(for:.downloadsDirectory,in:.userDomainMask)[0]
+    static let applications=URL(fileURLWithPath:"/Applications",isDirectory:true)
+    static func locations(desktopURL:URL=desktop)->[(String,String,URL)] {
+        [("桌面","desktopcomputer",desktopURL),
+         ("下载","arrow.down.to.line",downloads),
+         ("文稿","doc.text.fill",FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0]),
+         ("应用程序","square.grid.2x2.fill",applications),
+         ("个人目录","house.fill",FileManager.default.homeDirectoryForCurrentUser)]
+    }
+}
+
 // The cabinet never mutates the user's directories. It lists the real file system,
 // asks NSWorkspace to open documents, and leaves file operations to Finder.
 private typealias CRect = NSRect
@@ -48,15 +63,17 @@ private func iconArt(_ key:String,_ r:CRect,_ phase:CGFloat=0) {
     }
 }
 
-/// Draw the same icon as the cabinet, without a filename or selection state.
-/// Finder callers supply an ordinary, unflipped AppKit destination.
+/// Finder uses the Dock's folder artwork for the video shop. Its AppKit
+/// destination is unflipped, unlike the optional browser's grid.
 func drawFinderFolder(name:String, in rect:NSRect) {
     guard !rect.isEmpty, let cg=NSGraphicsContext.current?.cgContext else {return}
+    if Skin.current.tape {
+        TapeRail().finderFolder(name:name,in:rect)
+        return
+    }
     withGState {
         cg.clip(to:rect)
-        // The cassette's rotated corners extend beyond the grid's 84pt box.
-        let side:CGFloat=Skin.current.tape ? 98:84
-        let scale=min(rect.width,rect.height)/side
+        let scale=min(rect.width,rect.height)/84
         cg.translateBy(x:rect.midX,y:rect.midY)
         cg.scaleBy(x:scale,y:-scale)
         // SF Symbols use the AppKit flipped flag in addition to the CTM.
@@ -75,7 +92,7 @@ private func cabinetFolder(_ name:String,in box:CRect,phase v:CGFloat) {
     let marks:[String:(String,Int)] = [
         "项目":("chevron.left.forwardslash.chevron.right",0x1d6b66),
         "影像":("camera.fill",0x8f472e),"笔记":("book.closed.fill",0x395e7f),
-        "声音":("music.note",0x674963),"方境 · 工作台":("shippingbox.fill",0x347062),
+        "声音":("music.note",0x674963),
         "下载":("arrow.down.to.line",0x20675f),"桌面":("desktopcomputer",0x455977),
         "文稿":("doc.text.fill",0x395e7f),"应用程序":("square.grid.2x2.fill",0x8f472e),
         "图片":("photo.fill",0x8f472e),"音乐":("music.note",0x674963)
@@ -585,30 +602,25 @@ final class LakeCabinet:NSObject,NSWindowDelegate,NSTextFieldDelegate {
         window=win
         super.init()
         let skin=Skin.current
-        win.title="工作台"
+        win.title="桌面"
         win.contentView=shell;win.isReleasedWhenClosed=false;win.hasShadow=true
         win.isOpaque=false;win.backgroundColor = .clear;win.acceptsMouseMovedEvents=true
         win.appearance=NSAppearance(named:skin.modern ? .darkAqua:.aqua);win.delegate=self
         win.collectionBehavior=[.moveToActiveSpace,.fullScreenAuxiliary]
         win.command={ [weak self] e in self?.command(e) ?? false }
         placeWindow()
-        let home=FileManager.default.homeDirectoryForCurrentUser
-        places=[("工作台","shippingbox.fill",root), ("桌面","desktopcomputer",home.appendingPathComponent("Desktop")),
-                ("下载","arrow.down.to.line",home.appendingPathComponent("Downloads")),
-                ("文稿","doc.text.fill",home.appendingPathComponent("Documents")),
-                ("应用程序","square.grid.2x2.fill",URL(fileURLWithPath:"/Applications",isDirectory:true)),
-                ("个人目录","house.fill",home)]
+        places=FinderPlaces.locations(desktopURL:root)
         func button(_ rect:CRect,_ action:CabinAction,_ label:String,_ sf:String) {
             let b=CabinButton(frame:rect,effect:action,caption:label,mark:sf)
             b.handler={ [weak self] in self?.handle($0) }
             shell.addSubview(b);buttons.append(b)
         }
         let x=shell.rail+18, y=shell.top+13
-        button(cr(width-59,22,35,35),.exit,"关闭储物柜（Esc）","xmark")
+        button(cr(width-59,22,35,35),.exit,"关闭窗口（Esc）","xmark")
         button(cr(x,y,31,34),.back,"返回（⌘[）","chevron.left")
         button(cr(x+32,y,31,34),.forward,"前进（⌘]）","chevron.right")
         button(cr(x+65,y,31,34),.up,"上一级（⌘↑）","arrow.up")
-        button(cr(x+112,y,width-x-220,34),.path,"工作台","chevron.down")
+        button(cr(x+112,y,width-x-220,34),.path,"桌面","chevron.down")
         button(cr(width-94,y,32,34),.refresh,"刷新（⌘R）","arrow.clockwise")
         button(cr(width-58,y,36,34),.finder,"在访达中显示","arrow.up.forward.square")
         button(cr(width-101,27,24,25),.cancelSearch,"清空搜索","xmark.circle")
@@ -1014,7 +1026,7 @@ private enum OrbitArt {
     static func folder(_ box:CRect, name:String, phase:CGFloat) {
         let s=Skin.current
         let marks=["项目":"chevron.left.forwardslash.chevron.right","影像":"camera","笔记":"book","声音":"waveform",
-                   "方境 · 工作台":"shippingbox","应用程序":"square.grid.2x2","下载":"arrow.down.to.line",
+                   "应用程序":"square.grid.2x2","下载":"arrow.down.to.line",
                    "桌面":"desktopcomputer","文稿":"doc.text","图片":"photo","音乐":"music.note"]
         let mark=marks[name] ?? "square.stack.3d.up"
         let tint=["声音","影像","应用程序","文稿","音乐"].contains(name) ? s.signal:s.accent

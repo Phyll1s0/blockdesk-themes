@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Blockdesk · Google 搜索外观",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "用本地主题装饰 Google 首页和搜索栏。仅注入样式，不收集搜索词。",
   "content_scripts": [
     {

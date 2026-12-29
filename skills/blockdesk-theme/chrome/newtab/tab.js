@@ -26,7 +26,7 @@ document.addEventListener('keydown',event=>{
 
 if (document.documentElement.dataset.gallery === 'on') {
   // Store one number on this page's origin. No Chrome API or site access.
-  const frames = ['tea','eclipse','print','sky','night'];
+  const frames = ['tea','eclipse'];
   let index = 0;
   function paint() {
     document.body.dataset.frame = frames[index];

@@ -55,11 +55,6 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lastFrame=NSRect.zero
     private var previous:NSRunningApplication?
     private let ws=NSWorkspace.shared
-    private let desktop=FileManager.default.urls(for:.desktopDirectory,in:.userDomainMask)[0]
-    private var bench:URL{desktop.appendingPathComponent("方境 · 工作台",isDirectory:true)}
-    private lazy var finderIcons=FinderWorkbench(root:bench)
-    private var finderMode:Bool{prefs.bool(forKey:"UseFinderWorkbench")}
-    private var useIcons:Bool{prefs.bool(forKey:"ThemeWorkbenchIcons")}
     private var quiet:Bool{ws.accessibilityDisplayShouldReduceMotion}
     private let menu=NSMenu()
     private var wallpaper:NSImage
@@ -95,11 +90,6 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         if canUpdateBackdrop && CommandLine.arguments.contains("--match-menu"){prefs.set(true,forKey:"MatchMenuBackdrop")}
         if canUpdateBackdrop && !matchMenu{backdrop.restore()}
         ws.notificationCenter.addObserver(self,selector:#selector(sessionEnding),name:NSWorkspace.willPowerOffNotification,object:nil)
-        if canUpdateBackdrop && CommandLine.arguments.contains("--finder-workbench"){
-            prefs.set(true,forKey:"UseFinderWorkbench")
-            prefs.set(true,forKey:"ThemeWorkbenchIcons")
-        }
-        if canUpdateBackdrop && useIcons{syncFinderIcons()}
         bindHotKeys()
         DistributedNotificationCenter.default().addObserver(self,selector:#selector(changedSkin(_:)),name:Skin.changed,object:nil)
         let pointer=Timer(timeInterval:1.0/30.0,repeats:true){[weak self] _ in
@@ -150,7 +140,6 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             rails.forEach{$0.hide()};rails.removeAll()
             wallCache.removeAll()
             Skin.current=new;wallpaper=scene
-            if canUpdateBackdrop && useIcons{syncFinderIcons()}
             world?.night=false
             configure()
             NSLog("Lake theme applied (%@)",new.scene)
@@ -302,16 +291,24 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let s=self, let dock=rail else{return}
             switch item{
             case .program(let app):s.open(app)
-            case .cabinet:s.openWorkbench(raise:false,on:dock.display)
+            case .cabinet:s.openFolder(FinderPlaces.desktop,on:dock.display)
             case .home:s.toggle()
-            case .all:dock.popup(s.appMenu(),piece:item)
+            case .all:
+                let launchpad=URL(fileURLWithPath:"/System/Applications/Launchpad.app")
+                if Skin.current.tape && FileManager.default.fileExists(atPath:launchpad.path) {
+                    if s.present{s.lower()}
+                    s.rails.forEach{$0.dismiss()}
+                    if !s.ws.open(launchpad){s.openFolder(FinderPlaces.applications)}
+                }else{dock.popup(s.appMenu(),piece:item)}
             case .fold,.unfold:s.fold()
             }
         }
         rail.shelf.rightClick={ [weak self,weak rail] piece,_,_ in
             guard let s=self,let d=rail else{return}
             if case .program(let app)=piece{d.popup(s.actions(for:app),piece:piece)}
-            else{d.popup(s.appMenu(),piece:piece)}
+            else if case .cabinet=piece{
+                let menu=NSMenu();s.addFinderPlaces(to:menu);d.popup(menu,piece:piece)
+            }else{d.popup(s.appMenu(),piece:piece)}
         }
         rail.shelf.rearrange={ [weak self] app,offset in
             self?.catalog.move(app,by:offset);self?.refresh()
@@ -498,10 +495,9 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func use(_ item:LakeItem){
         world.showHints=false
         switch item {
-        case .folder,.chest: openWorkbench()
-        case .desktop: browse(desktop)
-        case .downloads: browse(FileManager.default.urls(for:.downloadsDirectory,in:.userDomainMask)[0])
-        case .applications:browse(URL(fileURLWithPath:"/Applications",isDirectory:true),raise:false)
+        case .folder,.chest,.desktop:openFolder(FinderPlaces.desktop)
+        case .downloads:openFolder(FinderPlaces.downloads)
+        case .applications:openFolder(FinderPlaces.applications)
         case .light:if !present{enter()};world.night.toggle();updateHeaders()
         default:
             guard let id=item.bundleID else{return}
@@ -510,39 +506,41 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             else{warn("找不到“"+item.name+"”。")}
         }
     }
-    private func openWorkbench(raise:Bool=true,on screen:NSScreen?=nil){
-        let alternate=NSApp.currentEvent?.modifierFlags.contains(.option) ?? false
-        if finderMode != alternate{openFinder()}
-        else{browse(bench,raise:raise,on:screen)}
-    }
-    private func openFinder(){
-        if present{lower()}
-        cabinet?.close();rails.forEach{$0.dismiss()}
-        let whereTo=FileManager.default.fileExists(atPath:bench.path) ? bench:desktop
-        if !ws.open(whereTo){warn("无法在访达中打开此文件夹。")}
-    }
-    private func syncFinderIcons(interactive:Bool=false){
-        guard canUpdateBackdrop else{return}
-        do{
-            let count=try finderIcons.sync(enabled:useIcons)
-            if interactive && useIcons && count==0{
-                prefs.set(false,forKey:"ThemeWorkbenchIcons")
-                warn("未找到可更新的工作台文件夹。已有的自定义图标会保留。")
+    private func addFinderPlaces(to menu:NSMenu){
+        for (label,mark,url) in FinderPlaces.locations(){
+            let item=pick(label,in:menu){[weak self] in self?.openFolder(url)}
+            item.image=NSImage(systemSymbolName:mark,accessibilityDescription:label)
+        }
+        if canUpdateBackdrop{
+            menu.addItem(.separator())
+            for (title,enabled) in [("应用文件夹图标",true),("恢复文件夹图标",false)]{
+                pick(title,in:menu){[weak self] in
+                    do{
+                        let count=try FinderFolders(home:FileManager.default.homeDirectoryForCurrentUser).sync(enabled:enabled)
+                        if enabled && count==0{self?.warn("没有可更新的系统文件夹，已有自定义图标会保留。")}
+                    }catch{self?.warn(error.localizedDescription)}
+                }
             }
-        }catch{if interactive{warn(error.localizedDescription)}}
+        }
     }
-    private func browse(_ dir:URL,raise:Bool=true,on screen:NSScreen?=nil){
-        if paused || (raise && !present){enter()}
+    private func openFolder(_ dir:URL,on screen:NSScreen?=nil){
+        // The custom browser is a one-off alternate, never the default file handler.
+        guard NSApp.currentEvent?.modifierFlags.contains(.option)==true else{
+            if present{lower()}
+            cabinet?.close();rails.forEach{$0.dismiss()}
+            if !ws.open(dir){warn("无法在访达中打开此文件夹。")}
+            return
+        }
+        if paused{enter()}
         world.showHints=false
-        let root=FileManager.default.fileExists(atPath:bench.path) ? bench:desktop
         if cabinet==nil{
-            cabinet=LakeCabinet(root:root,onClosed:{[weak self] in
+            cabinet=LakeCabinet(root:FinderPlaces.desktop,onClosed:{[weak self] in
                 guard let self=self else{return}
                 self.refresh()
                 if self.present{self.mainWindow.makeKeyAndOrderFront(nil)}
             })
         }
-        cabinet?.show(dir==bench ? root:dir,on:screen)
+        cabinet?.show(dir,on:screen)
         refresh(true)
     }
     private func open(_ app:LakeApp){
@@ -581,7 +579,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         pick("固定其他应用…",in:m){[weak self] in self?.selectApp()}
         m.addItem(.separator())
-        pick("打开工作台",in:m){[weak self] in self?.openWorkbench(raise:false)}
+        pick("在访达中打开桌面",in:m){[weak self] in self?.openFolder(FinderPlaces.desktop)}
         pick("收起 Dock",in:m){[weak self] in self?.fold()}
         return m
     }
@@ -625,26 +623,10 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !paused{
             pick((rails.contains(where:{$0.showing}) ? "收起 Dock":"唤出 Dock")+(keys[5] == nil ? "":"     ⌃⌥D"),in:m){[weak self] in self?.fold()}
         }
-        let fm=NSMenuItem(title:"工作台",action:nil,keyEquivalent:"")
+        let fm=NSMenuItem(title:"访达",action:nil,keyEquivalent:"")
         let options=NSMenu()
-        let prefer=pick("默认用访达打开",in:options){[weak self] in
-            guard let self=self else{return}
-            self.prefs.set(!self.finderMode,forKey:"UseFinderWorkbench")
-        }
-        prefer.state=finderMode ? .on:.off
-        if canUpdateBackdrop{
-            let custom=pick("文件夹图标跟随主题",in:options){[weak self] in
-                guard let self=self else{return}
-                self.prefs.set(!self.useIcons,forKey:"ThemeWorkbenchIcons")
-                self.syncFinderIcons(interactive:true)
-            }
-            custom.state=useIcons ? .on:.off
-        }
-        options.addItem(.separator())
-        pick("在访达中打开",in:options){[weak self] in self?.openFinder()}
+        addFinderPlaces(to:options)
         fm.submenu=options;m.addItem(fm)
-        pick("打开储物柜",in:m){[weak self] in guard let s=self else{return};s.browse(s.bench,raise:false)}
-        pick("在访达中打开桌面",in:m){[weak self] in guard let s=self else{return};s.ws.open(s.desktop)}
         m.addItem(.separator())
         pick("固定应用…",in:m){[weak self] in self?.selectApp()}
         let settings=NSMenuItem(title:"Dock 与显示器",action:nil,keyEquivalent:"")
@@ -703,7 +685,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         }catch{warn("系统未能更新登录项。请在“系统设置 → 通用 → 登录项与扩展”里选择湖畔工坊。")}
     }
     private func help(){
-        warn("从左到右，前四格可用 ⌃⌥1–4 切换。右键固定或移除，左右拖动可排序。文件夹打开工作台，飞船、录像带或木箱回到桌面。\n\n其他应用在前台时，指针贴屏幕底边可唤出 Dock，移开自动收起。按 ⌃⌥D 临时显示或收起，⌃⌥L 进出工坊。点顶栏的主题名切换风格，点「工坊」可分别关闭主题顶栏和系统菜单栏装饰。按 Esc 或切回应用即可使用系统菜单。点系统菜单栏里的主题标记可回到工坊。暂停或退出会恢复系统程序坞设置。")
+        warn("从左到右，前四格可用 ⌃⌥1–4 切换。右键固定或移除，左右拖动可排序。点文件夹或按空格，用访达打开桌面。按住 ⌥ 点文件夹可临时使用主题视图。\n\n其他应用在前台时，指针贴屏幕底边可唤出 Dock，移开自动收起。按 ⌃⌥D 临时显示或收起，⌃⌥L 进出工坊。点顶栏的主题名切换风格，点「工坊」可分别关闭主题顶栏和系统菜单栏装饰。按 Esc 或切回应用即可使用系统菜单。点系统菜单栏里的主题标记可回到工坊。暂停或退出会恢复系统程序坞设置。")
     }
     func applicationWillTerminate(_ notification:Notification){
         paused=true;present=false
@@ -806,12 +788,7 @@ private extension Workshop {
         switch key {
         case .home:populate(m)
         case .back:dismiss();return
-        case .files:
-            for tool in [LakeItem.folder,.desktop,.downloads,.applications]{
-                pick(tool.name,in:m){[weak self] in self?.use(tool)}
-            }
-            m.addItem(.separator())
-            pick("在访达中打开桌面",in:m){[weak self] in guard let s=self else{return};s.ws.open(s.desktop)}
+        case .files:addFinderPlaces(to:m)
         case .apps:
             for (index,app) in items.enumerated(){
                 let hint=index<4 && keys[index+1] != nil ? "     ⌃⌥"+String(index+1):""

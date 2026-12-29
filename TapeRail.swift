@@ -68,57 +68,36 @@ struct TapeRail {
     func bezel(_ r:NSRect,cell:CGFloat) {
         let u=cell/100
         canvas(r,u) { cg in
-            let w=r.width/u, h=r.height/u
-            let outline=polygon([0,12,12,0,w-26,0,w,26,w,h-13,w-13,h,26,h,0,h-26])
+            let w=r.width/u,h=r.height/u
+            func track(_ n:CGFloat) -> NSBezierPath {
+                NSBezierPath(roundedRect:.init(x:n,y:n,width:w-2*n,height:h-2*n),
+                             xRadius:27-n,yRadius:27-n)
+            }
+            let outline=track(0), rail=track(3)
             fill(outline,black)
-            lakeStroke(outline,lakeColor(black),3)
-            let shell=polygon([3,14,14,3,w-28,3,w-3,28,w-3,h-14,w-14,h-3,28,h-3,3,h-28])
-            lakeGradient(shell,[0x48474b,face,base,face],angle:-90)
-            lakeStroke(shell,lakeColor(paper,0.28),1.4)
-            cg.saveGState()
-            shell.addClip()
-
-            // One batched halftone screen, plus short, irregular tape scuffs.
-            let dots=NSBezierPath(), scuffs=NSBezierPath()
-            for i in 0..<Int(w/9) {
-                let x=CGFloat(i)*9, y=CGFloat(i%2)*4
-                for j in 0..<4 {
-                    dots.append(disk(x,h-14-CGFloat(j)*8-y,2.4-CGFloat(j)*0.38))
-                }
-                if i%3==1 {
-                    let offset=CGFloat(i*11%9)
-                    scuffs.append(slash(x,h-4-offset,CGFloat(4+i*19%53),0.85,2))
-                    scuffs.append(slash(x,9+offset,CGFloat(5+i*47%29),0.75,2))
+            lakeStroke(outline,lakeColor(black),2)
+            lakeGradient(rail,[0x46454d,face,base,base,0x26262d])
+            lakeStroke(rail,lakeColor(paper,0.32),1.4)
+            rail.addClip()
+            // One continuous halftone surface under all the application icons.
+            let dots=NSBezierPath()
+            for i in 0..<Int(w/8) {
+                let x=CGFloat(i)*8, y=CGFloat(i%2)*4
+                for j in 0..<5 {
+                    dots.append(disk(x,h-8-CGFloat(j)*8-y,2.5-CGFloat(j)*0.44))
                 }
             }
-            fill(dots,black,0.52)
-            fill(scuffs,paper,0.21)
-            fill(slash(0,h-10,w,4,2),black)
-            fill(slash(0,6,w,5,2),black)
-
+            fill(dots,black,0.42)
+            // Two wraps of print around a single object, no individual trays.
             for far in [false,true] {
                 cg.saveGState()
                 if far {cg.translateBy(x:w,y:h);cg.rotate(by:.pi)}
-                let span=min(0.34*w,172)
-                fill(slash(-38,h-11,span+38,10,6),far ? red:lime)
-                fill(polygon([0,h-63,10,h-52,10,h-29,33,h-6,31,h,0,h]),far ? red:lime)
-                for k in 1...4 {
-                    fill(slash(span-CGFloat(k)*10,h-12,4.7,12,7),black)
-                }
-                fill(slash(3,22,4,19,0),far ? lime:red)
+                let hue=far ? red:lime, length=min(w*0.37,116)
+                fill(slash(-12,h-10,length,9,8),hue)
+                for i:CGFloat in [0,1,2] {fill(slash(length-6+i*10,h-10,5,9,8),hue)}
+                fill(polygon([0,h-56,8,h-42,8,h-30,28,h-9,28,h,0,h]),hue)
                 cg.restoreGState()
             }
-            if w>300 {
-                // A tiny strip of registration marks along the cassette spine.
-                for k in 0..<7 {
-                    let x=w*0.68+CGFloat(k)*8
-                    fill(slash(x,h-10,CGFloat(k%3+2),7,3),paper,0.64)
-                }
-                fill(slash(26,4,63,6,5),paper,0.82)
-                fill(slash(91,4,16,6,5),red)
-                for i:CGFloat in [0,1,2] {fill(slash(w-41-i*15,h-11,10,9,6),lime)}
-            }
-            cg.restoreGState()
         }
     }
 
@@ -126,24 +105,29 @@ struct TapeRail {
         guard divider || t>0 || active else{return}
         canvas(r,r.width/100) { cg in
             if divider {
-                for i in 0..<5 {fill(slash(-4,CGFloat(16+i*14),5,9,4),paper,0.64)}
+                fill(slash(-6,18,2.2,62,11),paper,0.48)
             }
             guard t>0 || active else{return}
+            // A record peeks out from under the icon when it lifts.
             let hue=active ? red:lime
             cg.setAlpha(active ? 1:t)
-            let frame=polygon([0,10,9,0,87,0,95,8,100,92,91,101,15,101,6,92])
-            stamp(frame,hue,border:4)
-            fill(polygon([3,12,12,3,42,3,14,26]),black)
-            fill(slash(20,0,50,11,6),black)
-            for j:CGFloat in [0,1,2] {fill(slash(62+j*9,93,4,7,5),black)}
+            let disc=disk(50,51,47)
+            fill(disc,hue,0.19)
+            lakeStroke(disc,lakeColor(hue,0.55),2)
+            for i:CGFloat in [0,1] {
+                let p=NSBezierPath()
+                let start=25+180*i+35*t
+                p.appendArc(withCenter:.init(x:50,y:51),radius:48,startAngle:start,endAngle:start+62)
+                p.lineCapStyle = .round
+                lakeStroke(p,lakeColor(hue),5)
+            }
         }
     }
 
     func indicator(_ r:NSRect,active:Bool) {
         canvas(r,r.width/100) { _ in
-            let n=active ? 3:1
-            for i in 0..<n {
-                let x=CGFloat(44+i*12-(n-1)*6)
+            let marks:[CGFloat]=active ? [32,44,56]:[44]
+            for x in marks {
                 stamp(slash(x,2,10,7,4),active ? red:lime,border:1.2)
             }
         }
@@ -160,7 +144,7 @@ struct TapeRail {
                 cg.setShadow(offset:.init(width:2.8*u,height:-4*u),blur:0,color:lakeColor(black).cgColor)
                 icon?.draw(in:.init(x:0,y:0,width:100,height:100),from:.zero,operation:.sourceOver,
                            fraction:1,respectFlipped:false,hints:[.interpolation:NSImageInterpolation.high.rawValue])
-            case .cabinet: folder(t)
+            case .cabinet: folder("Desktop",t,cg)
             case .home: cassette(t,cg)
             case .all: index(t,cg)
             case .fold,.unfold: arrows(t,fold:tool == .fold)
@@ -168,18 +152,133 @@ struct TapeRail {
         }
     }
 
-    private func folder(_ t:CGFloat) {
-        stamp(polygon([5,15,3,82,9,89,40,89,50,80,86,80,92,74,92,16]),red)
-        let y=70+23*t
-        stamp(polygon([12,39,12,y-4,17,y,77,y,83,y-5,83,39]),paper,border:3)
-        fill(slash(20,y-12,34,5,2),black)
-        fill(slash(20,y-21,53,4,1),black)
-        let h=62-16*t
-        stamp(polygon([5,15,15,h-4,20,h+1,48,h+1,56,h-5,95,h-5,97,h-8,88,15,82,11,10,11]),lime)
-        fill(slash(11,16,74,5,2),black,0.2)
-        fill(slash(22,h-6,23,4,2),paper)
-        fill(slash(52,23,26,12,4),black)
-        for i:CGFloat in [0,5,13,17] {fill(slash(56+i,25,2,8,2),paper)}
+    /// Unflipped AppKit target. Finder, the Dock and an exported ICNS can all
+    /// use the same 100-unit artwork without sharing a view or a bitmap cache.
+    func finderFolder(name:String, in rect:NSRect) {
+        square(rect){cg in folder(name,0,cg)}
+    }
+
+    func appIcon(in rect:NSRect) {
+        square(rect){cg in cassette(0,cg)}
+    }
+
+    private func square(_ rect:NSRect,_ draw:(CGContext)->Void) {
+        guard !rect.isEmpty else{return}
+        let side=min(rect.width,rect.height)
+        let origin=NSRect(x:rect.midX-side/2,y:rect.midY-side/2,width:side,height:side)
+        canvas(origin,side/100,draw)
+    }
+
+    // Symbols are intentionally drawn at small-icon stroke weights. No text,
+    // folder name or path ever gets baked into a Finder icon.
+    private enum Mark {
+        case desktop, download, notes, pictures, audio, movies, tools, home, code, generic
+        init(_ name:String) {
+            switch name.lowercased() {
+            case "桌面","desktop","finder","访达":self = .desktop
+            case "下载","downloads","download":self = .download
+            case "文稿","文档","笔记","notes","documents":self = .notes
+            case "照片","图片","pictures","photos","images":self = .pictures
+            case "声音","音乐","audio","music","sounds":self = .audio
+            case "影像","影片","视频","movies","videos":self = .movies
+            case "应用","应用程序","applications","apps":self = .tools
+            case "用户","主目录","个人目录","home","~":self = .home
+            case "项目","代码","projects","developer","code":self = .code
+            default:self = .generic
+            }
+        }
+    }
+
+    private func folder(_ name:String,_ t:CGFloat,_ cg:CGContext) {
+        let mark=Mark(name)
+        let hue:Int
+        switch mark {
+        case .download,.movies: hue=red
+        case .notes,.home: hue=paper
+        case .pictures,.code: hue=0x77e9eb
+        case .audio: hue=0xff98bc
+        default: hue=lime
+        }
+        turn(cg,3+2*t)
+        // The folder tab is cut from a second sheet. Keep the top silhouette
+        // and thumb gap open even when Finder reduces the icon to 16 px.
+        let back=NSBezierPath()
+        back.move(to:.init(x:9,y:16))
+        back.line(to:.init(x:6,y:78))
+        back.curve(to:.init(x:14,y:86),controlPoint1:.init(x:6,y:83),controlPoint2:.init(x:9,y:86))
+        back.line(to:.init(x:36,y:86))
+        back.curve(to:.init(x:49,y:77),controlPoint1:.init(x:42,y:86),controlPoint2:.init(x:45,y:77))
+        back.line(to:.init(x:82,y:77))
+        back.curve(to:.init(x:89,y:70),controlPoint1:.init(x:86,y:77),controlPoint2:.init(x:89,y:75))
+        back.line(to:.init(x:89,y:16));back.close()
+        stamp(back,hue == red ? lime:red,border:4)
+        fill(slash(11,77,23,3,2),paper,0.9)
+        let h=69+11*t
+        stamp(polygon([13,27,12,h-4,16,h,79,h,83,h-4,83,24]),paper,border:3)
+        fill(slash(19,h-6,52,2,1),black,0.34)
+        // A curved lip and a small diagonal crease echo a real document wallet.
+        let front=NSBezierPath(),lip=60-10*t
+        front.move(to:.init(x:8,y:23))
+        front.line(to:.init(x:11,y:lip-8))
+        front.curve(to:.init(x:20,y:lip),controlPoint1:.init(x:12,y:lip-2),controlPoint2:.init(x:14,y:lip))
+        front.line(to:.init(x:56,y:lip))
+        front.curve(to:.init(x:69,y:lip+5),controlPoint1:.init(x:62,y:lip),controlPoint2:.init(x:62,y:lip+5))
+        front.line(to:.init(x:89,y:lip+5))
+        front.curve(to:.init(x:95,y:lip-4),controlPoint1:.init(x:95,y:lip+5),controlPoint2:.init(x:96,y:lip+1))
+        front.line(to:.init(x:88,y:22))
+        front.curve(to:.init(x:79,y:14),controlPoint1:.init(x:87,y:16),controlPoint2:.init(x:84,y:14))
+        front.line(to:.init(x:16,y:14))
+        front.curve(to:.init(x:8,y:23),controlPoint1:.init(x:10,y:14),controlPoint2:.init(x:7,y:18))
+        front.close()
+        lakeStroke(front,lakeColor(black),5)
+        fill(front,hue)
+        cg.saveGState()
+        front.addClip()
+        fill(polygon([4,12,92,12,97,63,75,22,4,19]),black,0.16)
+        fill(slash(12,lip-6,41,4,3),0xffffff,0.53)
+        for i:CGFloat in [0,1,2] {fill(slash(64+i*7,23,3.6,10,6),black,0.90)}
+        cg.translateBy(x:36,y:36-4*t)
+        cg.scaleBy(x:1,y:1-0.19*t)
+        cg.concatenate(.init(a:1,b:0,c:0.1,d:1,tx:0,ty:0))
+        drawMark(mark)
+        cg.restoreGState()
+        lakeStroke(front,lakeColor(black),3)
+    }
+
+    private func drawMark(_ mark:Mark) {
+        func line(_ xy:[CGFloat],_ width:CGFloat=4.2) {
+            let path=NSBezierPath()
+            path.move(to:.init(x:xy[0],y:xy[1]))
+            for i in stride(from:2,to:xy.count,by:2){path.line(to:.init(x:xy[i],y:xy[i+1]))}
+            path.lineCapStyle = .round
+            lakeStroke(path,lakeColor(black),width)
+        }
+        switch mark {
+        case .desktop:
+            lakeStroke(NSBezierPath(roundedRect:.init(x:-14,y:-5,width:28,height:18),
+                                    xRadius:3,yRadius:3),lakeColor(black),4)
+            line([0,-5,0,-10]);line([-8,-11,8,-11])
+        case .download:
+            line([0,14,0,-3],5);line([-9,4,0,-5,9,4],5);line([-12,-12,12,-12])
+        case .notes:
+            line([-11,10,11,10]);line([-11,1,11,1]);line([-11,-8,3,-8])
+        case .pictures:
+            fill(disk(7,9,4.5),black)
+            fill(polygon([-16,-10,-6,8,2,-3,7,2,16,-10]),black)
+        case .audio:
+            fill(disk(-8,-7,5.5),black);fill(disk(8,-4,5.5),black)
+            line([-5,-7,-5,10,11,13,11,-4]);line([-5,7,11,10])
+        case .movies:
+            fill(polygon([-10,-13,13,0,-10,13]),black)
+        case .tools:
+            line([-11,-11,2,13],5);line([-1,9,11,-11],5);line([-13,-4,13,-4],4)
+        case .home:
+            line([-14,1,0,13,14,1]);fill(polygon([-10,1,0,9,10,1,10,-11,3,-11,3,-2,-3,-2,-3,-11,-10,-11]),black)
+        case .code:
+            line([-8,7,-15,0,-8,-7]);line([8,7,15,0,8,-7]);line([-3,-11,3,11])
+        case .generic:
+            fill(polygon([0,14,-14,-2,-4,-2,-7,-14,12,4,1,4,6,14]),black)
+        }
     }
 
     private func cassette(_ t:CGFloat,_ cg:CGContext) {
@@ -209,14 +308,31 @@ struct TapeRail {
     }
 
     private func index(_ t:CGFloat,_ cg:CGContext) {
-        turn(cg,4+3*t)
-        for i in -1...1 {for j in -1...1 {
-            let offset:CGFloat=29+3*t
-            let x=50+CGFloat(i)*offset,y=50+CGFloat(j)*offset
-            let tile=lakePath(.init(x:x-12,y:y-12,width:24,height:24),4)
-            stamp(tile,i==0 && j==0 ? red:i==j ? lime:paper,border:3)
-            fill(slash(x-8,y-9,16,3,2),black,0.2)
-        }}
+        // An illustrated launch rocket over an LP replaces the old tile grid.
+        turn(cg,4+8*t)
+        let lp=disk(50,49,40)
+        stamp(lp,black,border:7)
+        lakeStroke(lp,lakeColor(paper),3.7)
+        for radius:CGFloat in [24,29,34] {
+            lakeStroke(disk(50,49,radius),lakeColor(paper,0.24),1.5)
+        }
+        let arc=NSBezierPath()
+        arc.appendArc(withCenter:.init(x:50,y:49),radius:37,startAngle:100,endAngle:176)
+        lakeStroke(arc,lakeColor(lime),4)
+        // A swept fin and contrasting round viewport keep the launcher legible.
+        cg.translateBy(x:3*t,y:3*t)
+        fill(polygon([39,41,12,9,34,17,47,36]),red)
+        fill(polygon([36,35,9,21,22,35]),lime)
+        fill(polygon([43,32,25,5,39,13]),lime)
+        stamp(polygon([33,54,20,53,33,68,48,68,64,50,65,33,49,20,49,34]),red,border:3)
+        let rocket=NSBezierPath()
+        rocket.move(to:.init(x:31,y:46))
+        rocket.curve(to:.init(x:89,y:92),controlPoint1:.init(x:42,y:75),controlPoint2:.init(x:62,y:91))
+        rocket.curve(to:.init(x:47,y:30),controlPoint1:.init(x:88,y:64),controlPoint2:.init(x:77,y:46))
+        rocket.close()
+        stamp(rocket,paper,border:4)
+        stamp(disk(64,65,10),lime,border:4)
+        fill(disk(67,69,3),0xffffff)
     }
 
     private func arrows(_ t:CGFloat,fold:Bool) {

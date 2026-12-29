@@ -1,12 +1,13 @@
-# Blockdesk skin v1
+# Blockdesk skin v1 · host 0.10.0
 
-One UTF-8 JSON document, at most 16 MiB. Files are data only. No paths, executables, URLs, app lists, keys or hidden sidecars.
+A `.blockskin` is one UTF-8 JSON document up to 16 MiB. It contains data only. The host accepts predefined actions and never runs code from a skin. Run the commands below from the directory containing `scripts/`.
 
 ```json
 {
   "format": "blockdesk.skin/1",
   "name": "Ice Relay",
   "scene": "orbit",
+  "material": "alloy",
   "palette": {
     "base": "#091122",
     "surface": "#14243C",
@@ -17,13 +18,15 @@ One UTF-8 JSON document, at most 16 MiB. Files are data only. No paths, executab
 }
 ```
 
-- Name up to 36 printable characters. Colors in CLI order are backdrop, raised surfaces, primary light, secondary signal and text. Use dark surfaces and bright ink for the alloy renderer. Check badges, icons, file selection and hover contrast.
-- `orbit` uses the built-in space scene with its default interactive map. Optional `hotspots` replaces the entire map. Use `switch lake` for the classic timber renderer.
-- `embedded` uses an original PNG supplied by the theme and the selected control material. Pack it with `new … --png scene.png --zones zones.json`. The script embeds Base64 in `png` and the array from zones.json in `hotspots`. Use a static, opaque PNG under 12 MiB, 640–6144 pixels wide and 360–4096 tall, 1:1 through 3:1, ≤16 megapixels. Prefer 16:9. Strip private metadata before sharing.
-- The app scales the image to cover, aligning left and centering vertically. Leave the bottom 16% clear, keep controls inside the left 80% and away from the top. A 16:9 image may lose its right edge on a laptop. Render a preview for the final check.
-- Place 1–16 non-overlapping rectangles using `[left / imageWidth, top / imageHeight, width / imageWidth, height / imageHeight]` measured from top left. Each dimension at least 0.01. Choose only pre-defined actions.
+- Use a nonblank name of up to 36 printable characters. Supply all five `#RRGGBB` colors in the order above for `--colors`. Check contrast on both surfaces.
+- Optional `material` selects `alloy` (default) or `tape` controls. The built-in presets are available through `python3 scripts/theme.py switch lake`, `switch orbit` and `switch tape`.
+- `orbit` uses the built-in image. An optional `hotspots` array replaces its entire interaction map.
+- `embedded` requires a Base64 `png` and a `hotspots` array. Use a static PNG under 12 MiB, 640–6144 pixels wide and 360–4096 tall, between 1∶1 and 3∶1, up to 16 megapixels. Remove private metadata before sharing.
+- The desktop fills the screen from the left, centered vertically. Leave space for the menu bar and Dock. Check for cropping on laptop displays.
 
-Example zones.json for a case on the left and a console below it
+## Hotspots
+
+In `zones.json`, supply 1–16 non-overlapping rectangles. Each `rect` is `[left, top, width, height]` in fractions of the image, measured from the top left. Stay within the image and use at least 0.01 for each dimension.
 
 ```json
 [
@@ -34,43 +37,41 @@ Example zones.json for a case on the left and a console below it
 
 | Action | Result |
 | --- | --- |
-| folder, chest | Open the workbench in the selected viewer |
-| desktop, downloads, applications | Browse that location in the themed cabinet |
-| compass, mail, book | Default browser, Mail, Notes |
-| terminal, gear, camera, clock | Terminal, System Settings, Photos, Clock |
-| light | Toggle night lighting |
+| `folder`, `chest`, `desktop` | Open Desktop in Finder |
+| `downloads`, `applications` | Open Downloads or Applications in Finder |
+| `compass`, `mail`, `book` | Default browser, Mail, Notes |
+| `terminal`, `gear`, `camera`, `clock` | Apple Terminal, System Settings, Photos, Clock |
+| `arcade`, `assistant`, `phone`, `radio` | 云·绝区零, ChatGPT, 企业微信, Music |
+| `light` | Toggle night lighting |
 
-The renderer keeps installed app icons recognizable. Changing control shapes, pin logic or adding an action requires a Swift change. A theme cannot grant those powers.
+```sh
+python3 scripts/theme.py new shop.blockskin --name 录像店 --material tape \
+  --colors 101113 23242A DEFF38 FF5926 FFF6DD --png scene.png --zones zones.json
+python3 scripts/theme.py check shop.blockskin
+```
 
-## Materials and app actions
+## Finder and Launchpad
 
-An optional `material` field selects `alloy` (default) or `tape` for the Dock, tooltips and file cabinet. Use a dark surface, a light neon accent and a strong contrasting signal to retain the cassette labels. Hosts older than 0.6 reject this extension. The following actions require 0.6+ and the corresponding installed apps.
+The Dock folder opens the real Desktop in Finder. Right-click it for Desktop, Downloads, Documents, Applications or Home. Option-click a folder shortcut to use the themed viewer once. In `tape` mode the Dock app launcher opens Launchpad if installed. It shows the app menu if Launchpad is absent and opens Applications if launching fails. Right-click for the app menu.
 
-| Action | Target app |
-| --- | --- |
-| arcade | 云·绝区零 |
-| assistant | ChatGPT |
-| phone | 企业微信 |
-| radio | Music.app, without a playback request |
+To apply native folder icons, choose **访达 → 应用文件夹图标** from the workshop menu. This targets only existing Desktop, Documents, Downloads, Pictures, Movies and Music folders in the user's home directory. The host skips symlinks and existing custom artwork. Finder keeps its own window controls and sidebar.
 
-To prototype a shop with original artwork, run `python3 scripts/theme.py new shop.blockskin --name "录像店" --material tape --colors 101113 23242A DEFF38 FF5926 FFF6DD --png scene.png --zones zones.json`. Choose rects from the actual new image. Keep the top band clear for the menu bar and display cutout. `switch tape` is the bundled preset and does not replace the last imported file.
+Reapply after switching themes. Before uninstalling, choose **访达 → 恢复文件夹图标**. Restoration checks each directory and icon against the private record in `~/Library/Application Support/Blockdesk Workshop/FinderFolders.plist` and preserves manual replacements. The equivalent host arguments are `--finder-folders on` and `--finder-folders off`.
 
-## Finder workbench
+## Apple Terminal
 
-Host 0.9.0 has two independent 工作台 settings. 默认用访达打开 selects native Finder for `folder` and `chest`. The target is `~/Desktop/方境 · 工作台`, falling back to the desktop if missing. The host creates no workbench directories. Option-click swaps viewers for one opening.
-
-文件夹图标跟随主题 updates the workbench itself and its existing direct children named 项目, 笔记, 声音 or 影像. It skips symlinks and unrecognized custom icons. The host saves recovery data in `~/Library/Application Support/Blockdesk Workshop/FinderIcons.plist`. Keep this private. Disable icon sync before uninstalling to restore unchanged managed icons. Manually replaced icons are preserved. Theme undo changes the design and leaves these preferences intact.
-
-On normal startup `--finder-workbench` enables both preferences persistently. Use only when both changes are wanted. A `--no-system-change` trial skips icon writes. The portable theme cannot enable either preference.
+The `terminal` action opens the app. To install the separate **六分街 · 唱片** profile, run `swift scripts/terminal.swift apply` on macOS. It copies the current default and startup profiles, retaining fonts and shell settings. New windows use the selected profile. Existing sessions stay open. Run `swift scripts/terminal.swift restore` to revert unchanged selections. Keep the local backup private. See the [Terminal guide](terminal.md).
 
 ## Chrome export
 
-Version 0.9.0 exports three independent Chrome components from one validated skin. For a repository checkout, run from the skill directory.
+From a repository checkout, export to a new directory.
 
 ```sh
 python3 scripts/theme.py chrome ../../Sixth.blockskin sixth-chrome
 ```
 
-With `--gallery auto` (default), the bundled video shop image is identified by content hash and gets the studio gallery. Other images use the supplied scene. `--gallery single` always uses the scene. `--gallery studio` explicitly substitutes the bundled illustrations while retaining the theme palette. The new tab rotates gallery frames, with a local numeric preference. A skin embeds only one PNG. Gallery files belong to the exporter. For orbit skins, pass `--orbit-png` when the repository or installed host image is unavailable.
+The default `--gallery auto` recognizes the bundled video shop PNG by content hash. Its new tab alternates between the teahouse and eclipse, its browser theme uses the teahouse and its Google homepage uses the eclipse. Other skins use their supplied scene. Use `--gallery single` to force one image or `--gallery studio` to select the pair. For orbit skins, supply `--orbit-png` if the built-in image is unavailable.
 
-The browser uses the palette for the frame, toolbar, text and accents. Desktop click targets remain Mac-only. The generated folder includes a README for installation, permission scope and removal.
+Load the generated `theme/`, `newtab/` and optional `google-site/` components separately. The last component requests access to Google and applies CSS to the homepage and search header. Exporting leaves the browser unchanged. Follow the [Chrome guide](../chrome/README.md) for installation and removal.
+
+`python3 scripts/theme.py undo` switches back to the previous desktop theme. Finder icons, Terminal profiles and Chrome components each have their own recovery steps above.

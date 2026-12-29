@@ -1,45 +1,38 @@
 ---
 name: blockdesk-theme
-description: Design, validate, preview, apply or undo Blockdesk desktop themes. Use for portable .blockskin files, the 湖畔工坊 macOS scene, Dock, cabinet and Finder workbench icons, or matching Chrome themes, new tabs and Google search styles.
+description: 为 Mac 设计可撤销的桌面和应用外观，制作、检查、预览与分享 Blockdesk 的 .blockskin 主题。用于定制 Dock、访达真实文件夹图标、Apple 终端描述文件、Chrome 标签栏、新标签页和 Google 首页，也用于排查换肤未生效、白边、旧图混入、文字过多或图标割裂。
 ---
 
-# Blockdesk theme designer
+# 从日常操作开始设计
 
-Match the user's language. Run `scripts/theme.py` from this skill directory with Python 3.9+. Authoring, portable checks and Chrome export work without a Mac. For native previews and desktop changes use [湖畔工坊 0.9.0](https://github.com/Phyll1s0/blockdesk-themes) on macOS. For a local build, set `BLOCKDESK_ENGINE` to the absolute path of its `Contents/MacOS/Workshop` executable.
+以用户最新的参考图、希望保留的功能和明确排除的元素为准。先识别用户实际看到的界面属于哪个应用。对照实机检查界面四边、弹出菜单、输入态和切换应用后的效果。已有主题只说明工具能做什么，不能决定下一套设计长什么样。
 
-## Plan the look
+- 给每个界面分配合适的画面。桌面可用宽景，浏览器预留搜索空间，终端给正文留安静的暗底。用相同的明暗关系、材质和少量强调色维持连贯。不要把同一幅大图原样塞进所有窗口。
+- 保留用户靠形状辨认的图标、系统字号、快捷键和常用应用。按需提供悬停提示和辅助功能名称。默认省去主题标题、标语、专用工作台、额外目录和屏幕边缘的装饰条。
+- 只使用本次选定的素材。轮换图按白名单打包，检查导出目录、缓存和下次打开的顺序。录像店示例含茶楼、日蚀两幅图。其他风格从自己的参考图和配色起步。
+- 先使用应用支持的原生配置。说明哪些区域由系统管理。保留已打开的会话、用户定制图标、原 Dock 固定项及恢复记录。不要改签第三方应用、关闭系统保护或给网页增加无关权限。
 
-- For a requested preset change run `python3 scripts/theme.py switch lake`, `switch orbit` or `switch tape` for the cabin, space station or video shop. For a new theme, select material, lighting, two accents, legible text and recognizable objects. See the [format guide](references/format.md) for allowed actions and coordinates.
-- When the brief cites a game or artist, inspect several relevant images, including earlier work if useful. Compare framing, silhouettes, color and texture. Use original or authorized artwork. Compose distinct scenes for the desktop, new tabs and search when requested. Vary viewpoint, light or medium while keeping a common palette.
-- Keep the artwork free of captions, logos, fake controls and baked-in Docks. Preserve clear space for the top bar, Dock or search field. Use recognizable symbols and accessible labels. Keep filenames readable and reveal interaction hints on demand with H.
+## 制作与预览
 
-## Make and check
-
-Choose fresh paths in the project. This example uses the built-in orbit scene.
-
-```sh
-python3 scripts/theme.py new ice.blockskin --name "Ice Relay" --colors 091122 14243C 58EDFF A694FF F0FAFF
-python3 scripts/theme.py check ice.blockskin
-python3 scripts/theme.py preview ice.blockskin ice-preview
-```
-
-Add `--png scene.png --zones zones.json` to `new` for a custom scene and `--material tape` for cassette controls. Measure zones on the final image. Review all 工坊 previews, 提示, 储物柜, 主题顶栏 and 刘海屏顶栏 at their actual sizes. Check crops, contrast, click targets and notch clearance. Previews use sample files and apps. If the host is unavailable, report which portable checks and browser previews succeeded.
-
-## Apply on Mac
-
-For a requested installation run `python3 scripts/theme.py apply ice.blockskin`. The running host reloads the design, or uses it on next launch. Use `python3 scripts/theme.py undo` to restore the previous selection. Leave login, system Dock and wallpaper preferences alone unless requested. Existing wallpaper and icon sync settings can follow a theme change.
-
-Under the menu bar mark → 工作台, choose independently.
-
-- **默认用访达打开** opens the workbench in native Finder. Option-click the workbench to use the alternate viewer once. The menu also offers 打开储物柜. Finder keeps its own typography and controls.
-- **文件夹图标跟随主题** writes real Finder icons to eligible existing folders under `~/Desktop/方境 · 工作台`, including the root. These survive app exit. Turn this setting off to restore icons still managed by the host. See [scope and recovery](references/format.md#finder-workbench).
-
-## Export for Chrome
+从本目录执行。查看 [格式和动作表](references/format.md) 后，按图片中真实物件的位置编写 zones.json，使用归一化坐标。没有宿主时仍可做 Python 检查和浏览器导出。macOS 原生预览、启用和切换需要湖畔工坊。可设 BLOCKDESK_ENGINE 指向 Workshop 可执行文件。
 
 ```sh
-python3 scripts/theme.py chrome ice.blockskin ice-chrome --orbit-png /path/to/Orbit.png
+python3 scripts/theme.py new night.blockskin --name 夜航 --material alloy \
+  --colors 0A1020 192338 7CE8F0 FEA46C F3F6FF --png night.png --zones zones.json
+python3 scripts/theme.py check night.blockskin
+python3 scripts/theme.py preview night.blockskin preview-night
+python3 scripts/theme.py chrome night.blockskin chrome-night --gallery single
 ```
 
-Omit `--orbit-png` for embedded scenes. See [gallery options](references/format.md#chrome-export) for rotating artwork. Preview the generated `newtab/index.html` locally. Check each frame, narrow windows, the scene toggle and Escape. Report the output path and which components were tested or installed. Export leaves browser settings unchanged.
+输出使用新的目录或文件名。检查预览裁切、字号、实际点击范围、多显示器菜单栏和 Dock 边缘唤出。按请求用 `python3 scripts/theme.py apply night.blockskin` 启用或 `python3 scripts/theme.py undo` 回到上一主题。内置主题使用 `python3 scripts/theme.py switch orbit`，可选 lake、orbit、tape。切换桌面不会自动替换应用配置。
 
-Install only the requested components, each from its own folder. `theme/` colors the browser frame and tabs. `newtab/` replaces new tabs with local artwork and a Google search form. `google-site/` adds CSS to the Google homepage and search results, requires website access and exposes the background to that origin. Use public-safe artwork. Follow the [Chrome guide](chrome/README.md) for loading and removal. Keep private images, personal screenshots and local configuration out of shared packages.
+## 逐个应用落地
+
+1. **访达和启动台**。文件夹入口默认打开真实访达。通过工坊「访达 → 应用文件夹图标」更新六个标准目录，用「恢复文件夹图标」还原。保留已有自定义图标。打开个人目录核对图标，确认文件仍在原处。录像店 Dock 可调用系统 Launchpad，保留手势。原生窗口框架和启动台网格由系统控制。
+2. **Apple 终端**。按[终端指南](references/terminal.md)生成和测试描述文件。内置脚本生成录像店的唱片图案。换其他风格时先在副本中调整图案、配色和配置名称，再运行 test 和 export。确认需要启用时运行 apply。验证新窗口和光标、选区、ANSI 色及字体，保留已有窗口。用 restore 恢复。
+3. **Chrome**。按[组件说明](chrome/README.md)区分主题、新标签页和官网 CSS。仅装用户需要的组件。放在稳定路径，在目标个人资料加载。更新已加载的目录后重新加载对应组件，分别检查新开的标签页、真实首页、自动补全和搜索结果页。检查深浅模式、缩窄窗口、键盘聚焦及选中状态。页脚归 Chrome 管理，可在用户要求时通过原生页脚开关隐藏。撤销时分别禁用扩展并换回原主题。
+4. **其他应用**。核查该版本支持的主题接口。对无法覆盖的部分说明限制，征得需求后再提供替代入口。不要把快捷方式、预览图或启动器算作应用内部已经换肤。
+
+## 交付
+
+区分已生成、已启用、已在实机验证的范围。说明未覆盖项和单独的撤销方法。开源时只打包通用源码、可分享的原创素材和模拟数据。排除个人配置、浏览器目录、文件名截图、账户信息、备份和恢复记录。验证解压后的独立副本可以重新生成相同输出。
