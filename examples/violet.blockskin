@@ -1,0 +1,12 @@
+{
+  "format": "blockdesk.skin/1",
+  "name": "紫夜星轨",
+  "scene": "orbit",
+  "palette": {
+    "base": "#100A22",
+    "surface": "#271C42",
+    "accent": "#C3A3FF",
+    "signal": "#F374D2",
+    "ink": "#F7F2FF"
+  }
+}

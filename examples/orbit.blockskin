@@ -1,0 +1,12 @@
+{
+  "format": "blockdesk.skin/1",
+  "name": "轨道空间站",
+  "scene": "orbit",
+  "palette": {
+    "base": "#071421",
+    "surface": "#142B41",
+    "accent": "#52E9FF",
+    "signal": "#A397FF",
+    "ink": "#E3FAFF"
+  }
+}

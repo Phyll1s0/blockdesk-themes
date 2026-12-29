@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Build portable Blockdesk themes and drive the native macOS renderer. Python 3.9+."""
+import argparse
+import base64
+import json
+import os
+from pathlib import Path
+import re
+import struct
+import subprocess
+import sys
+
+COLORS = ("base", "surface", "accent", "signal", "ink")
+DEFAULT = ["071421", "142B41", "52E9FF", "A397FF", "E3FAFF"]
+ACTIONS = set("compass mail folder book camera clock gear terminal chest desktop applications light downloads".split())
+LIMIT = 16 * 1024 * 1024
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+def load(p):
+    p = Path(p)
+    require(p.is_file() and p.stat().st_size <= LIMIT, "Expected a regular file up to 16 MiB")
+    return json.loads(p.read_text(encoding="utf-8"))
+
+def validate(data):
+    require(isinstance(data, dict) and set(data) <= {"format","name","scene","palette","png","hotspots"},
+            "Unknown theme fields")
+    require(data.get("format") == "blockdesk.skin/1", "Unsupported format")
+    name = data.get("name")
+    require(isinstance(name,str) and name.strip() and len(name)<=36 and name.isprintable(), "Invalid name")
+    palette = data.get("palette")
+    require(isinstance(palette,dict) and set(palette)==set(COLORS) and
+            all(isinstance(v,str) and re.fullmatch("#[0-9A-Fa-f]{6}",v) for v in palette.values()), "Expected five #RRGGBB colors")
+    require(data.get("scene") in ("orbit","embedded"), "Unsupported scene")
+    if data["scene"] == "embedded":
+        require("hotspots" in data and isinstance(data.get("png"),str),"Embedded scenes need PNG and hotspots")
+        img=base64.b64decode(data["png"], validate=True)
+        require(len(img)>=24 and img[:8]==b"\x89PNG\r\n\x1a\n" and img[12:16]==b"IHDR","Expected a PNG")
+        w,h=struct.unpack(">II",img[16:24])
+        require(640<=w<=6144 and 360<=h<=4096 and h<=w<=3*h and w*h<=16000000,"Use a landscape PNG within the size limits")
+    else:
+        require("png" not in data,"Only embedded scenes include a PNG")
+    if "hotspots" in data:
+        zones=data["hotspots"]
+        require(isinstance(zones,list) and 1<=len(zones)<=16,"Provide 1 to 16 hotspots")
+        rects=[]
+        for z in zones:
+            require(isinstance(z,dict) and set(z)=={"action","rect"} and isinstance(z["action"],str) and z["action"] in ACTIONS,"Unknown hotspot")
+            rect=z["rect"]
+            require(isinstance(rect,list) and len(rect)==4 and all(type(n) in (float,int) and 0<=n<=1 for n in rect),"Use [left,top,width,height] in 0..1")
+            x,y,w,h=rect
+            require(min(w,h)>=.01 and max(x+w,y+h)<=1.000001,"Hotspot size or bounds")
+            for a,b,c,d in rects:
+                require(x>=a+c or x+w<=a or y>=b+d or y+h<=b,"Overlapping hotspots")
+            rects.append(rect)
+    return data
+
+def contrast(a,b):
+    def luminance(v):
+        channels=[int(v[i:i+2],16)/255 for i in (1,3,5)]
+        return sum(k*(c/12.92 if c<=.04045 else ((c+.055)/1.055)**2.4)
+                   for k,c in zip((.2126,.7152,.0722),channels))
+    x,y=sorted([luminance(a),luminance(b)])
+    return (y+.05)/(x+.05)
+
+def check(data):
+    validate(data)
+    c=data["palette"]
+    for a,b,threshold in [("ink","surface",4.5),("accent","base",3),("signal","base",3)]:
+        if contrast(c[a],c[b])<threshold:
+            print("WARN low contrast",a,b,file=sys.stderr)
+    print("OK",data["name"],flush=True)
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--engine",default=os.getenv("BLOCKDESK_ENGINE","/Applications/湖畔工坊.app/Contents/MacOS/Workshop"))
+    sub=p.add_subparsers(dest="cmd",required=True)
+    new=sub.add_parser("new")
+    new.add_argument("out",type=Path)
+    new.add_argument("--name",required=True)
+    new.add_argument("--colors",nargs=5,default=DEFAULT,metavar="HEX")
+    new.add_argument("--png",type=Path)
+    new.add_argument("--zones",type=Path)
+    for cmd in ["check","preview","apply"]:
+        a=sub.add_parser(cmd)
+        a.add_argument("file",type=Path)
+        if cmd=="preview":
+            a.add_argument("out",type=Path)
+    sub.add_parser("switch").add_argument("style",choices=["lake","orbit"])
+    sub.add_parser("undo")
+    args=p.parse_args()
+    if args.cmd=="new":
+        data={"format":"blockdesk.skin/1","name":args.name,"scene":"orbit",
+              "palette":{k:"#"+v.removeprefix("#").upper() for k,v in zip(COLORS,args.colors)}}
+        if args.png:
+            require(args.png.is_file() and args.png.stat().st_size<12*1024*1024,"Use a PNG under 12 MiB")
+            data.update(scene="embedded",png=base64.b64encode(args.png.read_bytes()).decode("ascii"))
+        if args.zones:
+            data["hotspots"]=load(args.zones)
+        check(data)
+        encoded=(json.dumps(data,ensure_ascii=False,indent=2)+"\n").encode()
+        require(len(encoded)<=LIMIT,"Theme exceeds 16 MiB")
+        with args.out.open("xb") as f:
+            f.write(encoded)
+        return
+    if hasattr(args,"file"):
+        check(load(args.file))
+        if args.cmd=="check" and not Path(args.engine).is_file():
+            print("Portable checks only. Native decoder unavailable.")
+            return
+        opt={"check":"--check-skin","apply":"--apply-skin","preview":"--preview"}[args.cmd]
+        cmd=[opt,str(args.file.resolve())]
+        if args.cmd=="preview":
+            cmd.append(str(args.out.resolve()))
+    elif args.cmd=="switch":
+        cmd=["--theme",args.style]
+    else:
+        cmd=["--undo-theme"]
+    require(Path(args.engine).is_file(),"Install the macOS host or pass --engine /path/to/Workshop")
+    subprocess.run([args.engine,*cmd],check=True)
+
+if __name__=="__main__":
+    try:
+        main()
+    except (OSError,ValueError,subprocess.CalledProcessError) as error:
+        sys.exit(str(error))

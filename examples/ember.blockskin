@@ -1,0 +1,12 @@
+{
+  "format": "blockdesk.skin/1",
+  "name": "熔金观测台",
+  "scene": "orbit",
+  "palette": {
+    "base": "#170E16",
+    "surface": "#311B27",
+    "accent": "#F9C27B",
+    "signal": "#FF7B75",
+    "ink": "#FFF6E5"
+  }
+}
