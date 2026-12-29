@@ -1,0 +1,5 @@
+#!/bin/bash
+# Run the Linux version from the source checkout.
+set -euo pipefail
+here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+exec /usr/bin/python3 -I -B "$here/scenepack.py" "$@"

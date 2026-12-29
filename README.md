@@ -1,5 +1,7 @@
 # 景匣 ScenePack
 
+> Linux 预览版（GNOME 静态墙纸、Chrome 与离线热点预览）：[Linux 使用说明](linux/README.md)。以下是完整 macOS 版本。
+
 [下载景匣 1.3 · Apple 芯片](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.3.0/ScenePack-Mac-arm64.zip) · [创作 Skill](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.3.0/scene-pack.zip) · [潮汐电台主题包](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.3.0/Tidal-Radio.scenepack) · [离线演示](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.3.0/Tidal-Radio.html)
 
 在画面上把一个方框拖到灯塔，选「终端」，这座灯塔就能打开终端。换一套桌面，再切回来，灯塔还在原来的位置，海面上也还是你选的星光。
