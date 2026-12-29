@@ -48,6 +48,21 @@ def run(a):
     if cmd=='uninstall':
         import uninstall
         return uninstall.run(dry_run=a.dry_run,themes_only=a.themes_only)
+    if cmd=='wallpaper':
+        from adapters import aerial, saver
+        if a.action=='status':return aerial.status()
+        if a.action=='preview':return dict(movie=str(aerial.movie(a.identifier)))
+        import engine,uninstall
+        uninstall._safe_state()
+        if a.action=='add':
+            clips=[(name,Path(file)) for name,file in (a.clip or [])]
+            if a.saver:
+                clips=[(a.title or '主题视频',saver.preview(a.saver))]
+            return engine.add_wallpapers(clips,a.pick-1)
+        with engine.exclusive():
+            if a.action=='select':aerial._switch(a.identifier)
+            elif a.action=='restore':aerial.restore_original(engine.HISTORY)
+        return aerial.status()
     if cmd=='saver-preview':
         from adapters.saver import preview
         return dict(movie=str(preview(a.key)))
@@ -70,8 +85,8 @@ def run(a):
                 else:report+='。锁屏兼容性需在 Mac 上另行检查。'
             return dict(message=report,manifest=m)
         keys=engine.selected(m,a.only if a.only else list(m['components']))
-        if cmd=='plan':return engine.plan(m,root,keys,a.thumbs)
-        return engine.apply(m,root,keys,a.expect)
+        if cmd=='plan':return engine.plan(m,root,keys,a.thumbs,native=a.native_lock)
+        return engine.apply(m,root,keys,a.expect,native=a.native_lock)
 def args():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--result',type=Path,help=argparse.SUPPRESS)
@@ -87,6 +102,8 @@ def args():
         a=sub.add_parser(cmd);a.add_argument('file',type=Path)
         if cmd=='unpack':a.add_argument('dir',type=Path)
         if cmd in ('plan','apply'):a.add_argument('--only',nargs='+',choices=NAMES,required=cmd=='apply')
+        if cmd in ('plan','apply'):
+            a.add_argument('--native-lock', action='store_true',help='macOS 27 为当前账户应用动态墙纸，保留独立屏保')
         if cmd=='plan':a.add_argument('--thumbs',type=Path)
         if cmd=='apply':a.add_argument('--expect')
     sub.add_parser('history');sub.add_parser('undo').add_argument('transaction')
@@ -95,6 +112,18 @@ def args():
     choice.add_argument('--dry-run',action='store_true',help='只查看范围，不修改任何文件')
     choice.add_argument('--yes',action='store_true',help='执行已确认的卸载')
     a.add_argument('--themes-only',action='store_true',help='仅撤销受管主题，保留应用和工具')
+    wallpaper=sub.add_parser('wallpaper',allow_abbrev=False,help='设置和还原 macOS 27 锁屏动画')
+    modes=wallpaper.add_subparsers(dest='action',required=True)
+    modes.add_parser('status')
+    add=modes.add_parser('add',allow_abbrev=False)
+    src=add.add_mutually_exclusive_group(required=True)
+    src.add_argument('--clip',action='append',nargs=2,metavar=('名称','视频'))
+    src.add_argument('--saver',help='从已安装的主题屏保中选择')
+    add.add_argument('--title')
+    add.add_argument('--pick',type=int,default=1,help='使用第几段视频，默认为第一段')
+    modes.add_parser('preview',help='查找已核验的本地视频，不更换墙纸').add_argument('identifier')
+    modes.add_parser('select').add_argument('identifier')
+    modes.add_parser('restore')
     sub.add_parser('saver-preview').add_argument('key')
     sub.add_parser('chrome-verify').add_argument('key')
     return p.parse_args()

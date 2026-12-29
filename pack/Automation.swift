@@ -131,6 +131,13 @@ enum LockIdentity {
 }
 
 struct AutomationPanel:View {
+    let themeVideo:LockVideoSource?
+    @StateObject private var library=LockLibrary()
+    @ViewState private var openGallery=false
+    @AppStorage(GateSettings.key) private var gateEnabled=false
+    @ViewState private var gateError:String?
+    @ViewState private var previewing=false
+    @ViewState private var requestedAccess=false
     @Environment(\.dismiss) private var dismiss
     @ViewState private var job:Task<Void,Never>?
     @ViewState private var status="可先查看系统开关，或按需隐藏和恢复。"
@@ -148,11 +155,12 @@ struct AutomationPanel:View {
         trusted=LockIdentity.authorized()
         guard job==nil else{return}
         active=LockIdentity.recordedVisibility()
-        if let active{status=active ? "系统设置显示，锁屏会显示姓名和头像。":"已隐藏。锁屏上的姓名和头像已关闭。"}
+        if let active{status=active ? "锁屏会显示姓名和头像。":"已隐藏姓名和头像。"}
         else{status="暂时读不到当前选项。可打开锁屏设置核对。"}
     }
     private func verify(){
         visibility()
+        library.refresh()
         updateLogin()
         Task{@MainActor in
             if let state=try? await Task.detached(operation:{try DesktopStatus.command()}).value{motion=state.state}
@@ -227,6 +235,94 @@ struct AutomationPanel:View {
     private func action(_ show:Bool){
         confirm=show
     }
+
+    private var gateHint:String{
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion{
+            return "系统已开启「减弱动态效果」，开门动画暂时停用。"
+        }
+        if gateEnabled{
+            switch motion{
+            case "未运行":return "请回首页点「启动桌面」，下次解锁就能看到动画。"
+            case DesktopMotion.disabled.rawValue:return "请在首页打开「动态效果」。"
+            case DesktopMotion.paused.rawValue:return "请在桌面菜单里恢复景匣桌面。"
+            case DesktopMotion.power.rawValue,DesktopMotion.heat.rawValue:return motion+"，开门动画暂时停用。"
+            default:break
+            }
+        }
+        return "解锁后，门向两侧打开，露出桌面。全程约 1.5 秒。"
+    }
+    private var gateRow:some View{
+        HStack(spacing:14){
+            Image(systemName:"door.left.hand.open").font(.system(size:16,weight:.medium))
+                .foregroundStyle(accent).frame(width:25)
+            VStack(alignment:.leading,spacing:4){
+                Text("解锁开门").font(.system(size:13,weight:.semibold))
+                if let gateError{
+                    Text(gateError).foregroundStyle(.orange)
+                }else{
+                    Text(gateHint)
+                        .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                }
+            }.font(.system(size:12))
+            Spacer(minLength:4)
+            Button("预览"){
+                gateError=nil
+                let screens=(NSApp.keyWindow?.screen ?? NSScreen.main).map{[$0]} ?? []
+                guard GatePlayback.shared.play(on:screens) else{
+                    gateError="暂时无法预览，请检查显示器和「减弱动态效果」。"
+                    return
+                }
+                previewing=true
+                DispatchQueue.main.asyncAfter(deadline:.now()+GatePlayback.duration+0.1){
+                    previewing=false
+                    if GatePlayback.shared.presentedFrames==0{
+                        gateError="显示器没有显示动画，请重新预览。"
+                    }
+                }
+            }.accessibilityLabel("预览解锁开门").disabled(previewing)
+            Toggle("解锁开门",isOn:$gateEnabled).toggleStyle(.switch).labelsHidden()
+                .accessibilityLabel("解锁开门")
+                .help("仅在解锁后播放约 1.5 秒。不读取屏幕、密码或指纹。")
+        }
+    }
+    private var galleryRow:some View{
+        let info=library.snapshot
+        let item=info?.current
+        return HStack(spacing:16){
+            ZStack{
+                if let art=item?.image{
+                    Image(nsImage:art).resizable().scaledToFill()
+                }else{
+                    LinearGradient(colors:[.blue.opacity(0.28),accent.opacity(0.12)],startPoint:.topLeading,endPoint:.bottomTrailing)
+                    Image(systemName:"lock.display").font(.title2).foregroundStyle(accent)
+                }
+            }.frame(width:105,height:64).clipped().clipShape(RoundedRectangle(cornerRadius:10))
+            VStack(alignment:.leading,spacing:5){
+                HStack(spacing:7){
+                    Text("锁屏动画").font(.headline)
+                    if library.reading || library.busy{ProgressView().controlSize(.mini)}
+                    else if library.error==nil && info?.loaded==true{
+                        Text("已加载").font(.caption).foregroundStyle(accent)
+                    }
+                }
+                if let error=library.error{
+                    Text(error).foregroundStyle(.orange).lineLimit(2).help(error)
+                }else if let item{
+                    Text(item.name+(info?.loaded==true ? "   ·   用原来的锁屏键查看":"   ·   等待系统加载")).lineLimit(1)
+                    Text("空闲屏保  "+(info?.idle ?? "保留系统设置")).lineLimit(1).foregroundStyle(.secondary)
+                }else{
+                    Text("锁屏时播放，空闲计时保持原样。").foregroundStyle(.secondary)
+                    Text("同步更换系统墙纸，无需管理员密码。").foregroundStyle(.secondary)
+                }
+            }.font(.system(size:12)).frame(maxWidth:.infinity,alignment:.leading)
+            if let themeVideo,item==nil && library.error==nil && !library.reading {
+                Button("用主题视频"){library.use(themeVideo)}.disabled(library.busy)
+            }
+            Button(library.error==nil ? (item==nil ? "选择…":"更换…"):"查看"){
+                openGallery=true
+            }.disabled(library.busy).accessibilityLabel("管理锁屏动画")
+        }.padding(14).background(.white.opacity(0.055),in:RoundedRectangle(cornerRadius:16))
+    }
     private func row(_ icon:String,_ title:String,_ detail:String,_ badge:String)->some View{
         HStack(spacing:14){
             Image(systemName:icon).font(.system(size:16,weight:.medium)).foregroundStyle(accent).frame(width:25)
@@ -239,59 +335,85 @@ struct AutomationPanel:View {
         }
     }
     var body:some View{
-        VStack(alignment:.leading,spacing:19){
+        VStack(alignment:.leading,spacing:15){
             HStack{
                 Text("自动化与锁屏").font(.system(size:21,weight:.semibold))
-                Spacer();Button("完成"){dismiss()}.keyboardShortcut(.cancelAction)
+                Spacer();Button("完成"){dismiss()}.keyboardShortcut(.cancelAction).disabled(library.busy)
             }
-            VStack(alignment:.leading,spacing:13){
+            if LockGallery.supported{galleryRow}
+            VStack(spacing:13){
+                if LockGallery.supported{
+                    gateRow.disabled(job != nil)
+                    Divider()
+                }
+                loginRow.disabled(job != nil)
+                Divider()
+                row("sparkles","桌面与 Dock","切换主题时自动载入上次的编辑。",motion)
+            }.padding(.horizontal,8)
+            VStack(alignment:.leading,spacing:10){
                 HStack{
                     Label("锁屏姓名和头像",systemImage:"person.crop.circle").font(.headline)
                     Spacer()
-                    Text("系统设置").font(.caption).foregroundStyle(accent).padding(.horizontal,9).padding(.vertical,4).background(accent.opacity(0.1),in:Capsule())
+                    Text(active==nil ? "待核对":active==true ? "显示中":"已隐藏")
+                        .font(.caption).foregroundStyle(active==nil ? Color.secondary:accent)
                 }
-                Text(instructions).fixedSize(horizontal:false,vertical:true).foregroundStyle(.secondary)
+                Text(instructions).font(.system(size:12)).fixedSize(horizontal:false,vertical:true).foregroundStyle(.secondary)
                 if LockIdentity.supported{
                     HStack(spacing:10){
-                        Button("隐藏姓名和头像"){action(false)}.disabled(active==false)
-                        Button("恢复显示"){action(true)}.disabled(active==true)
-                        Spacer()
+                        Button(active==false ? "恢复显示":"隐藏姓名和头像"){action(active==false)}
                         Button("核对状态"){perform(.inspect)}
+                        Spacer()
+                        Button("打开锁屏设置"){try? LockIdentity.open()}.buttonStyle(.link)
                     }.disabled(job != nil)
-                    Text(status).font(.callout).foregroundStyle(active==nil ? Color.secondary:accent)
-                        .fixedSize(horizontal:false,vertical:true)
-                }
-                HStack{
-                    Button("打开锁屏设置"){try? LockIdentity.open()}.buttonStyle(.link)
-                    Spacer()
-                    if LockIdentity.supported && !trusted{
-                        Button("可选 · 允许景匣协助操作"){
-                            trusted=LockIdentity.authorized(prompt:true)
-                            status="只需控制「系统设置」。如不想授权，直接在系统里操作即可。"
-                        }.buttonStyle(.link)
+                    if requestedAccess{
+                        HStack(spacing:8){
+                            Text(trusted ? "已获得权限，可继续操作。":"授权后返回，或直接在锁屏设置中切换。")
+                                .font(.caption).foregroundStyle(trusted ? accent:Color.secondary)
+                            Spacer()
+                            if !trusted{
+                                Button("权限设置"){
+                                    NSWorkspace.shared.open(URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+                                }.buttonStyle(.link)
+                            }
+                            Button("知道了"){requestedAccess=false}.buttonStyle(.link)
+                        }
                     }
+                    if active==nil || job != nil{
+                        Text(status).font(.callout).foregroundStyle(.orange)
+                            .fixedSize(horizontal:false,vertical:true)
+                    }
+                }else{
+                    Button("打开锁屏设置"){try? LockIdentity.open()}.buttonStyle(.link)
                 }
-            }.padding(18).background(.white.opacity(0.055),in:RoundedRectangle(cornerRadius:16))
-            VStack(spacing:15){
-                row("sparkles","桌面与 Dock","导入桌面后自动启动。切换主题时自动读取它自己的编辑记录。",motion)
-                Divider()
-                loginRow.disabled(job != nil)
-                Divider()
-                row("globe","Chrome 外观","安装助手单独使用浏览器控制权限。开发者模式和扩展权限需自己确认。","需确认")
-                Divider()
-                row("play.rectangle","动态屏保","景匣安装视频后，请在系统设置中选用。","需选择")
-            }.padding(.horizontal,8)
+            }.padding(15).background(.white.opacity(0.055),in:RoundedRectangle(cornerRadius:16))
+            row("globe","Chrome 外观","手动拖放无需授权。使用安装助手时再允许控制 Chrome。","按需授权")
+                .padding(.horizontal,8)
         }.padding(24).frame(width:590).background(ink).preferredColorScheme(.dark).tint(accent)
-        .onAppear{verify()}.onDisappear{job?.cancel()}
+        .interactiveDismissDisabled(library.busy)
+        .sheet(isPresented:$openGallery){LockLibraryView(library:library,source:themeVideo)}
+        .onAppear{verify()}.onDisappear{job?.cancel();GatePlayback.shared.stop()}
+        .onReceive(DistributedNotificationCenter.default().publisher(for:GateLatch.lock)){_ in
+            GatePlayback.shared.stop()
+        }
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)){_ in
             verify()
         }
         .alert(confirm==true ? "在锁屏上恢复显示姓名和头像？":"隐藏锁屏上的姓名和头像？",
                isPresented:Binding(get:{confirm != nil},set:{if !$0{confirm=nil}}),presenting:confirm){show in
             Button("取消",role:.cancel){}
-            Button(show ? "恢复显示":"隐藏"){perform(show ? .show:.hide)}
+            if trusted{
+                Button(show ? "恢复显示":"隐藏"){requestedAccess=false;perform(show ? .show:.hide)}
+            }else{
+                Button("自己切换，不授权"){try? LockIdentity.open()}
+                Button("请求系统授权"){
+                    requestedAccess=true
+                    trusted=LockIdentity.authorized(prompt:true)
+                }
+            }
         }message:{_ in
-            Text("此开关会影响这台 Mac 上的所有用户。景匣会打开「系统设置 → 锁屏」。已授权时会尝试切换「显示用户名和照片」，否则请手动点开关。只在系统弹窗中使用指纹或密码。")
+            Text(trusted
+                ? "景匣会在「系统设置 → 锁屏」切换「显示用户名和照片」。这会影响所有用户。请只在系统弹窗中使用指纹或密码。"
+                : "此项影响所有用户。你可以自己切换「显示用户名和照片」，也可以允许景匣控制「系统设置」。如果能选范围，请只选「系统设置」。完整的辅助功能权限能控制整台 Mac。")
         }
     }
 }

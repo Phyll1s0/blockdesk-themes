@@ -54,6 +54,8 @@ enum DesktopMotion: String {
         var revision="default"
         var hotspotCount=0
         var dockSize=0
+        var unlockGate:Bool?
+        var gateFrames:Int?
     }
 
     static func state(enabled: Bool, reduced: Bool, power: Bool, thermal: ProcessInfo.ThermalState,

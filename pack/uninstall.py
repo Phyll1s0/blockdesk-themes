@@ -209,7 +209,7 @@ def _read_transaction(folder):
         need(isinstance(s, dict) and s.get('key') in NAMES and s['key'] not in seen
              and all(type(s.get(k, False)) is bool for k in ('changed', 'undone'))
              and isinstance(s.get('receipt', {}), dict)
-             and ('adapter' not in s or s['key'] == 'lock' and s['adapter'] == 'saver'),
+             and ('adapter' not in s or s['key'] == 'lock' and s['adapter'] in ('saver', 'aerial')),
              '组件恢复记录异常')
         seen.add(s['key'])
     return data
@@ -265,8 +265,14 @@ def _verify_contents(folder, data):
         key = step['key']
         dirs.add(key)
         receipt = step.get('receipt') or {}
+        if step.get('adapter') == 'aerial' and step.get('changed') is False:
+            # An already selected clip creates no journal or backups. Only
+            # the empty lock directory is allowed by the final walk below.
+            need(receipt.get('changed') is False, '锁屏变更标记不匹配')
+            continue
         marker = {'finder':'finder-backup/receipt.json', 'desktop':'desktop.json',
-                  'chrome':'chrome.json', 'lock':engine.saver.JOURNAL if step.get('adapter') == 'saver'
+                  'chrome':'chrome.json', 'lock':engine.aerial.JOURNAL if step.get('adapter') == 'aerial'
+                  else engine.saver.JOURNAL if step.get('adapter') == 'saver'
                   else engine.lock.JOURNAL}.get(key)
         if marker:
             files.add(key + '/' + marker)
@@ -299,6 +305,14 @@ def _verify_contents(folder, data):
                 need(actual == hashes, '回收的 Chrome 素材发生变化。')
                 files.update('chrome/chrome-export/' + f for f in hashes)
                 files.add('chrome/chrome-export/theme/' + engine.chrome.THEME_CACHE)
+        elif step.get('adapter') == 'aerial':
+            wall = engine.aerial
+            if receipt:
+                wall._validated(receipt, folder/'lock')
+            for name,field in [(wall.BEFORE,'before'),(wall.OPTIONS,'options')]:
+                checked('lock/'+name,receipt.get(field))
+            for rel,expected in receipt.get('files',{}).items():
+                checked('lock/removed-'+Path(rel).name,expected)
         elif step.get('adapter') == 'saver':
             for f in engine.saver.FILES:
                 checked('lock/removed.saver/' + f, receipt.get('files', {}).get(f))
@@ -327,7 +341,8 @@ def _scan(report, themes_only):
     records.sort(key=lambda item: item[1].get('created_ns', item[0].stat().st_mtime_ns), reverse=True)
     steps = [s for _, data in records for s in data['steps']]
     report['pending'] = sum(any(map(_active, r['steps'])) for _, r in records)
-    report['admin'] = any(s['key'] == 'lock' and s.get('adapter') != 'saver' and _active(s) for s in steps)
+    report['admin'] = any(s['key'] == 'lock' and s.get('adapter') not in ('saver','aerial') and _active(s) for s in steps)
+    report['aerial'] = any(s.get('adapter') == 'aerial' and _active(s) for s in steps)
     report['chrome'] = any(s['key'] == 'chrome' for s in steps)
     report['saver'] = any(s.get('adapter') == 'saver' for s in steps)
     report['backups'] = len(records)
@@ -373,7 +388,7 @@ def _auxiliary(report, preview=False):
             entries = [(path, path == cache)]
             if path in (prefs, desktop):
                 data = plistlib.loads(_regular_plist(path))
-                allowed = {'autoHideChromeNewTabFooter'}
+                allowed = {'autoHideChromeNewTabFooter', 'UnlockGateEnabled'}
                 if path == desktop:
                     allowed = {'ConfirmedSystemAppearance', 'DisableDesktopMotion', 'DesktopMotionTuning'}
                     # The running host owns this marker until it confirms Dock restoration.
@@ -517,6 +532,8 @@ def _run(dry_run, themes_only):
                 lines.append('将正常退出桌面组件并检查系统 Dock 是否还原。')
         if report['admin']:
             lines.append('还原 macOS 15 共享航拍需在本机终端授权，影响使用该航拍的其他账户。')
+        if report['aerial']:
+            lines.append('收回景匣的锁屏动画。若你已换用其他墙纸，保留你的选择。')
     else:
         lines.append(f"已撤销 {len(report['restored'])} 批导入，已将 {len(report['removed'])} 项移至废纸篓。")
     if problems:

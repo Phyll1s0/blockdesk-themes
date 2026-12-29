@@ -1,4 +1,4 @@
-// Authoring utility only. Usage: swift encode.swift input.mov output.mov [loops]
+// Shared by the pack authoring CLI and the local lock gallery. Usage: swift encode.swift input.mov output.mov [loops]
 // Re-encode one local, silent, landscape clip. Never install or modify the source.
 import Foundation
 import AVFoundation

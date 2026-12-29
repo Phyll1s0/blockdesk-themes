@@ -251,6 +251,8 @@ func run(_ args:[String])throws->Data{
         try canvas(images.last!)
         visibility()
         try login()
+        try testGallery()
+        try testGate()
         try testSuite(images[0],images[1],folder)
         if images.count>2{
             let home=folder.appendingPathComponent("extra")

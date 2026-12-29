@@ -1,10 +1,10 @@
 # 景匣 ScenePack
 
-[下载景匣 1.3.1 · Apple 芯片](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.3.1/ScenePack-Mac-arm64.zip) · [创作 Skill](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.3.1/scene-pack.zip) · [潮汐电台主题包](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.3.1/Tidal-Radio.scenepack) · [离线演示](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.3.1/Tidal-Radio.html)
+[下载景匣 1.4.0 · Apple 芯片](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.4.0/ScenePack-Mac-arm64.zip) · [创作 Skill](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.4.0/scene-pack.zip) · [潮汐电台主题包](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.4.0/Tidal-Radio.scenepack) · [离线演示](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.4.0/Tidal-Radio.html)
 
 在画面上把一个方框拖到灯塔，选「终端」，这座灯塔就能打开终端。换一套桌面，再切回来，灯塔还在原来的位置，海面上也还是你选的星光。
 
-景匣是一个 Mac 应用。打开 `.scenepack`，就能预览桌面、Dock、访达、终端、Chrome 和屏保。只喜欢访达的背景，就只勾访达。
+景匣是一个 Mac 应用。打开 `.scenepack`，就能预览桌面、Dock、访达、终端、Chrome 和锁屏动画。只喜欢访达的背景，就只勾访达。
 
 ![景匣首页，潮汐电台的海湾夜景和三张预览卡片](docs/home.png)
 
@@ -31,7 +31,7 @@ bash install.sh
 ~/.local/bin/scenepack demo
 ```
 
-最后一行只打开预览。选好要改的项目，再点「导入所选」。景匣 1.3 自带桌面和 Dock，平时打开「应用程序」里的「景匣」就行。潮汐电台是内置主题。
+最后一行只打开预览。选好要改的项目，再点「导入所选」。景匣自带桌面和 Dock，平时打开「应用程序」里的「景匣」就行。潮汐电台是内置主题。
 
 - 想让 Codex 帮你做主题，安装命令改用 `bash install.sh --with-skill`。
 - 想先看安装位置，运行 `bash install.sh --dry-run`。请使用普通账户。
@@ -72,6 +72,14 @@ bash install.sh
 
 ## 自动化与锁屏
 
+**按一下锁屏键，就能看见你的视频。** 在 macOS 27 上，打开「自动化与锁屏」，点「选择」，挑一段无声的横向 MOV 或 MP4。也可以点首页的「潮汐电台」，只勾选「锁屏动画」再导入。等景匣显示「已加载」，用平常的锁屏键试一下。
+
+- 一次可以加三段。点缩略图换片，点「恢复原墙纸」换回去。景匣用当前账户的系统墙纸播放视频，退出景匣后也能看到它。原有独立屏保和计时保持不变。
+- 想让门在解锁时打开，先点 **解锁开门 → 预览**。打开开关后，景匣桌面会在系统验证通过后播放约 1.5 秒的动画。门后就是原来的窗口，你可以直接操作。请保持桌面和动态效果开启。
+- 两项都不需要管理员密码、辅助功能或录屏权限。景匣按锁屏视频的缩略图绘制转场，门出现时画面可能与上一帧有出入。已在 macOS 27.3 测过锁屏播放。系统航拍目录没有公开格式，升级后可能需要重设。[查看限制和命令行用法](pack/README.md#按锁屏键就播放)
+
+![解锁效果示意，海湾上的双扇门打开，露出夜晚的灯塔](docs/unlock-gate.gif)
+
 **想让桌面每次登录都回来？** 在景匣首页点「自动化与锁屏」，开启 **登录后自动启动**。下次登录 Mac，景匣会载入上次使用的桌面和 Dock，管理窗口保持关闭。若显示「等待 macOS 确认」，点「去确认」，在系统设置里允许景匣桌面，回到景匣核对开关。
 
 关闭这个开关只影响以后的登录。想现在就恢复系统 Dock，点首页的「停止桌面」。这个开关和桌面菜单共用同一个登录项。换主题不会改变你的选择。
@@ -86,7 +94,7 @@ bash install.sh
 | --- | --- |
 | 终端 | 打开新窗口查看背景和文字配色。已有会话保持原样。 |
 | Chrome | 在首页点「Chrome 外观」。[安装助手](docs/chrome.md)分开处理标签栏、新标签页和 Google 外观。授权后可协助选择目录，并尝试隐藏新标签页底栏。开发者模式和权限提示仍由你确认。 |
-| macOS 27 屏保 | 在「系统设置 → 墙纸 → 屏幕保护程序 → 自定义 → 其他」选择新屏保。装好后也可在景匣首页点「演示屏保」直接播放包内视频。 |
+| macOS 27 独立屏保 | 用命令行 `scenepack apply 文件.scenepack --only lock` 安装。 在「系统设置 → 墙纸 → 屏幕保护程序 → 自定义 → 其他」选择新屏保。装好后也可在景匣首页点「演示屏保」直接播放包内视频。 |
 | macOS 15 航拍 | 仅适配已下载并联动的「红杉国家公园日出」。替换共享缓存会影响使用它的其他账户，写入和还原需要管理员授权。[查看限制](pack/README.md) |
 
 **开机输入密码的画面仍由 macOS 管理。** 开启 [FileVault](https://support.apple.com/guide/security/volume-encryption-with-filevault-sec4c6dc1b6e/1/web/1) 的 Mac 在启动时先解锁磁盘。那时景匣还没运行。屏保在登录后的用户会话里播放，[屏保计时](https://support.apple.com/zh-cn/guide/mac-help/mchl4b68853d/27/mac/27)和密码验证保持原样。
@@ -133,7 +141,7 @@ bash tests/studio.sh
 bash tests/movie_preview.sh .build/tidal-radio/aerial.mov
 ```
 
-构建时请使用新的输出目录。内置示例有桌面、访达、终端和 Chrome 四项。第三行需要硬件 HEVC 编码，会再加入一段无声视频，生成完整的五项主题包。只想展示网页时运行第二行即可。
+构建时请使用新的输出目录。内置示例含桌面、访达、终端、Chrome 和一段已转码的无声锁屏视频。第三行会从原片重新编码并生成五项主题包，需要硬件 HEVC 编码。只想展示网页时运行第二行即可。
 
 主题包使用 ZIP 封装，包含素材、清单和文件摘要。景匣不会运行主题包里的命令。摘要能检测文件损坏，无法证明作者身份，请只导入可信来源的主题。
 

@@ -2,7 +2,7 @@
 import time, base64, contextlib, datetime, hashlib, json, os, re, secrets, shutil, sys
 from pathlib import Path
 from archive import FILES,FINDER_DARK,NAMES,dump,need,skin
-from adapters import chrome, desktop, finder, lock, saver, terminal
+from adapters import aerial, chrome, desktop, finder, lock, saver, terminal
 MODULES=dict(desktop=desktop,finder=finder,terminal=terminal,chrome=chrome,
              lock=saver if saver.available() else lock)
 STATE=Path.home()/'Library/Application Support/Blockdesk Workshop/Packs'
@@ -19,18 +19,22 @@ def selected(m,only):
     need(only and set(only)<=set(m['components']) and len(only)==len(set(only)),'选择中有重复项或包内没有的组件')
     return [k for k in NAMES if k in only]
 def fingerprint(m):return hashlib.sha256(dump(m)).hexdigest()
-def plan(m,root,keys,thumbs=None):
+def plan(m,root,keys,thumbs=None,*,native=False):
     rows=[]
     if thumbs:thumbs.mkdir(mode=0o700,parents=True,exist_ok=True)
     for k in keys:
         path=root/FILES[k]
         try:
-            if k=='lock' and thumbs and MODULES[k] in (lock,saver):
+            if k=='lock' and native:
+                result=aerial.plan(path,thumbs/'lock.png' if thumbs else None)
+            elif k=='lock' and thumbs and MODULES[k] in (lock,saver):
                 result=MODULES[k].plan(path,thumbs/'lock.png')
             else:result=MODULES[k].plan(*arguments(k,m,root))
         except (OSError,ValueError) as e:result=dict(status='blocked',detail=str(e))
         row=dict(key=k,name=NAMES[k],status=result['status'],detail=result['detail'],size=m['files'][FILES[k]]['bytes'])
-        if k=='lock' and MODULES[k] is saver:
+        if k=='lock' and native:
+            row.update(nativeLock=True,name='锁屏动画')
+        elif k=='lock' and MODULES[k] is saver:
             row.update(userSaver=True,name='动态屏保')
         if 'folder' in result:row['folder']=result['folder']
         if k=='desktop' and result.get('start'):row['start']=True
@@ -94,8 +98,10 @@ def history():
                 if not steps:continue
                 item=dict(sort=r.get('created_ns',f.parent.stat().st_mtime_ns),id=f.parent.name,
                           name=r['name'],keys=[i['key'] for i in steps],state=r['state'],
-                          admin=any(i['key']=='lock' and i.get('adapter')!='saver' for i in steps))
+                          admin=any(i['key']=='lock' and i.get('adapter') not in ('saver','aerial') for i in steps))
                 for step in steps:
+                    if step['key']=='lock' and step.get('adapter')=='aerial':
+                        item['nativeLock']=True
                     if step['key']=='lock' and step.get('adapter')=='saver':
                         key=(step.get('receipt') or {}).get('asset')
                         if isinstance(key,str) and re.fullmatch('[a-f0-9]{64}',key):item['saverKey']=key
@@ -121,7 +127,8 @@ def reverse(directory,record,*,blocked=None,check=None):
             # A system upgrade must not change how an existing install is undone.
             adapter=MODULES[k]
             if k=='lock':
-                if step.get('adapter')=='saver':adapter=saver
+                if step.get('adapter')=='aerial':adapter=aerial
+                elif step.get('adapter')=='saver':adapter=saver
                 elif adapter is saver:adapter=lock
             note=adapter.undo(step.get('receipt',{}),directory/k)
             # Keep journals (including the Terminal background) for a user-edited
@@ -146,37 +153,54 @@ def undo(token):
         r=json.loads((directory/'receipt.json').read_bytes())
         notes=reverse(directory,r)
         return dict(message=' '.join(notes) or '无需撤销',transaction=token)
-def apply(m,root,keys,expected=None):
+def apply(m,root,keys,expected=None,*,native=False):
     if expected:need(expected==fingerprint(m),'预览后主题包已改变，请重新打开。')
     with exclusive():
-        rows=plan(m,root,keys)['rows']
+        rows=plan(m,root,keys,native=native)['rows']
         invalid=[x['name']+' · '+x['detail'] for x in rows if x['status'] not in ('ready','same')]
         need(not invalid,' '.join(invalid))
         want=[x['key'] for x in rows if x['status']=='ready']
         if not want:return dict(message='所选组件已就位，没有写入或申请权限。',changed=[],rows=rows)
-        if 'lock' in want and MODULES['lock'] is not saver:
+        if 'lock' in want and not native and MODULES['lock'] is not saver:
             need(sys.stdin.isatty(),'需要在本机终端确认锁屏缓存授权。')
-        token=datetime.datetime.now().strftime('%Y%m%d-%H%M%S-')+secrets.token_hex(5)
-        directory=HISTORY/token;directory.mkdir(mode=0o700)
-        record=dict(created_ns=time.time_ns(),state='applying',name=m['name'],pack=m['id'],digest=fingerprint(m),steps=[])
-        save(directory/'receipt.json',record)
-        try:
-            for k in want:
-                folder=directory/k;folder.mkdir(mode=0o700)
-                step={'key':k}
-                if k=='lock' and MODULES[k] is saver:step['adapter']='saver'
-                record['steps'].append(step);save(directory/'receipt.json',record)
-                r=MODULES[k].apply(*arguments(k,m,root),folder)
-                step.update(receipt=r,changed=r.get('changed',True))
-                if k=='terminal' and MODULES[k] is terminal and step['changed']:
-                    step['artwork']=m['files'][FILES[k]]['sha256']
-                save(directory/'receipt.json',record)
-            record['state']='installed'
+        clips=[(m['name'],root/FILES['lock'])] if native and 'lock' in want else None
+        return _transaction(m,root,want,clips)
+
+def add_wallpapers(clips,picked=0):
+    need(1<=len(clips)<=3 and 0<=picked<len(clips),'请选择一至三段视频。')
+    # Local clips are not packs. They share the normal history and undo path.
+    with exclusive():
+        info=dict(name=aerial._label(clips[picked][0]),id='local-wallpaper')
+        return _transaction(info,None,['lock'],clips,picked)
+
+def _transaction(m,root,want,clips,picked=0):
+    token=datetime.datetime.now().strftime('%Y%m%d-%H%M%S-')+secrets.token_hex(5)
+    directory=HISTORY/token;directory.mkdir(mode=0o700)
+    record=dict(created_ns=time.time_ns(),state='applying',name=m['name'],pack=m['id'],digest=fingerprint(m),steps=[])
+    save(directory/'receipt.json',record)
+    try:
+        for k in want:
+            folder=directory/k;folder.mkdir(mode=0o700)
+            step={'key':k}
+            if k=='lock' and clips:step['adapter']='aerial'
+            elif k=='lock' and MODULES[k] is saver:step['adapter']='saver'
+            record['steps'].append(step);save(directory/'receipt.json',record)
+            if k=='lock' and clips:
+                r=aerial.apply(clips,folder,picked)
+            else:r=MODULES[k].apply(*arguments(k,m,root),folder)
+            step.update(receipt=r,changed=r.get('changed',True))
+            if k=='terminal' and MODULES[k] is terminal and step['changed']:
+                step['artwork']=m['files'][FILES[k]]['sha256']
             save(directory/'receipt.json',record)
-        except (Exception,KeyboardInterrupt) as exc:
-            try:reverse(directory,record)
-            except Exception as err:raise ValueError(f'{exc}。恢复记录 {token}。{err}') from exc
-            raise ValueError('导入已停止，已撤销本轮已完成的更改。'+str(exc)) from exc
-        changed=[s['key'] for s in record['steps'] if s['changed']]
-        folders=[s['receipt']['folder'] for s in record['steps'] if s['key']=='chrome' and 'folder' in s['receipt']]
-        return dict(message=' '.join(s['receipt'].get('detail',NAMES[s['key']]+'已应用。') for s in record['steps']),changed=changed,transaction=token,folders=folders)
+        record['state']='installed'
+        save(directory/'receipt.json',record)
+    except (Exception,KeyboardInterrupt) as exc:
+        try:reverse(directory,record)
+        except Exception as err:raise ValueError(f'{exc}。恢复记录 {token}。{err}') from exc
+        raise ValueError('导入已停止，已撤销本轮已完成的更改。'+str(exc)) from exc
+    changed=[s['key'] for s in record['steps'] if s['changed']]
+    folders=[s['receipt']['folder'] for s in record['steps'] if s['key']=='chrome' and 'folder' in s['receipt']]
+    result=dict(message=' '.join(s['receipt'].get('detail',NAMES[s['key']]+'已应用。') for s in record['steps']),changed=changed,transaction=token,folders=folders)
+    if clips:
+        result['selected']=next(s['receipt']['selected'] for s in record['steps'] if s.get('adapter')=='aerial')
+    return result

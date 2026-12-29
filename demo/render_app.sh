@@ -60,5 +60,5 @@ MainActor.assumeIsolated {
     }
 }
 SWIFT
-swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" "$tmp/main.swift" pack/{Landing,Tuning,Movie,Automation}.swift pack/Studio*.swift {DesktopMotion,DesktopLogin,SceneDesign,Skin,DockDrawing,OrbitRail,TapeRail,HeaderArt}.swift pack/Chrome*.swift -o "$contents/MacOS/Scene"
+swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" "$tmp/main.swift" pack/{Landing,Tuning,Movie,Automation,LockGallery}.swift pack/Studio*.swift {DesktopMotion,DesktopLogin,UnlockGate,SceneDesign,Skin,DockDrawing,OrbitRail,TapeRail,HeaderArt}.swift pack/Chrome*.swift -o "$contents/MacOS/Scene"
 HOME="$tmp" "$contents/MacOS/Scene" "$out" "$controls" "$hotspots" "$colors" "$scene" "$export_file"
