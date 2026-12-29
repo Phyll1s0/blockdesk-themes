@@ -136,7 +136,9 @@ struct AutomationPanel:View {
     @ViewState private var status="可先查看系统开关，或按需隐藏和恢复。"
     @ViewState private var active:Bool?
     @ViewState private var motion="正在检查"
-    @ViewState private var login=""
+    @ViewState private var login:DesktopLogin?
+    @ViewState private var loginBusy=false
+    @ViewState private var loginError:String?
     @ViewState private var trusted=false
     @ViewState private var confirm:Bool?
     private var instructions:String{
@@ -151,11 +153,53 @@ struct AutomationPanel:View {
     }
     private func verify(){
         visibility()
+        updateLogin()
         Task{@MainActor in
             if let state=try? await Task.detached(operation:{try DesktopStatus.command()}).value{motion=state.state}
-            if let result=try? await Task.detached(operation:{try StudioBridge.execute(["--login-state"])}).value{
-                let value=String(decoding:result,as:UTF8.self).trimmingCharacters(in:.whitespacesAndNewlines)
-                login=value=="enabled" ? "已开启":value=="requiresApproval" ? "待确认":"未开启"
+        }
+    }
+    private func updateLogin(_ target:Bool?=nil){
+        guard !loginBusy else{return}
+        loginBusy=true
+        loginError=nil
+        Task{@MainActor in
+            defer{loginBusy=false}
+            do{
+                login=try await Task.detached{try StudioBridge.login(target)}.value
+            }catch{
+                login=nil
+                loginError=error.localizedDescription
+            }
+        }
+    }
+    private var loginRow:some View{
+        HStack(spacing:14){
+            Image(systemName:"power").font(.system(size:16,weight:.medium)).foregroundStyle(accent).frame(width:25)
+            VStack(alignment:.leading,spacing:4){
+                Text("登录后自动启动").font(.system(size:13,weight:.semibold))
+                if let loginError{
+                    Text(loginError).foregroundStyle(.orange).lineLimit(2).help(loginError)
+                }else if login == .requiresApproval{
+                    Text("等待 macOS 确认。请在登录项中允许景匣桌面。").foregroundStyle(.orange)
+                }else{
+                    Text("登录 Mac 后启动上次使用的桌面和 Dock，不打开管理窗口。")
+                        .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                }
+            }.font(.system(size:12))
+            Spacer(minLength:4)
+            if loginBusy{
+                ProgressView().controlSize(.small).accessibilityLabel("正在核对登录项")
+            }else if login == .requiresApproval{
+                Button("取消申请"){updateLogin(false)}.buttonStyle(.link)
+                Button("去确认"){SMAppService.openSystemSettingsLoginItems()}
+            }else if let login{
+                Toggle("登录后自动启动",isOn:Binding(get:{login == .enabled},set:{updateLogin($0)}))
+                    .labelsHidden().toggleStyle(.switch)
+                    .accessibilityLabel("登录后自动启动")
+                    .help("只影响下次登录，当前桌面保持运行状态")
+            }else if loginError != nil{
+                Button("重试"){updateLogin()}
+                Button("登录项设置"){SMAppService.openSystemSettingsLoginItems()}
             }
         }
     }
@@ -231,7 +275,7 @@ struct AutomationPanel:View {
             VStack(spacing:15){
                 row("sparkles","桌面与 Dock","导入桌面后自动启动。切换主题时自动读取它自己的编辑记录。",motion)
                 Divider()
-                row("power","登录后启动","可在景匣桌面的菜单中选择「登录时进入景匣桌面」。",login)
+                loginRow.disabled(job != nil)
                 Divider()
                 row("globe","Chrome 外观","安装助手单独使用浏览器控制权限。开发者模式和扩展权限需自己确认。","需确认")
                 Divider()
@@ -240,7 +284,7 @@ struct AutomationPanel:View {
         }.padding(24).frame(width:590).background(ink).preferredColorScheme(.dark).tint(accent)
         .onAppear{verify()}.onDisappear{job?.cancel()}
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)){_ in
-            visibility()
+            verify()
         }
         .alert(confirm==true ? "在锁屏上恢复显示姓名和头像？":"隐藏锁屏上的姓名和头像？",
                isPresented:Binding(get:{confirm != nil},set:{if !$0{confirm=nil}}),presenting:confirm){show in

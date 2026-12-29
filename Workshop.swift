@@ -146,11 +146,8 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         configure()
         if enableDock{hideSystemDock(retry:true)}
         if canUpdateBackdrop && CommandLine.arguments.contains("--enable-login"){
-            let s=SMAppService.mainApp
-            if s.status != .enabled && s.status != .requiresApproval{
-                do{try s.register()}catch{NSLog("Lake login item registration failed: %@",error.localizedDescription)}
-            }
-            NSLog("Lake login status %ld",s.status.rawValue)
+            do{try DesktopLogin.setEnabled(true)}
+            catch{NSLog("Desktop login item registration failed: %@",error.localizedDescription)}
         }
         let timer=Timer(timeInterval:1,repeats:true){[weak self] _ in self?.timeChanged()}
         timer.tolerance=0.09;clockTimer=timer;RunLoop.main.add(timer,forMode:.common)
@@ -867,7 +864,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             pick(world.lightActionTitle,in:m){[weak self] in self?.use(.light)}
         }
         pick("显示物件名称     H",in:m){[weak self] in if self?.present==false {self?.enter()};self?.world.showHints=true}
-        let login=SMAppService.mainApp.status
+        let login=try? DesktopLogin.read()
         let title = login == .enabled ? "取消登录时进入景匣桌面" : (login == .requiresApproval ? "在系统设置中确认登录项…" : "登录时进入景匣桌面…")
         if canUpdateBackdrop{pick(title,in:m){[weak self] in self?.toggleLogin()}}
         pick("使用说明",in:m){[weak self] in self?.help()}
@@ -880,16 +877,11 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         catch{warn(error.localizedDescription)}
     }
     private func toggleLogin(){
-        let service=SMAppService.mainApp
         do{
-            switch service.status{
-            case .enabled:try service.unregister()
-            case .requiresApproval:SMAppService.openSystemSettingsLoginItems()
-            default:
-                try service.register()
-                if service.status == .requiresApproval {SMAppService.openSystemSettingsLoginItems()}
-            }
-        }catch{warn("系统未能更新登录项。请在“系统设置 → 通用 → 登录项与扩展”里选择景匣桌面。")}
+            let current=try DesktopLogin.read()
+            let next=try DesktopLogin.setEnabled(current != .enabled)
+            if next == .requiresApproval {SMAppService.openSystemSettingsLoginItems()}
+        }catch{warn(error.localizedDescription)}
     }
     private func help(){
         warn("从左到右，前四格可用 ⌃⌥1–4 切换。右键可固定、移除或正常退出运行中的应用，左右拖动可排序。点文件夹或按空格，用访达打开桌面。按住 ⌥ 点文件夹可临时使用主题视图。\n\n其他应用在前台时，指针贴屏幕底边可唤出 Dock，移开自动收起。按 ⌃⌥D 临时显示或收起，⌃⌥L 进出景匣桌面。点顶栏的主题名切换风格，点「景匣」可分别关闭主题顶栏和系统菜单栏装饰。按 Esc 或切回应用即可使用系统菜单。点系统菜单栏里的主题标记可回到景匣桌面。暂停或退出会恢复系统程序坞设置。")

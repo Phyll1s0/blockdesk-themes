@@ -117,6 +117,57 @@ func run(_ args:[String])throws->Data{
     static func reject(_ body:()throws->Void){
         do{try body();preconditionFailure("invalid edit accepted")}catch{}
     }
+    // Never change the developer's real login items when running tests.
+    static func login()throws{
+        typealias L=DesktopLogin
+        var state=L.notFound, writes=[Bool]()
+        func set(_ enabled:Bool)throws->L{
+            try L.update(enabled,status:{state},register:{
+                writes.append(true);state = .enabled
+            },unregister:{
+                writes.append(false);state = .notRegistered
+            })
+        }
+        for target in [false,true,true,false,false,true]{
+            let result=try set(target)
+            precondition(result.registered==target)
+        }
+        precondition(writes==[true,false,true])
+        state = .requiresApproval
+        let pending=try set(true)
+        precondition(pending == .requiresApproval && writes.count==3)
+        let cancelled=try set(false)
+        precondition(cancelled == .notRegistered && writes==[true,false,true,false])
+        let denied=L.Problem(message:"denied")
+        reject{_=try L.update(true,status:{state},register:{throw denied},unregister:{})}
+        reject{_=try L.update(true,status:{state},register:{},unregister:{})}
+        reject{_=try L.update(false,status:{.enabled},register:{},unregister:{})}
+        // A concurrent change is safe only if the final state was verified.
+        let concurrent=try L.update(true,status:{state},register:{
+            state = .enabled;throw denied
+        },unregister:{})
+        precondition(concurrent == .enabled)
+        var commands=[[String]]()
+        func run(_ args:[String])->Data{
+            commands.append(args)
+            if args.first=="--login-set"{return Data("enabled\n".utf8)}
+            return Data((state.rawValue+"\n").utf8)
+        }
+        let read=try StudioBridge.login(run:run)
+        precondition(read == .enabled && commands==[["--login-state"]])
+        commands.removeAll()
+        state = .requiresApproval
+        let request=try StudioBridge.login(true,run:run)
+        precondition(request == .requiresApproval && commands==[["--login-set","on"],["--login-state"]])
+        commands.removeAll()
+        state = .notRegistered
+        let off=try StudioBridge.login(false,run:run)
+        precondition(off == .notRegistered && commands==[["--login-set","off"],["--login-state"]])
+        reject{_=try StudioBridge.login(true,run:run)}
+        reject{_=try StudioBridge.login{_ in Data("unexpected".utf8)}}
+        reject{_=try StudioBridge.login(false){_ in throw denied}}
+        print("PASS · login switch, idempotence, approval, cancellation, errors and independent readback")
+    }
     static func testSuite(_ one:Skin,_ two:Skin,_ folder:URL)throws{
         let suite="studio.test.editor."+UUID().uuidString
         let defaults=UserDefaults(suiteName:suite)!
@@ -199,6 +250,7 @@ func run(_ args:[String])throws->Data{
         for skin in [Skin.lake,Skin.orbit]+images{try geometry(skin)}
         try canvas(images.last!)
         visibility()
+        try login()
         try testSuite(images[0],images[1],folder)
         if images.count>2{
             let home=folder.appendingPathComponent("extra")

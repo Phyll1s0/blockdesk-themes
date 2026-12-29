@@ -1,5 +1,4 @@
 import AppKit
-import ServiceManagement
 
 if DockSession.runHelperIfNeeded(){exit(0)}
 
@@ -11,9 +10,18 @@ func fail(_ text:String)->Never{
     exit(2)
 }
 let mode=args.dropFirst().first ?? ""
-if mode=="--login-state" {
-    let service=SMAppService.mainApp.status
-    print(service == .enabled ? "enabled":service == .requiresApproval ? "requiresApproval":service == .notFound ? "notFound":"notRegistered")
+// Finish before starting AppKit or touching the desktop, Dock, or theme.
+if mode=="--login-state" || mode=="--login-set" {
+    do {
+        let result:DesktopLogin
+        switch Array(args.dropFirst()) {
+        case ["--login-state"]:result=try DesktopLogin.read()
+        case ["--login-set","on"]:result=try DesktopLogin.setEnabled(true)
+        case ["--login-set","off"]:result=try DesktopLogin.setEnabled(false)
+        default:fail("用法：--login-state 或 --login-set on|off")
+        }
+        print(result.rawValue)
+    } catch {fail(error.localizedDescription)}
     exit(0)
 }
 // A verified source may be edited before import. The helper only returns
@@ -363,7 +371,6 @@ if args.contains("--status"){
     let running=NSRunningApplication.runningApplications(withBundleIdentifier:"studio.blockdesk.workshop").filter{$0.processIdentifier != getpid()}
     print("Workshop instances",running.count,"active",running.first?.isActive ?? false)
     for screen in NSScreen.screens{print("Screen",screen.frame,"visible",screen.visibleFrame)}
-    let service=SMAppService.mainApp.status
     print("Theme",Skin.current.name,"material",Skin.current.tape ? "tape":Skin.current.modern ? "alloy":"timber")
     print("Workshop menu",UserDefaults.standard.bool(forKey:"UseNativeMenu") ? "native":"themed", "presentation",app.currentSystemPresentationOptions.rawValue)
     let walls=MenuBackdrop()
@@ -374,7 +381,7 @@ if args.contains("--status"){
     for (i,screen) in NSScreen.screens.enumerated(){
         print("Display",i+1,"matching wallpaper",walls.owns(screen),"restore journal",walls.hasRecord(screen))
     }
-    print("Login",service == .enabled ? "enabled":service == .requiresApproval ? "requiresApproval":service == .notFound ? "notFound":"notRegistered")
+    print("Login",(try? DesktopLogin.read().rawValue) ?? "unknown")
     print(DockSession.describe())
     let list=LakeCatalog().list()
     print("Apps",list.count,"running",list.filter{$0.isRunning}.count,"pinned",list.filter{$0.pinned}.count)

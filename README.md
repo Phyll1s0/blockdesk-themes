@@ -1,6 +1,6 @@
 # 景匣 ScenePack
 
-[下载景匣 1.3 · Apple 芯片](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.3.0/ScenePack-Mac-arm64.zip) · [创作 Skill](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.3.0/scene-pack.zip) · [潮汐电台主题包](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.3.0/Tidal-Radio.scenepack) · [离线演示](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.3.0/Tidal-Radio.html)
+[下载景匣 1.3.1 · Apple 芯片](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.3.1/ScenePack-Mac-arm64.zip) · [创作 Skill](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.3.1/scene-pack.zip) · [潮汐电台主题包](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.3.1/Tidal-Radio.scenepack) · [离线演示](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.3.1/Tidal-Radio.html)
 
 在画面上把一个方框拖到灯塔，选「终端」，这座灯塔就能打开终端。换一套桌面，再切回来，灯塔还在原来的位置，海面上也还是你选的星光。
 
@@ -72,7 +72,11 @@ bash install.sh
 
 ## 自动化与锁屏
 
-**开一个权限就都能自动完成吗？** 每个应用有自己的授权。选中桌面后按导入提示确认，景匣可以自动启动桌面、载入它的设置。运行时默认隐藏系统 Dock，点「停止桌面」就能恢复。希望每次登录后自动启动，在桌面菜单里选「登录时进入景匣桌面」。右上角的日月按钮只切换预览。
+**想让桌面每次登录都回来？** 在景匣首页点「自动化与锁屏」，开启 **登录后自动启动**。下次登录 Mac，景匣会载入上次使用的桌面和 Dock，管理窗口保持关闭。若显示「等待 macOS 确认」，点「去确认」，在系统设置里允许景匣桌面，回到景匣核对开关。
+
+关闭这个开关只影响以后的登录。想现在就恢复系统 Dock，点首页的「停止桌面」。这个开关和桌面菜单共用同一个登录项。换主题不会改变你的选择。
+
+**开一个权限就都能自动完成吗？** 每个应用有自己的授权。选中桌面后按导入提示确认，景匣可以自动启动桌面、载入它的设置。运行时默认隐藏系统 Dock。右上角的日月按钮只切换预览。
 
 在 macOS 27 上，打开首页的 **自动化与锁屏**，可以核对、隐藏或恢复锁屏上的姓名和头像。这个开关会影响整台 Mac，和主题分开。景匣会打开「系统设置 → 锁屏」。你可以自己切换「显示用户名和照片」，也可以授权景匣协助操作。系统要求验证时，请在系统弹窗里使用 Touch ID 或输入密码。
 
