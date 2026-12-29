@@ -17,10 +17,13 @@ def manifest(folder, data):
         json.dumps(data,ensure_ascii=False,indent=2)+"\n",encoding="utf-8"
     )
 
-def export_chrome(skin, output, orbit_png=None, gallery="auto"):
+def export_chrome(skin, output, orbit_png=None, gallery="auto", browser_image=None):
     if output.exists() or output.is_symlink():
         raise ValueError("Choose a new directory for the Chrome pack")
-    if skin["scene"] == "embedded":
+    if browser_image is not None:
+        png = browser_image
+        gallery = "single"
+    elif skin["scene"] == "embedded":
         png = base64.b64decode(skin["png"],validate=True)
     else:
         built_in = SKILL.parents[1] / "Orbit.png"

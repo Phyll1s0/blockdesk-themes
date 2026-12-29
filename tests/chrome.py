@@ -107,6 +107,25 @@ class ChromeExport(unittest.TestCase):
                 else:
                     self.assertNotIn("url(", css)
 
+    def test_browser_art_overrides_bundled_collection(self):
+        separate = ROOT / "Orbit.png"
+        out = self.export("--browser-png", separate)
+        for component in ("theme", "newtab", "google-site"):
+            folder = out / component
+            self.assertEqual(list(folder.glob("*.png")), [folder / "scene.png"])
+            self.assertEqual(digest(folder / "scene.png"), digest(separate))
+        self.assertIn('data-gallery="off"', (out / "newtab/index.html").read_text())
+
+    def test_reject_bad_or_ambiguous_art(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            out = Path(scratch) / "export"
+            for args in [ [SKIN], [ROOT / "Orbit.png", "--gallery", "studio"],
+                          [ROOT / "Orbit.png", "--orbit-png", ROOT / "Orbit.png"] ]:
+                result = subprocess.run([sys.executable, "-B", TOOL, "chrome", SKIN, out,
+                                         "--browser-png", *args], capture_output=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(out.exists())
+
     def test_single_image(self):
         out = self.export("--gallery", "single")
         png = base64.b64decode(json.loads(SKIN.read_text(encoding="utf-8"))["png"])

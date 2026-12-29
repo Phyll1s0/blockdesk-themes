@@ -1,0 +1,4 @@
+interface:
+  display_name: "景匣 ScenePack"
+  short_description: "创作可选装的桌面与应用主题包，支持热门角色选角和日夜双景"
+  default_prompt: "用 $scene-pack 把我的想法做成可选装的主题包。如果我只给了作品名，请查近期人气并主动选择知名角色做静态主图。先打包和预览。"

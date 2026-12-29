@@ -4,8 +4,8 @@
 <key>CFBundleName</key><string>湖畔工坊</string>
 <key>CFBundleDisplayName</key><string>湖畔工坊</string>
 <key>CFBundleIdentifier</key><string>studio.blockdesk.workshop</string>
-<key>CFBundleVersion</key><string>12</string>
-<key>CFBundleShortVersionString</key><string>0.10.0</string>
+<key>CFBundleVersion</key><string>14</string>
+<key>CFBundleShortVersionString</key><string>0.11.0</string>
 <key>CFBundleExecutable</key><string>Workshop</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>Chest.icns</string>
@@ -15,4 +15,5 @@
 <key>NSDesktopFolderUsageDescription</key><string>按你的选择打开桌面或设置访达里的桌面文件夹图标。</string>
 <key>NSDocumentsFolderUsageDescription</key><string>按你的选择打开文稿或设置文稿文件夹图标。</string>
 <key>NSDownloadsFolderUsageDescription</key><string>按你的选择打开下载或设置下载文件夹图标。</string>
+<key>NSAppleEventsUsageDescription</key><string>仅在你点击切换系统外观时，通过“系统事件”在浅色与深色之间切换。</string>
 </dict></plist>

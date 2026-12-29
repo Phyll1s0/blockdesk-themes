@@ -1,4 +1,4 @@
-# Blockdesk skin v1 · host 0.10.0
+# Blockdesk skin v1 · host 0.11.0
 
 A `.blockskin` is one UTF-8 JSON document up to 16 MiB. It contains data only. The host accepts predefined actions and never runs code from a skin. Run the commands below from the directory containing `scripts/`.
 
@@ -22,6 +22,7 @@ A `.blockskin` is one UTF-8 JSON document up to 16 MiB. It contains data only. T
 - Optional `material` selects `alloy` (default) or `tape` controls. The built-in presets are available through `python3 scripts/theme.py switch lake`, `switch orbit` and `switch tape`.
 - `orbit` uses the built-in image. An optional `hotspots` array replaces its entire interaction map.
 - `embedded` requires a Base64 `png` and a `hotspots` array. Use a static PNG under 12 MiB, 640–6144 pixels wide and 360–4096 tall, between 1∶1 and 3∶1, up to 16 megapixels. Remove private metadata before sharing.
+- For a day/night pair, add `--night-png night.png` to the creation command. The optional `nightPng` is a distinct embedded image with the same dimensions as the daytime `png`. Both share one hotspot map including a `light` action. The 16 MiB total limit still applies. Requires Workshop 0.11.0+.
 - The desktop fills the screen from the left, centered vertically. Leave space for the menu bar and Dock. Check for cropping on laptop displays.
 
 ## Hotspots
@@ -42,7 +43,7 @@ In `zones.json`, supply 1–16 non-overlapping rectangles. Each `rect` is `[left
 | `compass`, `mail`, `book` | Default browser, Mail, Notes |
 | `terminal`, `gear`, `camera`, `clock` | Apple Terminal, System Settings, Photos, Clock |
 | `arcade`, `assistant`, `phone`, `radio` | 云·绝区零, ChatGPT, 企业微信, Music |
-| `light` | Toggle night lighting |
+| `light` | Toggle macOS Light/Dark after user confirmation. Single images stay unchanged. Optional day/night images follow the system. |
 
 ```sh
 python3 scripts/theme.py new shop.blockskin --name 录像店 --material tape \
@@ -71,6 +72,8 @@ python3 scripts/theme.py chrome ../../Sixth.blockskin sixth-chrome
 ```
 
 The default `--gallery auto` recognizes the bundled video shop PNG by content hash. Its new tab alternates between the teahouse and eclipse, its browser theme uses the teahouse and its Google homepage uses the eclipse. Other skins use their supplied scene. Use `--gallery single` to force one image or `--gallery studio` to select the pair. For orbit skins, supply `--orbit-png` if the built-in image is unavailable.
+
+For a separate composition, add `--browser-png skyline.png`. This exports one landscape PNG under 12 MiB to all three Chrome components and keeps the desktop artwork out of the browser package. The theme palette still comes from the skin. Do not combine this option with `--gallery studio` or `--orbit-png`. If you only intend to update one frame in a working gallery, keep its existing list and replace just that frame and any identical homepage copy after backing them up.
 
 Load the generated `theme/`, `newtab/` and optional `google-site/` components separately. The last component requests access to Google and applies CSS to the homepage and search header. Exporting leaves the browser unchanged. Follow the [Chrome guide](../chrome/README.md) for installation and removal.
 

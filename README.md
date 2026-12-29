@@ -1,102 +1,75 @@
-# Blockdesk Themes
+# 景匣 ScenePack
 
-「六分街 · 录像店」是一套可交互的 Mac 桌面主题。点抽屉进入访达，点收音机打开音乐。终端、Chrome 和访达图标可以单独启用或恢复。
+**把一套桌面设计装进一个文件，在另一台 Mac 上只装想用的部分。**
 
-[下载 v0.10.0](https://github.com/Phyll1s0/blockdesk-themes/releases/tag/v0.10.0) · [Chrome 安装](docs/chrome.md) · [终端设置](skills/blockdesk-theme/references/terminal.md) · [主题格式](skills/blockdesk-theme/references/format.md)
+[下载 1.0](https://github.com/Phyll1s0/blockdesk-themes/releases/tag/v1.0.0) · [互动演示](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.0.0/Tidal-Radio.html) · [创作 Skill](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.0.0/scene-pack.zip) · [格式文档](skills/scene-pack/references/format.md)
 
-![六分街桌面和主题 Dock](docs/sixth.png)
+![潮汐电台，极光映在海面，灯塔的光束扫过海湾](docs/tidal-radio.gif)
 
-## 先试哪一部分
+## 先玩一下潮汐电台
 
-| 想改的地方 | 从这里开始 |
+下载 [Tidal-Radio.html](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.0.0/Tidal-Radio.html)，用浏览器打开。点海边小屋看访达，点灯塔看终端，点天线看浏览器。点日月或按 **D** 切换浅色和深色，按 **A** 对比纯色背景。这个单文件演示可以离线运行，所有窗口都是模拟预览，不读取你的文件或更改系统。
+
+| 白天 | 夜晚 |
 | --- | --- |
-| Chrome 的标签栏、新标签页或 Google 搜索页 | 按[组件说明](docs/chrome.md)加载对应目录，无需编译 Mac 端。 |
-| Apple 终端 | 用[终端脚本](skills/blockdesk-theme/scripts/terminal.swift)生成唱片背景和配色。 |
-| Mac 桌面、Dock 和访达目录图标 | 从[源码](https://github.com/Phyll1s0/blockdesk-themes/archive/refs/tags/v0.10.0.zip)构建「湖畔工坊」。 |
-| 自己设计一套外观 | 使用 [Codex Skill](skills/blockdesk-theme/SKILL.md) 或直接运行[主题工具](skills/blockdesk-theme/scripts/theme.py)。 |
+| ![日照下的海湾](demo/art/day.png) | ![夜色里的海湾](demo/art/desktop.png) |
 
-## Mac 桌面
+## 在另一台 Mac 上试用
 
-需要 macOS 14 或更高版本和 Xcode 命令行工具。在源码根目录运行。构建使用本机架构和临时签名。预览使用示例文件，输出目录需为新目录。
+1. 下载 [景匣导入器](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.0.0/ScenePack-Mac-arm64.zip) 和 [潮汐电台主题包](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.0.0/Tidal-Radio.scenepack)。解压应用，直接用它打开 `.scenepack`，无需解压主题。
+2. 想试桌面、Dock 和顶栏时，另下载 [湖畔工坊 0.11.0](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.0.0/Workshop-Mac-arm64.zip)。退出旧工坊，将新应用放在 `/Applications/湖畔工坊.app` 并启动，再打开主题包。常规启动会暂时自动隐藏系统 Dock。只试其他组件可以跳过这一步。
+3. 点击组件查看图片和本机检查结果。第一次可以只勾选终端，点「导入所选」，新开一个终端窗口查看。窗口底部的回转箭头可撤销最近一批导入。手动修改过的配置遇到冲突时会保留，请根据提示检查。
 
-```sh
-bash build.sh
-export BLOCKDESK_ENGINE="$PWD/.build/湖畔工坊.app/Contents/MacOS/Workshop"
-"$BLOCKDESK_ENGINE" --preview tape .build/sixth-preview
-open .build/sixth-preview
-```
+预编译版适用于 **Apple Silicon、macOS 14+**，需要 Xcode 命令行工具提供的 Python 3.9+。使用本地签名，尚未通过 Apple 公证。若 Gatekeeper 拦截，建议按下文从源码构建。浏览器演示没有这些要求。
 
-要试用，请先退出正在运行的工坊。在同一终端选择录像店并启动，保留系统 Dock、墙纸和登录项设置。
+### 有哪些示例
 
-```sh
-"$BLOCKDESK_ENGINE" --theme tape
-open .build/湖畔工坊.app --args --desktop --no-system-change
-```
+| 下载主题 | 内容 | 适合验证 |
+| --- | --- | --- |
+| [潮汐电台](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.0.0/Tidal-Radio.scenepack) | 原创海岸日夜双景、访达、终端、Chrome、10 秒无声动态锁屏 | 一包选五项，体验完整流程 |
+| [新艾利都](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.0.0/New-Eridu.scenepack) | 妄想天使桌面、面包店访达、Fairy 终端、三张浏览器插画 | 同一作品在不同窗口的构图 |
+| [六分街小样](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.0.0/Sixth-Street.scenepack) | Chrome 与终端 | 不装桌面宿主的两组件组合 |
+| [夜行](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.0.0/Night-Walk.scenepack) | 一张终端背景与三种颜色 | 最小单组件包 |
 
-- **⌃⌥L** 进出场景，**H** 显示物件名称。场景会覆盖主屏桌面图标，文件仍由访达管理。
-- **⌃⌥D** 显示或收起主题 Dock。切到其他应用时，把指针移到屏幕底边也可以唤出。前四格支持 **⌃⌥1–4**。
-- 在录像店 Dock 点「启动台」可打开系统 Launchpad。图标排列和启动台界面由 macOS 管理。找不到 Launchpad 时显示应用菜单。
-- 从菜单栏的工坊标记进入「桌面风格」可切换主题，选择「上一个风格」可撤销切换。
+后三个是个人使用的非官方同人示例，仅供个人试用。未附第三方游戏录屏、系统备份或个人配置。
 
-## 访达
+### 哪些地方会变
 
-点文件夹或在场景里按空格，直接用访达打开桌面。右键点 Dock 文件夹可选下载、文稿等位置。按住 **⌥ Option** 点击才临时打开工坊的文件浏览器。
-
-| 访达文件夹图标 | ⌥ 点击的可选视图 |
+| 组件 | 行为和边界 |
 | --- | --- |
-| ![图标设计稿与 Dock 示例，实际适配六个标准目录](docs/finder.png) | ![工坊内的文件浏览器](docs/cabinet.png) |
+| 桌面、Dock、顶栏 | 工坊提供物件热点和自动收起的 Dock。工坊在前台时显示主题顶栏，切到其他应用后保留 macOS 菜单。退出时选「退出并还原系统 Dock」。 |
+| 浅色与深色 | 点击设置了 `light` 的物件，可切换 macOS 系统外观。首次需确认并允许“系统事件”自动化。单图主题保持底图，双图随系统变化。需要恢复自动模式时在「系统设置 → 外观」选择「自动」。只导入主题不会切换外观。 |
+| 访达 | 当前登录期间显示固定在窗口上的透鼠标背景。保留原生列表和侧栏交互。 |
+| Apple 终端 | 从原配置派生新样式，保留字体、shell 和现有会话。 |
+| Chrome | 生成标签栏、新标签页和 Google 样式目录。需在浏览器里[分别加载或移除](docs/chrome.md)。 |
+| 动态锁屏 | 实验功能，默认不选。仅适配 macOS 15 已下载并联动的「红杉国家公园日出」。替换共享缓存会影响同机使用它的账户，可能被更新还原。写入与恢复分别需要系统授权。密码、FileVault 和闲置时间保持不变。 |
 
-正常启动后，选工坊菜单的「访达 → 应用文件夹图标」。仅处理个人目录下已有的桌面、文稿、下载、图片、影片和音乐。自定义图标和符号链接会跳过。访达的字体、工具栏、侧栏和搜索保持系统设置。
+## 让 Agent 做一套新主题
 
-图标在工坊退出后仍然保留。换主题后可再次应用。卸载前点「恢复文件夹图标」，只还原仍由工坊管理的图标。也可以在上面的终端中分别执行。
+下载并解压 [scene-pack.zip](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.0.0/scene-pack.zip)，把整个 `scene-pack` 文件夹放到 `~/.codex/skills/`，在新会话里调用。这个压缩包包含脚本和模板，不依赖原作者的电脑。
 
-```sh
-"$BLOCKDESK_ENGINE" --finder-folders on
-```
+> 用 $scene-pack 做一套原神主题。桌面、终端和浏览器各有自己的构图，打成一个包，先预览，不安装。
 
-```sh
-"$BLOCKDESK_ENGINE" --finder-folders off
-```
+只给作品名时，Skill 会按[选角流程](skills/scene-pack/references/casting.md)查近期人气、跨版本知名度和官方造型，主动选人。若要游戏原版登录画面，则[先找原片或实机录制](skills/scene-pack/references/login.md)，缺片源时明确说明。桌面会分别检查 Dock、普通顶栏和刘海屏顶栏。
 
-## Apple 终端
+## 开发与打包
 
-![终端的唱片背景底图](docs/vinyl.png)
+`.scenepack` 是一个有清单和文件摘要的 ZIP。包中只有数据，导入逻辑由本机提供。摘要用于检测内容是否损坏，不能证明作者身份。请只导入可信来源的包。
 
-从源码根目录运行下列命令，给新窗口使用「六分街 · 唱片」描述文件。已有窗口保持原样。脚本会保留原配置的字体、键盘和 Shell 设置。
-
-```sh
-swift skills/blockdesk-theme/scripts/terminal.swift apply
-```
-
-如需恢复，在同一目录运行 `swift skills/blockdesk-theme/scripts/terminal.swift restore`。详见[预览和恢复说明](skills/blockdesk-theme/references/terminal.md)。
-
-## Chrome
-
-![茶楼和日蚀新标签页](docs/scenes.png)
-
-**直接访问 Google 首页需要启用 `google-site/`。** 标签栏配色由 `theme/` 提供，茶楼与日蚀轮换由 `newtab/` 提供。下载或导出文件后，还需在 Chrome 里[分别加载](docs/chrome.md)。
-
-## 设计和导出
-
-将包含 `SKILL.md` 的 `blockdesk-theme` 文件夹放入 `~/.codex/skills/`。自定义了 `CODEX_HOME` 时，放入它的 `skills/` 目录。也可用 Python 3.9+ 在仓库根目录直接校验和导出。
+从源码根目录执行，构建和检查不会应用主题。每次构建使用新目录。
 
 ```sh
-python3 skills/blockdesk-theme/scripts/theme.py check Sixth.blockskin
-python3 skills/blockdesk-theme/scripts/theme.py chrome Sixth.blockskin sixth-chrome
+bash pack/build.sh "$PWD/.build/importer"
+bash build.sh "$PWD/.build/desktop"
+python3 -B pack/pack.py create night.scenepack --id night --name 夜色 --terminal demo/art/terminal.png
+python3 -B pack/pack.py check night.scenepack
+python3 -B pack/pack.py plan night.scenepack
 ```
 
-`.blockskin` 保存插画、配色和[点击区域](examples/sixth-zones.json)。动作从预设列表选择，主题不能执行自定义脚本。分享前请核对图片授权及元数据，勿上传本机恢复记录。
+在支持硬件 HEVC 编码的 Mac 上，运行 `bash demo/build.sh` 可从仓库素材重建完整演示。只需网页时运行 `python3 demo/build_preview.py .build/Tidal-Radio.html`。
 
-## 正常使用与卸载
+[导入与回退](pack/README.md) · [Skill 源码](skills/scene-pack/SKILL.md) · [JSON Schema](skills/scene-pack/references/manifest.schema.json) · [海岸绘制代码](demo/harbor/Harbor.swift) · [旧版工具和卸载方法](docs/legacy-workshop.md)
 
-退出试用后，可将 `.build/湖畔工坊.app` 复制到「应用程序」再打开。正常启动默认临时隐藏系统 Dock，将自动显示延迟设为 86400 秒。应用和恢复设置时系统 Dock 可能短暂重启。保留系统 Dock 可在「Dock 与显示器」中关闭自动隐藏。
+## 许可
 
-「系统墙纸跟随主题」支持本地单张 PNG 或 JPEG，请保留原图。「登录时进入工坊」仅在用户登录后启动，开机验证和锁屏仍由系统控制。
-
-卸载前分别恢复访达、终端和 Chrome。接回原显示器并回到原桌面空间，关闭墙纸同步和登录项，选「退出并还原系统 Dock」。意外退出后可重新打开再正常退出。临时切换系统 Dock 可按 **⌥⌘D**。
-
-## 测试与许可
-
-在 Mac 登录会话中运行 `bash tests/check.sh`、`bash tests/header.sh`、`bash tests/finder.sh` 和 `swift skills/blockdesk-theme/scripts/terminal.swift test`。用 `python3 tests/chrome.py` 检查浏览器导出。
-
-[MIT 许可](LICENSE)适用于项目中可授权的代码、文档和素材。[桌面创作记录](ART.md)和[浏览器插画](docs/art-directions.md)收录了生成提示词。项目受《绝区零》启发，与游戏官方无关联。商标和预览中的应用图标归各自权利人所有。
+[MIT](LICENSE) 适用于本项目可授权的代码、文档与原创潮汐电台素材。第三方角色、商标和应用图标归各自权利人所有。项目与相关游戏官方无关联。

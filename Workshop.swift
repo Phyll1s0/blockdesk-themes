@@ -23,6 +23,17 @@ private final class LakeChoice:NSObject{
     m.representedObject=target;m.target=target;menu.addItem(m);return m
 }
 
+// Capture the process represented when the menu opens. A relaunch must
+// never transfer this action to another instance, even if its PID is reused.
+private func appendQuit(to menu:NSMenu, app:LakeApp, live:Bool, request:@escaping ()->Void){
+    let reserved=["com.apple.finder","com.apple.dock","com.apple.systemuiserver","studio.blockdesk.workshop"]
+    guard live, !reserved.contains(app.id.lowercased()) else{return}
+    menu.addItem(.separator())
+    let item=pick("退出",in:menu,request)
+    item.toolTip="退出“"+app.title+"”"
+    item.identifier=NSUserInterfaceItemIdentifier("blockdesk.quitApp")
+}
+
 // Exercise AppKit's actual target/action dispatch. "perform" would resolve
 // to NSObject.performSelector: and silently lose actions from the menu.
 func verifyMenuDispatch(){
@@ -32,6 +43,22 @@ func verifyMenuDispatch(){
     precondition(entry.action == NSSelectorFromString("runBlockdeskMenuItem:"))
     sample.performActionForItem(at:0)
     precondition(callbacks==1)
+    let url=URL(fileURLWithPath:"/Applications/Sample.app")
+    for (id,live,show) in [("example.sample",true,true),("example.sample",false,false),("com.apple.finder",true,false),("com.apple.dock",true,false),("studio.blockdesk.workshop",true,false)] {
+        let target=LakeApp(id:id,title:"Sample",url:url,isRunning:live,pinned:true,active:false)
+        let dock=NSMenu()
+        var requested=0
+        pick("打开",in:dock){}
+        appendQuit(to:dock,app:target,live:live){requested += 1}
+        precondition((dock.item(withTitle:"退出") != nil)==show)
+        precondition(requested==0)
+        if show{
+            precondition(dock.items.last?.title=="退出")
+            dock.performActionForItem(at:dock.numberOfItems-1)
+            precondition(requested==1)
+        }
+    }
+    print("PASS · Quit dispatch, running app, closed app, Finder, Dock and self")
     print("PASS · AppKit menu activation")
 }
 
@@ -140,7 +167,6 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             rails.forEach{$0.hide()};rails.removeAll()
             wallCache.removeAll()
             Skin.current=new;wallpaper=scene
-            world?.night=false
             configure()
             NSLog("Lake theme applied (%@)",new.scene)
         }catch{warn(error.localizedDescription)}
@@ -191,13 +217,15 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
                 // Use the normal desktop menu height, even while AppKit is presenting
                 // the immersive header or a full-screen app has hidden the system bar.
                 let row=max(screen.safeAreaInsets.top+6,NSStatusBar.system.thickness+1,MenuTrim.height(for:screen))
-                let key="\(uid)-\(Int(size.width))-\(Int(size.height))-\(Int(row))"
+                let night=Skin.current.nightImage != nil && s.world?.night == true
+                let key="\(uid)-\(Int(size.width))-\(Int(size.height))-\(Int(row))-\(night)"
                 do{
                     let png:Data
                     if let saved=s.wallCache[key]{png=saved}
                     else{
                         let view=LakeWorld(size:size,picture:s.wallpaper)
                         view.menuHeight=row
+                        view.night=night
                         png=try view.desktopBacking()
                         if s.wallCache.count>=5{s.wallCache.removeAll()}
                         s.wallCache[key]=png
@@ -336,7 +364,8 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             choices.popUp(positioning:nil,at:NSPoint(x:t.midX-choices.size.width/2,y:t.minY-2),in:desk)
             desk.tabLit=false
         }
-        view.night=world?.night ?? false
+        view.previewOnly = !canUpdateBackdrop
+        view.night=canUpdateBackdrop ? SystemAppearance.isDark : (world?.night ?? false)
         view.hit={ [weak self] in self?.use($0) }
         view.context={ [weak self] e,v,k in self?.context(e,v,k) }
         view.clickSky={ [weak self] in
@@ -411,6 +440,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidBecomeActive(_ notification:Notification){syncHeader();refresh()}
     private func timeChanged(){
         guard !paused else{return}
+        if canUpdateBackdrop { syncAppearance(dark:SystemAppearance.isDark) }
         tick += 1
         syncNative()
         if tick%4==0{refresh()}
@@ -492,13 +522,43 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         if event.charactersIgnoringModifiers?.lowercased()=="h" {world.showHints.toggle();return true}
         return false
     }
+    private func syncAppearance(dark:Bool){
+        guard let view=world,view.night != dark else{return}
+        view.night=dark
+        updateHeaders()
+        if matchMenu && view.skin.nightImage != nil{updateBackdrop()}
+    }
+    private var requestingAppearance=false
+    private func toggleAppearance(){
+        guard world.hasNightLight,!requestingAppearance else{return}
+        if !canUpdateBackdrop {
+            if world.skin.nightImage != nil{syncAppearance(dark:!world.night)}
+            else{warn("预览模式不会更改系统外观。")}
+            return
+        }
+        requestingAppearance=true
+        defer{requestingAppearance=false}
+        if !prefs.bool(forKey:"ConfirmedSystemAppearance") {
+            let a=NSAlert()
+            a.messageText=SystemAppearance.title(dark:SystemAppearance.isDark,preview:false)+"？"
+            a.informativeText="此操作会更改 macOS 和跟随系统的应用外观，可能取代自动模式。可在「系统设置 → 外观」恢复。首次使用需要允许工坊控制“系统事件”。"
+            a.addButton(withTitle:"切换");a.addButton(withTitle:"取消")
+            NSApp.activate(ignoringOtherApps:true)
+            guard a.runModal() == .alertFirstButtonReturn else{return}
+        }
+        do{
+            let dark=try SystemAppearance.toggle()
+            prefs.set(true,forKey:"ConfirmedSystemAppearance")
+            syncAppearance(dark:dark)
+        }catch{warn(error.localizedDescription)}
+    }
     private func use(_ item:LakeItem){
         world.showHints=false
         switch item {
         case .folder,.chest,.desktop:openFolder(FinderPlaces.desktop)
         case .downloads:openFolder(FinderPlaces.downloads)
         case .applications:openFolder(FinderPlaces.applications)
-        case .light:if !present{enter()};world.night.toggle();updateHeaders()
+        case .light:toggleAppearance()
         default:
             guard let id=item.bundleID else{return}
             if let a=items.first(where:{$0.id==id}){open(a)}
@@ -562,6 +622,30 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func warn(_ details:String){
         let a=NSAlert();a.messageText="湖畔工坊";a.informativeText=details;a.addButton(withTitle:"好");a.runModal()
     }
+    private func appendRunningActions(_ app:LakeApp, to menu:NSMenu){
+        guard let target=catalog.running(app).first(where: {
+            !$0.isTerminated && $0.activationPolicy != .prohibited &&
+            ($0.bundleURL ?? $0.executableURL)?.standardizedFileURL.resolvingSymlinksInPath()==app.url.standardizedFileURL.resolvingSymlinksInPath()
+        }) else{return}
+        menu.addItem(.separator())
+        let hidden=target.isHidden
+        pick(hidden ? "显示":"隐藏",in:menu){ [weak self] in
+            guard !target.isTerminated else{return}
+            if hidden {
+                target.unhide()
+                if let host=self,host.present{host.lower()}
+                target.activate(options:[])
+            }else{target.hide()}
+        }
+        appendQuit(to:menu,app:app,live:!target.isTerminated){[weak self] in
+            guard !target.isTerminated else{return}
+            self?.rails.forEach{$0.dismiss()}
+            // Send the normal macOS request. The app controls save prompts and cancellation.
+            if !target.terminate() && !target.isTerminated {
+                self?.warn("“"+app.title+"”没有接受退出请求，请切回应用检查是否有未处理的对话框。")
+            }
+        }
+    }
     private func actions(for app:LakeApp)->NSMenu{
         let m=NSMenu()
         pick(app.title,in:m){[weak self] in self?.open(app)}
@@ -581,7 +665,16 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.addItem(.separator())
         pick("在访达中打开桌面",in:m){[weak self] in self?.openFolder(FinderPlaces.desktop)}
         pick("收起 Dock",in:m){[weak self] in self?.fold()}
+        appendRunningActions(app,to:m)
         return m
+    }
+    // Build the same NSMenus as a real secondary click. Never dispatch them.
+    func inspectDockMenus(){
+        for app in catalog.list(){
+            let m=actions(for:app)
+            m.update()
+            print(app.id,app.isRunning ? "running":"closed","quit",m.item(withTitle:"退出")?.isEnabled==true)
+        }
     }
     private func appMenu()->NSMenu{
         let m=NSMenu()
@@ -602,8 +695,12 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.addItem(.separator());populate(m);return m
     }
     private func context(_ event:NSEvent,_ host:NSView,_ item:LakeItem?){
+        if let id=item?.bundleID,let target=items.first(where:{$0.id==id}){
+            NSMenu.popUpContextMenu(actions(for:target),with:event,for:host)
+            return
+        }
         let popup=appMenu()
-        if let object=item{
+        if let object=item,object != .light{
             let t=LakeChoice{ [weak self] in self?.use(object) }
             let entry=NSMenuItem(title:"打开"+object.name,action:#selector(LakeChoice.runChoice(_:)),keyEquivalent:"")
             entry.representedObject=t;entry.target=t;popup.insertItem(entry,at:0)
@@ -662,7 +759,9 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             if a.runModal() == .alertFirstButtonReturn{self?.catalog.reset();self?.refresh(true)}
         }
         settings.submenu=sub;m.addItem(settings)
-        pick(world.night ? "恢复照明":"打开夜灯",in:m){[weak self] in self?.use(.light)}
+        if world.hasNightLight && (canUpdateBackdrop || world.skin.nightImage != nil) {
+            pick(world.lightActionTitle,in:m){[weak self] in self?.use(.light)}
+        }
         pick("显示物件名称     H",in:m){[weak self] in if self?.present==false {self?.enter()};self?.world.showHints=true}
         let login=SMAppService.mainApp.status
         let title = login == .enabled ? "取消登录时进入工坊" : (login == .requiresApproval ? "在系统设置中确认登录项…" : "登录时进入工坊…")
@@ -685,7 +784,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         }catch{warn("系统未能更新登录项。请在“系统设置 → 通用 → 登录项与扩展”里选择湖畔工坊。")}
     }
     private func help(){
-        warn("从左到右，前四格可用 ⌃⌥1–4 切换。右键固定或移除，左右拖动可排序。点文件夹或按空格，用访达打开桌面。按住 ⌥ 点文件夹可临时使用主题视图。\n\n其他应用在前台时，指针贴屏幕底边可唤出 Dock，移开自动收起。按 ⌃⌥D 临时显示或收起，⌃⌥L 进出工坊。点顶栏的主题名切换风格，点「工坊」可分别关闭主题顶栏和系统菜单栏装饰。按 Esc 或切回应用即可使用系统菜单。点系统菜单栏里的主题标记可回到工坊。暂停或退出会恢复系统程序坞设置。")
+        warn("从左到右，前四格可用 ⌃⌥1–4 切换。右键可固定、移除或正常退出运行中的应用，左右拖动可排序。点文件夹或按空格，用访达打开桌面。按住 ⌥ 点文件夹可临时使用主题视图。\n\n其他应用在前台时，指针贴屏幕底边可唤出 Dock，移开自动收起。按 ⌃⌥D 临时显示或收起，⌃⌥L 进出工坊。点顶栏的主题名切换风格，点「工坊」可分别关闭主题顶栏和系统菜单栏装饰。按 Esc 或切回应用即可使用系统菜单。点系统菜单栏里的主题标记可回到工坊。暂停或退出会恢复系统程序坞设置。")
     }
     func applicationWillTerminate(_ notification:Notification){
         paused=true;present=false
@@ -802,7 +901,9 @@ private extension Workshop {
             pick("浏览应用程序",in:m){[weak self] in self?.use(.applications)}
         case .view:
             m.addItem(skinsMenu())
-            pick(world.night ? "恢复照明":"打开夜灯",in:m){[weak self] in self?.use(.light)}
+            if world.hasNightLight && (canUpdateBackdrop || world.skin.nightImage != nil) {
+                pick(world.lightActionTitle,in:m){[weak self] in self?.use(.light)}
+            }
             pick((world.showHints ? "隐藏物件名称":"显示物件名称")+"     H",in:m){[weak self] in self?.world.showHints.toggle()}
             pick(rails.contains(where:{$0.showing}) ? "收起 Dock":"唤出 Dock",in:m){[weak self] in self?.fold()}
             m.addItem(.separator());addHeaderSwitch(m)

@@ -16,6 +16,7 @@ struct Skin {
     let targets:[LakePoint]?
     let source:Data
     var tape=false
+    var nightImage:NSImage? = nil
     static let sixth:Skin? = {
         guard let u=Bundle.main.url(forResource:"Sixth",withExtension:"blockskin") else{return nil}
         return try? Skin.read(u)
@@ -38,7 +39,7 @@ struct Skin {
     }
     static func parse(_ data:Data)throws -> Skin {
         guard data.count<=limit,let json=try JSONSerialization.jsonObject(with:data) as? [String:Any],
-              Set(json.keys).isSubset(of:["format","name","scene","palette","png","hotspots","material"]),
+              Set(json.keys).isSubset(of:["format","name","scene","palette","png","nightPng","hotspots","material"]),
               json["material"] == nil || json["material"] as? String == "alloy" || json["material"] as? String == "tape",
               json["format"] as? String == "blockdesk.skin/1",
               let name=json["name"] as? String, !name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,name.count<=36,
@@ -70,18 +71,31 @@ struct Skin {
             }
             zones=result
         }
-        var image:NSImage?
-        if scene=="embedded"{
-            guard zones != nil,let raw=json["png"] as? String,let bytes=Data(base64Encoded:raw),
+        func decodeImage(_ key:String)throws -> NSImage{
+            guard let raw=json[key] as? String,let bytes=Data(base64Encoded:raw),
                   bytes.starts(with:[137,80,78,71,13,10,26,10]),
                   let src=CGImageSourceCreateWithData(bytes as CFData,nil),CGImageSourceGetCount(src)==1,
                   let info=CGImageSourceCopyPropertiesAtIndex(src,0,nil) as? [CFString:Any],
                   let w=info[kCGImagePropertyPixelWidth] as? Int,let h=info[kCGImagePropertyPixelHeight] as? Int,
                   (640...6144).contains(w),(360...4096).contains(h),w>=h,w<=3*h,w*h<=16_000_000,
                   let decoded=CGImageSourceCreateImageAtIndex(src,0,nil) else{throw Invalid("自定义场景需要热点和一张尺寸合适的横向 PNG")}
-            image=NSImage(cgImage:decoded,size:NSSize(width:w,height:h))
-        }else if json["png"] != nil {throw Invalid("自带底图请使用 embedded 模式")}
-        return try Skin(name:name,scene:scene,base:color("base"),surface:color("surface"),accent:color("accent"),signal:color("signal"),ink:color("ink"),customImage:image,targets:zones,source:data,tape:json["material"] as? String == "tape")
+            return NSImage(cgImage:decoded,size:NSSize(width:w,height:h))
+        }
+        var image:NSImage?,nightImage:NSImage?
+        if scene=="embedded"{
+            guard let targets=zones else{throw Invalid("自定义场景缺少热点")}
+            let day=try decodeImage("png")
+            image=day
+            if json["nightPng"] != nil{
+                let night=try decodeImage("nightPng")
+                guard targets.contains(where:{$0.item == .light}),night.size==day.size,
+                      (json["png"] as? String) != (json["nightPng"] as? String) else{
+                    throw Invalid("日夜切换需要两张尺寸相同、内容不同的 PNG 和 light 热点")
+                }
+                nightImage=night
+            }
+        }else if json["png"] != nil || json["nightPng"] != nil {throw Invalid("自带底图请使用 embedded 模式")}
+        return try Skin(name:name,scene:scene,base:color("base"),surface:color("surface"),accent:color("accent"),signal:color("signal"),ink:color("ink"),customImage:image,targets:zones,source:data,tape:json["material"] as? String == "tape",nightImage:nightImage)
     }
 }
 

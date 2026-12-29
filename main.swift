@@ -169,7 +169,9 @@ if preview || (args.count==3 && args[1]=="--verify") {
                 tools.draw(tools.bounds)
             }
             tools.hover(min(4,list.count));tools.step(0,instant:true);try compose("工具栏")
-            desktop.night=true;tools.hover(1);tools.step(0,instant:true);try compose("灯光")
+            if desktop.skin.nightImage != nil {
+                desktop.night=true;tools.hover(1);tools.step(0,instant:true);try compose("夜晚")
+            }
             tools.hover(-1);desktop.showHints=true;desktop.night=false;tools.step(0,instant:true);try compose("提示")
         }
         var invoked=[String]()
@@ -197,6 +199,11 @@ if preview || (args.count==3 && args[1]=="--verify") {
         print(key.name,key == .folder || location != nil ? "OK":"Missing")
     }
     print("PASS · 3 screen layouts, four shortcut click targets, dock sizes, folded controls, scene targets and cabinet rendering")
+    exit(0)
+}
+if mode=="--inspect-dock-menus"{
+    let workshop=Workshop(image:picture)
+    workshop.inspectDockMenus()
     exit(0)
 }
 if args.contains("--status"){

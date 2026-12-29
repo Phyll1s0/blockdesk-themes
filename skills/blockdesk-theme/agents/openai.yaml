@@ -1,4 +1,4 @@
 interface:
   display_name: "Blockdesk 桌面与应用外观"
   short_description: "设计 Mac 桌面和 Dock，适配访达图标、终端与 Chrome，支持预览和还原"
-  default_prompt: "用 $blockdesk-theme 按我的参考图设计一套 Mac 外观，分别预览桌面、访达、终端与浏览器，保留现有操作方式。"
+  default_prompt: "用 $blockdesk-theme 设计一套 Mac 外观。涉及作品主题时主动选角，查看参考图并核对人物造型。按各应用布局预览静态插画，保留现有操作方式。"

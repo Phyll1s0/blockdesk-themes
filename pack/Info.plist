@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>景匣</string>
+<key>CFBundleDisplayName</key><string>景匣</string>
+<key>CFBundleIdentifier</key><string>studio.scenepack.importer</string>
+<key>CFBundleExecutable</key><string>Scene</string>
+<key>CFBundleIconFile</key><string>Scene.icns</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>1.0.0</string>
+<key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>CFBundleDocumentTypes</key><array><dict>
+<key>CFBundleTypeName</key><string>景匣主题包</string>
+<key>CFBundleTypeRole</key><string>Viewer</string>
+<key>LSHandlerRank</key><string>Owner</string>
+<key>LSItemContentTypes</key><array><string>studio.scenepack.archive</string></array>
+</dict></array>
+<key>UTExportedTypeDeclarations</key><array><dict>
+<key>UTTypeIdentifier</key><string>studio.scenepack.archive</string>
+<key>UTTypeDescription</key><string>景匣主题包</string>
+<key>UTTypeConformsTo</key><array><string>public.zip-archive</string><string>public.data</string></array>
+<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>scenepack</string></array></dict>
+</dict></array>
+</dict></plist>

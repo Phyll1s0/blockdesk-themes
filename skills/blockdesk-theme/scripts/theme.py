@@ -24,8 +24,14 @@ def load(p):
     require(p.is_file() and p.stat().st_size <= LIMIT, "Expected a regular file up to 16 MiB")
     return json.loads(p.read_text(encoding="utf-8"))
 
+def validate_image(img):
+    require(len(img)>=24 and img[:8]==b"\x89PNG\r\n\x1a\n" and img[12:16]==b"IHDR","Expected a PNG")
+    w,h=struct.unpack(">II",img[16:24])
+    require(640<=w<=6144 and 360<=h<=4096 and h<=w<=3*h and w*h<=16000000,"Use a landscape PNG within the size limits")
+    return w,h
+
 def validate(data):
-    require(isinstance(data, dict) and set(data) <= {"format","name","scene","palette","png","hotspots","material"},
+    require(isinstance(data, dict) and set(data) <= {"format","name","scene","palette","png","nightPng","hotspots","material"},
             "Unknown theme fields")
     require(data.get("format") == "blockdesk.skin/1", "Unsupported format")
     require(data.get("material","alloy") in ("alloy","tape"),"Expected alloy or tape")
@@ -37,12 +43,15 @@ def validate(data):
     require(data.get("scene") in ("orbit","embedded"), "Unsupported scene")
     if data["scene"] == "embedded":
         require("hotspots" in data and isinstance(data.get("png"),str),"Embedded scenes need PNG and hotspots")
-        img=base64.b64decode(data["png"], validate=True)
-        require(len(img)>=24 and img[:8]==b"\x89PNG\r\n\x1a\n" and img[12:16]==b"IHDR","Expected a PNG")
-        w,h=struct.unpack(">II",img[16:24])
-        require(640<=w<=6144 and 360<=h<=4096 and h<=w<=3*h and w*h<=16000000,"Use a landscape PNG within the size limits")
+        day=base64.b64decode(data["png"], validate=True)
+        size=validate_image(day)
+        if "nightPng" in data:
+            require(isinstance(data["nightPng"],str),"Expected a base64 night PNG")
+            night=base64.b64decode(data["nightPng"], validate=True)
+            require(validate_image(night)==size,"Day and night PNGs must have the same pixel dimensions")
+            require(night!=day,"Day and night PNGs must be different")
     else:
-        require("png" not in data,"Only embedded scenes include a PNG")
+        require("png" not in data and "nightPng" not in data,"Only embedded scenes include a PNG")
     if "hotspots" in data:
         zones=data["hotspots"]
         require(isinstance(zones,list) and 1<=len(zones)<=16,"Provide 1 to 16 hotspots")
@@ -56,6 +65,8 @@ def validate(data):
             for a,b,c,d in rects:
                 require(x>=a+c or x+w<=a or y>=b+d or y+h<=b,"Overlapping hotspots")
             rects.append(rect)
+        if "nightPng" in data:
+            require(any(z["action"]=="light" for z in zones),"A night PNG requires a light hotspot")
     return data
 
 def contrast(a,b):
@@ -84,6 +95,7 @@ def main():
     new.add_argument("--colors",nargs=5,default=DEFAULT,metavar="HEX")
     new.add_argument("--material",choices=["alloy","tape"],default="alloy")
     new.add_argument("--png",type=Path)
+    new.add_argument("--night-png",type=Path,help="Optional second PNG of the same size, toggled by a light hotspot")
     new.add_argument("--zones",type=Path)
     for cmd in ["check","preview","apply"]:
         a=sub.add_parser(cmd)
@@ -94,6 +106,8 @@ def main():
     chrome.add_argument("file",type=Path)
     chrome.add_argument("out",type=Path)
     chrome.add_argument("--orbit-png",type=Path)
+    chrome.add_argument("--browser-png",type=Path,
+                        help="Use one separate landscape PNG for Chrome, without the desktop or bundled artwork")
     chrome.add_argument("--gallery",choices=["auto","studio","single"],default="auto")
     sub.add_parser("switch").add_argument("style",choices=["lake","orbit","tape"])
     sub.add_parser("undo")
@@ -102,14 +116,17 @@ def main():
         data={"format":"blockdesk.skin/1","name":args.name,"scene":"orbit",
               "palette":{k:"#"+v.removeprefix("#").upper() for k,v in zip(COLORS,args.colors)}}
         if args.material=="tape": data["material"]="tape"
-        if args.png:
-            require(args.png.is_file() and args.png.stat().st_size<12*1024*1024,"Use a PNG under 12 MiB")
-            data.update(scene="embedded",png=base64.b64encode(args.png.read_bytes()).decode("ascii"))
+        require(not args.night_png or args.png,"--night-png requires --png")
+        if args.png:data["scene"]="embedded"
+        for key,path in [("png",args.png),("nightPng",args.night_png)]:
+            if path:
+                require(path.is_file() and path.stat().st_size<12*1024*1024,"Use a PNG under 12 MiB")
+                data[key]=base64.b64encode(path.read_bytes()).decode("ascii")
         if args.zones:
             data["hotspots"]=load(args.zones)
-        check(data)
         encoded=(json.dumps(data,ensure_ascii=False,indent=2)+"\n").encode()
         require(len(encoded)<=LIMIT,"Theme exceeds 16 MiB")
+        check(data)
         with args.out.open("xb") as f:
             f.write(encoded)
         return
@@ -117,7 +134,15 @@ def main():
         from chrome_pack import export_chrome
         skin=load(args.file)
         check(skin)
-        export_chrome(skin,args.out,args.orbit_png,args.gallery)
+        browser_image=None
+        if args.browser_png:
+            require(not args.orbit_png and args.gallery!="studio",
+                    "--browser-png cannot be combined with --orbit-png or --gallery studio")
+            require(args.browser_png.is_file() and args.browser_png.stat().st_size<12*1024*1024,
+                    "Use a browser PNG under 12 MiB")
+            browser_image=args.browser_png.read_bytes()
+            validate_image(browser_image)
+        export_chrome(skin,args.out,args.orbit_png,args.gallery,browser_image)
         return
     if hasattr(args,"file"):
         check(load(args.file))

@@ -8,3 +8,7 @@ __pycache__/
 *.log
 
 !/Sixth.blockskin
+
+# Local scenes, exports and machine-specific backups
+/Local/
+*.scenepack

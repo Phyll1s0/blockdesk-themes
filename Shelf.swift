@@ -16,7 +16,7 @@ enum LakeItem: String, CaseIterable {
         case .chest: return "访达"
         case .desktop: return "桌面"
         case .applications: return "应用程序"
-        case .light: return "灯光"
+        case .light: return "系统外观"
         case .downloads: return "下载"
         case .arcade: return "云·绝区零"
         case .phone: return "企业微信"

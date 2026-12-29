@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:scenepack:manifest:1",
+  "title": "景匣 ScenePack v1 分发清单",
+  "description": "适用于 .scenepack 根目录的 manifest.json。制作时可由打包器生成 files，分发时必须带上它。",
+  "$comment": "清单须为不超过 65536 字节的 UTF-8 JSON，禁止重复键。请再执行 pack.py check 检查 ZIP 成员、实际文件大小、内容摘要、媒体和桌面格式。输入的 bytes 和 images 均须用整数字面量，名称与署名的字符还须通过打包器的 Unicode 可打印性检查。",
+  "type": "object",
+  "required": ["format", "id", "name", "version", "components", "files"],
+  "additionalProperties": false,
+  "properties": {
+    "format": { "const": "scene.pack/1" },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,47}$",
+      "not": { "pattern": "[^a-z0-9-]" }
+    },
+    "name": { "$ref": "#/$defs/label", "maxLength": 36 },
+    "version": {
+      "type": "string",
+      "pattern": "^(?:0|[1-9][0-9]{0,4})(?:\\.(?:0|[1-9][0-9]{0,4})){2}$",
+      "not": { "pattern": "[^0-9.]" },
+      "examples": ["1.0.0"]
+    },
+    "author": { "$ref": "#/$defs/label" },
+    "license": { "$ref": "#/$defs/label" },
+    "components": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "desktop": { "$ref": "#/$defs/noOptions" },
+        "finder": { "$ref": "#/$defs/noOptions" },
+        "lock": { "$ref": "#/$defs/noOptions" },
+        "terminal": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "fg": { "$ref": "#/$defs/color" },
+            "bg": { "$ref": "#/$defs/color" },
+            "cursor": { "$ref": "#/$defs/color" }
+          }
+        },
+        "chrome": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "images": { "type": "integer", "minimum": 1, "maximum": 3, "default": 1 },
+            "palette": {
+              "type": "object",
+              "required": ["base", "surface", "accent", "signal", "ink"],
+              "additionalProperties": false,
+              "properties": {
+                "base": { "$ref": "#/$defs/color" },
+                "surface": { "$ref": "#/$defs/color" },
+                "accent": { "$ref": "#/$defs/color" },
+                "signal": { "$ref": "#/$defs/color" },
+                "ink": { "$ref": "#/$defs/color" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "files": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "description": "每个已选组件对应固定路径。Chrome 按 images 从 1 连续编号，默认只使用第一张。",
+      "properties": {
+        "desktop/scene.json": {
+          "$ref": "#/$defs/file",
+          "properties": { "bytes": { "maximum": 16777216 } }
+        },
+        "finder/window.png": { "$ref": "#/$defs/png" },
+        "terminal/background.png": { "$ref": "#/$defs/png" },
+        "chrome/1.png": { "$ref": "#/$defs/png" },
+        "chrome/2.png": { "$ref": "#/$defs/png" },
+        "chrome/3.png": { "$ref": "#/$defs/png" },
+        "lock/aerial.mov": {
+          "$ref": "#/$defs/file",
+          "properties": { "bytes": { "maximum": 805306368 } }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "pattern": "\\S",
+      "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u00a0\\u00ad\\u061c\\u1680\\u180e\\u2000-\\u200f\\u2028-\\u202f\\u205f-\\u206f\\u3000\\ud800-\\uf8ff\\ufeff\\ufff9-\\ufffb\\ufffe\\uffff]" }
+    },
+    "color": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^#[a-fA-F0-9]{6}$" },
+    "noOptions": { "type": "object", "maxProperties": 0 },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bytes", "sha256"],
+      "properties": {
+        "bytes": { "type": "integer", "minimum": 1 },
+        "sha256": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "png": {
+      "$ref": "#/$defs/file",
+      "properties": { "bytes": { "maximum": 12582912 } }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "components": { "required": ["desktop"] } } },
+      "then": { "properties": { "files": { "required": ["desktop/scene.json"] } } },
+      "else": { "properties": { "files": { "not": { "required": ["desktop/scene.json"] } } } }
+    },
+    {
+      "if": { "properties": { "components": { "required": ["finder"] } } },
+      "then": { "properties": { "files": { "required": ["finder/window.png"] } } },
+      "else": { "properties": { "files": { "not": { "required": ["finder/window.png"] } } } }
+    },
+    {
+      "if": { "properties": { "components": { "required": ["terminal"] } } },
+      "then": { "properties": { "files": { "required": ["terminal/background.png"] } } },
+      "else": { "properties": { "files": { "not": { "required": ["terminal/background.png"] } } } }
+    },
+    {
+      "if": { "properties": { "components": { "required": ["lock"] } } },
+      "then": { "properties": { "files": { "required": ["lock/aerial.mov"] } } },
+      "else": { "properties": { "files": { "not": { "required": ["lock/aerial.mov"] } } } }
+    },
+    {
+      "if": { "properties": { "components": { "required": ["chrome"] } } },
+      "then": { "properties": { "files": { "required": ["chrome/1.png"] } } },
+      "else": { "properties": { "files": { "not": { "required": ["chrome/1.png"] } } } }
+    },
+    {
+      "if": {
+        "properties": {
+          "components": {
+            "required": ["chrome"],
+            "properties": { "chrome": { "required": ["images"], "properties": { "images": { "enum": [2, 3] } } } }
+          }
+        }
+      },
+      "then": { "properties": { "files": { "required": ["chrome/2.png"] } } },
+      "else": { "properties": { "files": { "not": { "required": ["chrome/2.png"] } } } }
+    },
+    {
+      "if": {
+        "properties": {
+          "components": {
+            "required": ["chrome"],
+            "properties": { "chrome": { "required": ["images"], "properties": { "images": { "const": 3 } } } }
+          }
+        }
+      },
+      "then": { "properties": { "files": { "required": ["chrome/3.png"] } } },
+      "else": { "properties": { "files": { "not": { "required": ["chrome/3.png"] } } } }
+    }
+  ]
+}

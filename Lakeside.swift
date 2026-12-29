@@ -16,7 +16,7 @@ private let woodTargets:[LakePoint]=[
     LakePoint(.mail,"邮件",122,430,156,76),
     LakePoint(.terminal,"终端",15,495,191,139),
     LakePoint(.book,"备忘录",208,574,191,56),
-    LakePoint(.light,"点亮夜灯",308,459,84,115),
+    LakePoint(.light,"系统外观",308,459,84,115),
     LakePoint(.desktop,"桌面",54,666,161,73),
     LakePoint(.downloads,"下载",54,744,158,74)
 ]
@@ -25,7 +25,7 @@ private let spaceTargets=[LakePoint(.compass,"浏览器",48,86,225,180),
     LakePoint(.chest,"访达",60,293,184,78),
     LakePoint(.terminal,"终端",48,393,263,130),
     LakePoint(.book,"备忘录",199,532,199,45),
-    LakePoint(.light,"舱内夜灯",355,395,116,133),
+    LakePoint(.light,"系统外观",355,395,116,133),
     LakePoint(.desktop,"桌面",42,611,289,78),
     LakePoint(.downloads,"下载",42,698,289,91),
     LakePoint(.mail,"邮件",1340,122,195,83)]
@@ -34,6 +34,7 @@ final class LakeWorld:NSView{
     let skin=Skin.current
     let sourceSize:NSSize
     let lakeTargets:[LakePoint]
+    var hasNightLight:Bool { lakeTargets.contains { $0.item == .light } }
     let picture:NSImage
     let tab=ThemeTab(frame:.zero)
     var tabLit=false{didSet{if tabLit != oldValue{setNeedsDisplay(tab.frame.insetBy(dx:-5,dy:-3))}}}
@@ -56,7 +57,18 @@ final class LakeWorld:NSView{
     var context:((NSEvent,NSView,LakeItem?)->Void)?
     var clickSky:(()->Void)?
     var reduce=false
-    var night=false{didSet{needsDisplay=true;ambient()}}
+    var previewOnly=false
+    var lightActionTitle:String{
+        if previewOnly && skin.nightImage == nil{return "系统外观（预览中停用）"}
+        return SystemAppearance.title(dark:night,preview:previewOnly)
+    }
+    var night=false{didSet{
+        needsDisplay=true
+        for (i,t) in lakeTargets.enumerated() where t.item == .light && targets.indices.contains(i){
+            targets[i].setAccessibilityLabel(lightActionTitle)
+        }
+        ambient()
+    }}
     var showHints=false{didSet{needsDisplay=true}}
     var scale:CGFloat {
         let cover=max(bounds.width/sourceSize.width,bounds.height/sourceSize.height)
@@ -93,7 +105,7 @@ final class LakeWorld:NSView{
         targets=lakeTargets.map { p in
             let element=LakePointButton()
             element.setAccessibilityParent(self)
-            element.setAccessibilityLabel(p.title)
+            element.setAccessibilityLabel(p.item == .light ? lightActionTitle:p.title)
             element.setAccessibilityEnabled(true)
             element.setAccessibilityRole(.button)
             element.run={ [weak self] in self?.hit?(p.item) }
@@ -229,14 +241,6 @@ final class LakeWorld:NSView{
                     effects.addSublayer(star);pulse(star,4+0.36*Double(i),Double(i)*1.3,0.9)
                 }
             }
-            if let beacon=lakeTargets.first(where:{$0.item == .light}){
-                let r=map(beacon.area).insetBy(dx:-20,dy:-20)
-                let halo=CAGradientLayer();halo.type = .radial
-                halo.startPoint=CGPoint(x:0.5,y:0.5);halo.endPoint=CGPoint(x:1,y:1)
-                halo.frame=r
-                halo.colors=[lakeColor(skin.accent,0.42).cgColor,lakeColor(skin.accent,0).cgColor]
-                effects.addSublayer(halo);pulse(halo,5,1,1)
-            }
             return
         }
         let lake:[(CGFloat,CGFloat)] = [(582,556),(652,661),(735,629),(807,552),(903,685),(792,587),(991,630),(1066,562),(1158,651),(1276,590),(1346,539),(1207,512),(525,520),(1541,553),(1367,648)]
@@ -251,13 +255,13 @@ final class LakeWorld:NSView{
             p.closeSubpath()
             v.path=p;v.fillColor=lakeColor(0xfffcd1).cgColor
             v.shadowOpacity=0.83;v.shadowOffset = .zero;v.shadowColor=lakeColor(0xfafedb).cgColor;v.shadowRadius=2
-            effects.addSublayer(v);pulse(v,4.8+Double(i%4)*0.53,Double(i)*1.61,night ? 0.42:0.88)
+            effects.addSublayer(v);pulse(v,4.8+Double(i%4)*0.53,Double(i)*1.61,0.88)
         }
         let center=map(.init(x:346,y:539,width:0,height:0)).origin
         let lamp=CAGradientLayer();lamp.type = .radial
         lamp.startPoint=CGPoint(x:0.5,y:0.5);lamp.endPoint=CGPoint(x:1,y:1)
         lamp.colors=[lakeColor(0xffc547,0.47).cgColor,lakeColor(0xff9220,0.14).cgColor,lakeColor(0xff9425,0).cgColor]
-        let radius=(night ? 138:72)*scale
+        let radius=72*scale
         lamp.frame=NSRect(x:center.x-radius,y:center.y-radius,width:2*radius,height:2*radius)
         let glow=CAKeyframeAnimation(keyPath:"opacity")
         glow.values=[0.44,0.86,0.67,0.93,0.44];glow.duration=4.2;glow.repeatCount=Float.infinity
@@ -265,6 +269,7 @@ final class LakeWorld:NSView{
     }
     override func draw(_ dirtyRect:NSRect){
         NSGraphicsContext.current?.imageInterpolation = .high
+        let picture = night ? (skin.nightImage ?? self.picture) : self.picture
         let r=plate
         if r.minY>0,let ctx=NSGraphicsContext.current?.cgContext{
             lakeColor(skin.base).setFill();bounds.fill()
@@ -289,25 +294,13 @@ final class LakeWorld:NSView{
             NSGradient(colors:[lakeColor(skin.surface,0.62),lakeColor(skin.signal,0.28)])?.draw(in:bounds,angle:90)
             ctx.restoreGState()
         }
-        if skin.modern && night{
-            lakeColor(skin.base,0.52).setFill();bounds.fill()
-            let glint=NSGradient(colors:[lakeColor(skin.signal,0.26),lakeColor(skin.accent,0)])!
-            let light=lakeTargets.first(where:{$0.item == .light}).map{map($0.area)} ?? bounds
-            let p=NSPoint(x:light.midX,y:light.midY)
-            glint.draw(fromCenter:p,radius:0,toCenter:p,radius:bounds.width*0.32,options:[])
-        }else if night{
-            lakeColor(0x0b1634,0.43).setFill();bounds.fill()
-            let warmth=NSGradient(colors:[lakeColor(0xffbd60,0.53),lakeColor(0xf39345,0.18),lakeColor(0xfa9139,0)])!
-            let r=map(.init(x:346,y:539,width:0,height:0))
-            warmth.draw(fromCenter:r.origin,radius:0,toCenter:r.origin,radius:360*scale,options:[])
-        }
         let foregroundBar=headerHeight>0 && !backgroundOnly
         MenuTrim.draw(bounds,top:foregroundBar ? headerHeight:menuHeight,skin:skin,
                       backing:backgroundOnly || foregroundBar,highlight:tabLit)
         if backgroundOnly{return}
         for (idx,t) in lakeTargets.enumerated() where idx==hovered || showHints {
             let r=map(t.area)
-            let label=t.item == .light && night ? "恢复照明":t.title
+            let label=t.item == .light ? lightActionTitle:t.title
             if !bounds.intersects(r){continue}
             let cy:CGFloat
             if skin.tape{

@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""景匣 · ScenePack. Portable data and local installation are separate operations."""
+import sys,os
+from pathlib import Path
+sys.dont_write_bytecode=True
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import argparse,json,shutil,tempfile,traceback
+from archive import FMT,FILES,NAMES,META,inventory,parse,need,read,build,skin,dump
+def create(a):
+    c={};sources={}
+    for k,rel in FILES.items():
+        f=getattr(a,k)
+        if not f:continue
+        opt={};c[k]=opt
+        if k=='chrome':
+            need(1<=len(f)<=3,'请提供 1–3 张 Chrome 背景')
+            opt['images']=len(f)
+            if a.desktop:opt['palette']=skin(a.desktop)['palette']
+            for i,p in enumerate(f,1):sources['chrome/%d.png'%i]=p
+        else:sources[rel]=f
+    colors={k:getattr(a,k) for k in ('fg','bg','cursor') if getattr(a,k)}
+    if colors:
+        need('terminal' in c,'需要同时指定 --terminal')
+        c['terminal']=colors
+    m=dict(format=FMT,id=a.id,name=a.name,version=a.version,components=c)
+    for k in ('author','license'):
+        if getattr(a,k):m[k]=getattr(a,k)
+    return build(m,sources,a.out)
+def run(a):
+    cmd=a.command
+    if cmd in ('create','build'):
+        if cmd=='create':m=create(a)
+        else:
+            f=a.dir/META
+            need(not f.is_symlink() and f.stat().st_size<=65536,'清单异常')
+            m=parse(f.read_bytes())
+            paths={k:a.dir/k for k in inventory(m)}
+            need(all(not p.parent.is_symlink() for p in paths.values()),'项目中不允许目录链接')
+            m=build(m,paths,a.out)
+        return dict(message='已生成 '+str(a.out),components=list(m['components']))
+    if cmd in ('history','undo','plan','apply'):import engine
+    if cmd=='history':return dict(items=engine.history())
+    if cmd=='undo':return engine.undo(a.transaction)
+    with tempfile.TemporaryDirectory() as tmp:
+        root=Path(tmp);m=read(a.file,root)
+        if cmd=='unpack':
+            need(not a.dir.exists() and not a.dir.is_symlink(),'请指定新的目录')
+            (root/META).write_bytes(dump(m))
+            shutil.copytree(root,a.dir)
+            return dict(message='已解包至 '+str(a.dir))
+        if cmd=='check':
+            report='文件一致'
+            if 'lock' in m['components']:
+                if sys.platform=='darwin':
+                    from adapters.lock import inspect_asset
+                    report+='。'+inspect_asset(root/FILES['lock'])
+                else:report+='。锁屏兼容性需在 Mac 上另行检查。'
+            return dict(message=report,manifest=m)
+        keys=engine.selected(m,a.only if a.only else list(m['components']))
+        if cmd=='plan':return engine.plan(m,root,keys,a.thumbs)
+        return engine.apply(m,root,keys,a.expect)
+def args():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--result',type=Path,help=argparse.SUPPRESS)
+    sub=p.add_subparsers(dest='command',required=True)
+    a=sub.add_parser('create');a.add_argument('out',type=Path)
+    for k in ('id','name','author','license'):a.add_argument('--'+k,required=k in ('id','name'))
+    a.add_argument('--version',default='1.0.0')
+    for k in NAMES:a.add_argument('--'+k,type=Path,**({'nargs':'+'} if k=='chrome' else {}))
+    for k in ('fg','bg','cursor'):a.add_argument('--'+k)
+    a=sub.add_parser('build');a.add_argument('dir',type=Path);a.add_argument('out',type=Path)
+    for cmd in ('check','unpack','plan','apply'):
+        a=sub.add_parser(cmd);a.add_argument('file',type=Path)
+        if cmd=='unpack':a.add_argument('dir',type=Path)
+        if cmd in ('plan','apply'):a.add_argument('--only',nargs='+',choices=NAMES,required=cmd=='apply')
+        if cmd=='plan':a.add_argument('--thumbs',type=Path)
+        if cmd=='apply':a.add_argument('--expect')
+    sub.add_parser('history');sub.add_parser('undo').add_argument('transaction')
+    return p.parse_args()
+if __name__=='__main__':
+    os.umask(0o077)
+    a=args()
+    if a.result:
+        print('景匣 · 系统授权仅用于更新共享航拍「红杉国家公园日出」。请在 Password 提示后输入本机管理员密码，输入时不会回显。',flush=True)
+    try:out=run(a)
+    except (Exception,KeyboardInterrupt) as e:out={'error':str(e)[:650] or '操作已取消。'}
+    if a.result:
+        import engine
+        engine.save(a.result,out)
+        print(out.get('error') or out.get('message','完成'))
+    else:sys.stdout.buffer.write(dump(out))
+    sys.exit(int('error' in out))
