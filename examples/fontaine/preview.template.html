@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; media-src 'self' file:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>原神 · 枫丹幕间 | 景匣本地演示</title>
+<style>
+*{box-sizing:border-box}
+:root{font:500 14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:#f3f7ff;background:#091934;--mist:#0b203dd9;--gold:#ffe6b8;--line:1px solid #d6eaff59}
+body{margin:0;overflow:hidden;user-select:none;-webkit-user-select:none}
+button{border:0;padding:0;font:inherit;cursor:pointer;background:none;color:inherit}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+[hidden]{display:none!important}
+.fill,main{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+#gate{background:#0b1c36}
+#gate img{top:auto;height:max(100%,69.5vw);object-position:50% 100%}
+#gate img,#gate video{pointer-events:none}
+.bar,nav,.tools,.control,.mast,.brand{display:flex;align-items:center}
+.bar,.mast,#chapter{position:fixed;top:max(clamp(12px,3vh,34px),env(safe-area-inset-top));right:2.3vw;z-index:3}
+.mast{right:auto;left:2.3vw;z-index:7;gap:12px}
+.tools,nav,.control,.brand,#chapter{border:var(--line);padding:4px;border-radius:25px;background:var(--mist);box-shadow:0 4px 20px #00133126;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);gap:1px}
+.brand{gap:9px;font:600 17px/1.35 "Songti SC",STSong,serif;letter-spacing:.09em;white-space:nowrap;height:44px;padding:0 16px 0 12px}
+.brand small{font:600 12px/1.3 -apple-system,sans-serif;letter-spacing:.03em;color:var(--gold);padding-left:12px;border-left:1px solid #fff7}
+.brand svg{width:22px;height:25px;color:var(--gold)}
+#tour,#tour:hover,#tour[aria-pressed=true]{height:44px;gap:8px;background:#f8ecd7;color:#133157;font-weight:600;box-shadow:0 4px 22px #0717333b}
+#tour:hover{background:#fff8ed}
+#tour svg{width:15px;fill:currentColor;stroke:none}
+#tour[aria-pressed=true] .start,#tour[aria-pressed=false] .stop{display:none}
+#chapter{z-index:7;overflow:hidden;min-width:270px;padding:0 22px;height:44px;display:flex;gap:14px;align-items:center;font-size:13px}
+#index{color:var(--gold);font-variant-numeric:tabular-nums}
+#progress{position:absolute;height:2px;background:var(--gold);bottom:0;left:0;right:0;transform-origin:left}
+.touring .bar,.touring #stage button{display:none}
+#mediaHelp{position:fixed;left:50%;transform:translateX(-50%);bottom:7%;font-size:14px;background:var(--mist);color:var(--gold);border-radius:24px;padding:10px 20px;white-space:nowrap;border:var(--line)}
+.tools button,nav button,.control{border-radius:20px;padding:7px 16px;font-size:13px;white-space:nowrap}
+.tools button:hover,nav button:hover{background:#f5fbff24}
+button[aria-pressed=true],button[aria-pressed=true]:hover{background:#f8ecd7;color:#133157;font-weight:600}
+#enter{color:var(--gold);font-weight:600}
+#play{min-width:55px}
+#desk{background:#0b1e39}
+#desk:before{content:'';position:absolute;inset:0 0 auto;height:115px;z-index:1;background:linear-gradient(#0519348c,transparent);pointer-events:none}
+#map{position:absolute;left:0;top:50%;transform:translateY(-50%)}
+#map>img{width:100%;height:100%;position:absolute;inset:0}
+#map button{position:absolute;border-radius:12px}
+#map button span{position:absolute;left:50%;top:0;opacity:0;transform:translate(-50%,-112%);color:var(--gold);font-size:13px;line-height:32px;padding:0 14px;pointer-events:none;background:#081932eb;white-space:nowrap;border-radius:9px;border:var(--line);box-shadow:0 2px 10px #0311254d}
+#map button:is(:hover,:focus-visible) span,#map.hints button span{opacity:1}
+#map button:hover{background:#fff2;box-shadow:0 0 24px #fff5}
+nav{position:fixed;bottom:max(2.6vh,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:4;border-radius:30px;padding:6px;gap:3px}
+nav button{display:flex;align-items:center;gap:8px;padding:9px 16px;font-size:14px}
+svg{height:18px;width:18px;stroke:currentColor;stroke-linejoin:round;stroke-linecap:round;fill:none;stroke-width:1.55}
+#shade{display:grid;place-items:center;background:#03132c6b;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);z-index:2}
+article{isolation:isolate;overflow:hidden;width:min(85vw,1120px,calc((100dvh - 190px) * 1.67));min-width:min(88vw,480px);max-height:calc(100dvh - 135px);border:var(--line);border-radius:15px;background:#112842;box-shadow:0 30px 72px #030e2470;container-type:inline-size}
+header{display:grid;grid-template-columns:1fr 2fr 1fr;align-items:center;padding:0 16px;height:40px;font-size:13px;text-align:center;background:#132c4c}
+header small{justify-self:end;color:#a2bad6}
+#close{background:#ff685c;width:13px;height:13px;line-height:12px;border-radius:50%;font-weight:700;color:#550b00;font-size:12px}
+.sheet{position:relative;aspect-ratio:1.735;overflow:hidden}
+.sheet img{display:block;width:100%;height:100%;object-fit:cover}
+#folder{--veil:248,251,255;--sidebar:#d7e7f4d9;--muted:#314864;--rule:#334c691f;--picked:#5583ad2b;background:#f7f9fc;color:#102744;font-size:clamp(11px,1.55cqw,17px);display:flex}
+#folder.night{--veil:7,22,45;--sidebar:#0b213be0;--muted:#e0edff;--rule:#d8e9ff2e;--picked:#80c4ff38;background:#07162d;color:#fff}
+#folder img{position:absolute;inset:0;object-position:right center;pointer-events:none}
+#folder:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(var(--veil),.5),rgba(var(--veil),.07) 85%);pointer-events:none}
+#folder.night img[src="art/finder.png"]{filter:brightness(.55) saturate(.78)}
+aside{padding:4% 2%;background:var(--sidebar);flex:0 0 23%;z-index:1}
+aside div{padding:.6em 1em}
+aside div:first-child{background:var(--picked);border-radius:6px}
+ul{margin:4%;padding:0 1.3em;list-style:none;flex:1;z-index:1;align-self:flex-start;background:rgba(var(--veil),.84);border-radius:12px;backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px)}
+li{padding:.9em 0;border-bottom:1px solid var(--rule)}
+li:last-child{border-bottom:none}
+li:before{content:"";display:inline-block;width:1.4em;height:.96em;margin-right:.8em;vertical-align:middle;background:linear-gradient(#7acafc,#379bef);box-shadow:0 -2px 0 #91d9ff;border-radius:3px}
+li small{float:right;color:var(--muted)}
+#terminal{color:#e0efff;background:linear-gradient(90deg,#061329eb,#06132991 44%,transparent 75%),url(art/terminal.png) right center/cover;padding:5%;font:500 1.75cqw/1.96 Menlo,monospace}
+#terminal b{color:#82e5fa}#terminal i{color:#ffd49b;font-style:normal}
+#clock{background:linear-gradient(#0717303d,#0717307d),url(art/chrome.png) center/cover;display:grid;place-content:center;text-align:center;text-shadow:0 2px 14px #04172f}
+#clock time{font-size:12cqw;font-weight:300;line-height:1.1;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
+#photos{display:grid;grid-template-columns:1fr 1fr;gap:5px;background:#061427}
+#photos button{min-height:0;overflow:hidden}
+#photos button:hover{opacity:.81}
+#stage{z-index:5;display:grid;place-items:center;background:#051124}
+#stage img{width:100%;height:100%;position:absolute;object-fit:contain}
+#stage button{position:fixed;right:2.3vw;top:clamp(12px,3vh,34px)}
+#stage button:hover{opacity:1}
+@media(max-width:860px){
+  .brand span,nav svg{display:none}.brand small{border:0;padding:0}
+  .brand{gap:5px}.brand svg{width:19px}
+  .tools button,nav button{font-size:12px;padding:7px 9px}
+  nav{padding:5px;gap:0}article{width:min(93vw,calc((100dvh - 170px) * 1.67));min-width:0}
+  #map button span{font-size:11px;line-height:24px;padding-inline:7px}
+}
+@media(max-width:640px){
+  .mast{left:10px;right:10px;justify-content:space-between}
+  .brand span{display:inline;font-size:14px}
+  .brand,#tour{height:38px;padding-inline:10px}
+  .bar,#chapter{left:0;right:0;width:max-content;max-width:100vw;top:calc(max(12px,3vh,env(safe-area-inset-top)) + 46px);margin:auto}
+  #chapter{height:37px;min-width:0}
+  #stage button{top:auto;bottom:6%;left:50%;right:auto;transform:translateX(-50%)}
+  #shade{padding-top:40px}article{width:min(94vw,calc((100dvh - 230px) * 1.68))}
+  aside div{padding:.45em .6em}li{padding:.65em 0}ul{padding:0 .85em}
+  #terminal{font-size:2cqw}
+  .tools button{padding-inline:7px}
+}
+@media(max-width:365px){
+  .brand span{display:none}.tools button,nav button{padding-inline:6px}#play{min-width:38px}
+}
+@media(max-aspect-ratio:1/1){#map{left:50%;transform:translate(-69%,-50%)}}
+@media(max-aspect-ratio:5/4){
+  #map.hints{left:0;transform:translateY(-50%);width:100vw!important;height:auto!important}
+  #map.hints button span{line-height:20px;font-size:10px;padding-inline:4px}
+}
+@media(min-aspect-ratio:2/1){
+  #map.hints{left:50%;transform:translate(-50%,-50%);width:auto!important;height:100dvh!important}
+}
+@media(max-height:490px){article{min-width:0;width:min(86vw,calc((100dvh - 170px) * 1.73))}header{height:30px}nav{bottom:5px;padding:3px}nav button{padding:6px 10px}.mast,.bar,#chapter{top:6px}aside div,li{padding:.38em .35em}}
+@media(max-height:490px) and (max-width:640px){article{width:min(90vw,calc((100dvh - 190px) * 1.72))}#folder{font-size:clamp(8px,3cqw,11px)}li small{display:none}.mast{top:4px}.bar,#chapter{top:47px}}
+@media(prefers-reduced-motion:no-preference){
+  .sheet:not([hidden]),#stage:not([hidden]),#desk:not([hidden]),#chapter:not([hidden]){animation:fade .32s ease-out}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+}
+</style>
+</head>
+<body>
+<svg style="position:absolute;width:0;height:0" aria-hidden="true"><symbol id="seal" viewBox="0 0 32 34"><path d="M16 2C13 10 5 14 5 21a11 11 0 0 0 22 0C27 14 19 10 16 2Z"/><path d="m16 12 2.3 6.7L24 21l-5.7 2.3L16 30l-2.3-6.7L8 21l5.7-2.3Z" fill="currentColor" stroke="none"/></symbol></svg>
+<div class="mast">
+  <div class="brand"><svg aria-hidden="true"><use href="#seal"/></svg><span>枫丹幕间</span><small>景匣 · 本地演示</small></div>
+  <button id="tour" class="control" aria-pressed="false" title="自动导览期间可按 Esc 退出">
+    <svg viewBox="0 0 18 18" aria-hidden="true"><path class="start" d="M4 2 16 9 4 16Z"/><rect class="stop" x="3" y="3" width="12" height="12" rx="2"/></svg>
+    <span>自动导览</span>
+  </button>
+</div>
+<div id="chapter" hidden role="status"><span id="index"></span><span id="story"></span><div id="progress"></div></div>
+<main id="entry">
+  <button id="gate" class="fill" aria-label="进入本地桌面预览"><img class="fill" src="login/sky.jpg" alt="本地标题静图" hidden><video class="fill" aria-hidden="true" muted playsinline loop preload="auto" disablepictureinpicture></video></button>
+  <button id="mediaHelp" hidden>播放本地视频</button>
+  <div class="bar">
+    <div class="tools" role="group" aria-label="本地标题图与屏保预览">
+      <button data-sky="title">原版标题</button>
+      <button data-sky="day">白昼</button><button data-sky="dusk">黄昏</button><button data-sky="night">夜晚</button>
+      <button id="play">暂停</button>
+      <button id="enter">桌面 ↗</button>
+    </div>
+  </div>
+</main>
+<main id="desk" hidden>
+  <div id="map"><img id="art" src="art/day.png" alt="芙宁娜在枫丹的露台上休息"></div>
+  <div class="bar">
+    <div class="tools">
+      <button id="back">天空岛</button>
+      <button id="hint" aria-pressed="false">热点</button><button id="change">切到夜晚</button>
+      <button id="native">桌面实景</button>
+    </div>
+  </div>
+  <nav aria-label="组件预览">
+    <button data-show="home" aria-pressed="true"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4m-4 0h8"/></svg>桌面</button>
+    <button data-show="folder"><svg viewBox="0 0 24 24"><path d="M2 6q0-2 2-2h6l3 3h7q2 0 2 2v10q0 1-2 1H4q-2 0-2-2ZM2 10h20"/></svg>访达</button>
+    <button data-show="terminal"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>终端</button>
+    <button data-show="compass"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m17 7-3 7-7 3 3-7Z"/></svg>Chrome</button>
+    <button data-show="camera"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="3"/><circle cx="8" cy="9" r="2"/><path d="m2 17 5-4 4 3 5-6 6 7"/></svg>相册</button>
+  </nav>
+  <section id="shade" class="fill" hidden>
+    <article>
+      <header><button id="close" aria-label="关闭预览">×</button><span id="caption"></span><small>预览</small></header>
+      <section class="sheet" id="folder" hidden>
+        <img src="art/finder.png" alt="">
+        <aside><div>枫丹</div><div>桌面</div><div>文稿</div><div>下载</div><div>图片</div></aside>
+        <ul><li><small>文件夹</small>欧庇克莱歌剧院</li><li><small>文件夹</small>巡轨船航线</li><li><small>文件夹</small>蒸汽鸟报</li><li><small>文件夹</small>露景泉</li></ul>
+      </section>
+      <section class="sheet" id="terminal" hidden><b>traveler@fontaine</b> ~ % ls<br>Opera &nbsp; &nbsp; Aquabus &nbsp; &nbsp; Archives<br><br><b>traveler@fontaine</b> ~ % cat playbill.txt<br><i>Opéra Épiclèse</i><br>Act I &nbsp; &nbsp; · &nbsp; La danse des eaux<br>Entracte &nbsp;· &nbsp; Thé et gâteaux<br><br><b>traveler@fontaine</b> ~ % <b>▍</b></section>
+      <section class="sheet" id="compass" hidden><img src="art/newtab.png" alt="Chrome 新标签页预览图"></section>
+      <section class="sheet" id="clock" hidden><time></time><span id="date"></span></section>
+      <section class="sheet" id="photos" hidden>
+        <button><img src="art/day.png" alt="露台午后"></button><button><img src="art/night.png" alt="枫丹月色"></button>
+        <button><img src="art/chrome.png" alt="歌剧院"></button><button><img src="art/terminal.png" alt="水下晶蝶"></button>
+      </section>
+    </article>
+  </section>
+</main>
+<section id="stage" class="fill" hidden><img alt="全景预览"><button class="control">返回　Esc</button></section>
+<script>
+const $=s=>document.querySelector(s), all=s=>document.querySelectorAll(s);
+const gate=$('#entry'), desk=$('#desk'), vid=$('video'), shade=$('#shade'), map=$('#map'), art=$('#art'), stage=$('#stage');
+const names={folder:'访达',compass:'Chrome',terminal:'终端',clock:'时钟',camera:'照片',light:'昼夜切换'};
+const zones=__ZONES__;
+const tour=$('#tour'), help=$('#mediaHelp'), play=$('#play');
+const period=h=>h<6||h>=19?'night':h>=16?'dusk':'day';
+let night=false, currentSky, playRequest=0;
+
+function playVideo(){
+  const request=++playRequest;
+  help.hidden=true;
+  vid.muted=true;
+  vid.play().catch(e=>{
+    if(request!==playRequest||gate.hidden||vid.hidden||e.name==='AbortError')return;
+    // A browser may require a gesture before it will play a local video.
+    if(vid.error||e.name==='NotSupportedError'){sky('title');return}
+    help.hidden=false;
+  });
+}
+function pauseVideo(){
+  ++playRequest;
+  vid.pause();
+  help.hidden=true;
+}
+function sky(key){
+  currentSky=key;
+  pauseVideo();
+  play.hidden=vid.hidden=key==='title';
+  $('#gate img').hidden=!vid.hidden;
+  if(!vid.hidden){
+    const url='login/'+key+'.mp4';
+    if(vid.getAttribute('src')!==url)vid.src=url;
+    setNight(key==='night');
+    playVideo();
+  }
+  all('[data-sky]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.sky===key));
+}
+vid.onplaying=()=>{play.textContent='暂停';help.hidden=true};
+vid.onpause=()=>play.textContent='播放';
+vid.onerror=()=>{if(!gate.hidden&&!vid.hidden&&vid.error)sky('title')};
+play.onclick=()=>vid.paused?playVideo():pauseVideo();
+help.onclick=playVideo;
+function toDesk(){
+  pauseVideo();gate.hidden=true;desk.hidden=false;fit();show('home');
+}
+function toSky(key=currentSky){
+  desk.hidden=true;gate.hidden=false;sky(key);
+}
+function show(key){
+  if(key==='light'){setNight(!night);return}
+  shade.hidden=key==='home';
+  map.inert=!shade.hidden;
+  $('#caption').textContent=names[key]||'';
+  all('.sheet').forEach(s=>s.hidden=s.id!==(key==='camera'?'photos':key));
+  all('nav button').forEach(b=>b.setAttribute('aria-pressed',key===b.dataset.show));
+}
+function fit(){
+  if(!art.naturalWidth)return;
+  const ratio=art.naturalWidth/art.naturalHeight;
+  const w=Math.max(innerWidth,innerHeight*ratio);
+  map.style.aspectRatio=String(ratio);
+  map.style.width=w+'px';map.style.height=w/ratio+'px';
+}
+function setNight(value){
+  night=value;
+  art.src='art/'+(night?'night':'day')+'.png';
+  $('#folder').classList.toggle('night',night);
+  $('#folder img').src=night?'art/finder-dark.png':'art/finder.png';
+  $('#change').textContent=night?'切到白天':'切到夜晚';
+}
+function zoom(url){
+  $('#stage img').src=url;
+  stage.hidden=false;desk.inert=true;
+  if(!touring)$('#stage button').focus();
+}
+function unzoom(){stage.hidden=true;desk.inert=false}
+function nativeView(){zoom('preview/'+(night?'夜晚':'工坊-1920')+'.png')}
+function hints(enabled){
+  show('home');
+  map.classList.toggle('hints',enabled);
+  $('#hint').setAttribute('aria-pressed',enabled);
+}
+for(const {action,rect:[x,y,w,h]} of zones){
+  const btn=document.createElement('button'), tip=document.createElement('span');
+  tip.textContent=names[action];btn.append(tip);
+  Object.assign(btn.style,{left:x*100+'%',top:y*100+'%',width:w*100+'%',height:h*100+'%'});
+  btn.onclick=()=>show(action);
+  map.append(btn);
+}
+all('[data-sky]').forEach(b=>b.onclick=()=>sky(b.dataset.sky));
+all('[data-show]').forEach(b=>b.onclick=()=>show(b.dataset.show));
+all('#photos button').forEach(b=>b.onclick=()=>zoom(b.firstElementChild.src));
+$('#gate').onclick=$('#enter').onclick=toDesk;
+$('#back').onclick=()=>toSky();
+$('#hint').onclick=()=>hints(!map.classList.contains('hints'));
+$('#change').onclick=()=>setNight(!night);
+$('#native').onclick=nativeView;
+$('#close').onclick=()=>show('home');
+shade.onclick=e=>{if(e.target===shade)show('home')};
+stage.onclick=unzoom;
+addEventListener('resize',fit);art.onload=fit;
+
+// The tour uses the same local views as manual navigation. A manual choice
+// always takes over without navigating away, installing, or calling a service.
+const chapters=[
+  ['天空岛 · 白昼',4,()=>{unzoom();toSky('day')}],
+  ['天空岛 · 黄昏',3,()=>sky('dusk')],
+  ['天空岛 · 夜晚',3,()=>sky('night')],
+  ['露台 · 六个桌面热点',4,()=>{setNight(false);toDesk();hints(true)}],
+  ['访达 · 浅色背景',3,()=>{hints(false);show('folder')}],
+  ['访达 · 深色背景',3,()=>setNight(true)],
+  ['终端 · 水下晶蝶',3,()=>show('terminal')],
+  ['Chrome · 歌剧院',4,()=>show('compass')],
+  ['相册 · 主题素材',3,()=>show('camera')],
+  ['月色 · 夜间桌面',4,()=>{show('home');nativeView()}],
+  ['午后 · 日间桌面',4,()=>{setNight(false);nativeView()}]
+];
+let touring=false,step=0,elapsed=0,frame=0,last=0;
+function nextChapter(){
+  if(step===chapters.length){stopTour();unzoom();show('home');return}
+  const [title,,open]=chapters[step];
+  $('#index').textContent=String(step+1).padStart(2,'0')+' / '+chapters.length;
+  $('#story').textContent=title;
+  elapsed=0;
+  open();
+}
+function advance(now){
+  if(!touring)return;
+  if(!document.hidden&&last)elapsed+=now-last;
+  last=document.hidden?0:now;
+  if(elapsed>=chapters[step][1]*1000){
+    step++;
+    nextChapter();
+    if(!touring)return;
+  }
+  $('#progress').style.transform='scaleX('+elapsed/(chapters[step][1]*1000)+')';
+  frame=requestAnimationFrame(advance);
+}
+function setTour(on){
+  touring=on;
+  tour.setAttribute('aria-pressed',on);
+  $('#tour span').textContent=on?'退出导览':'自动导览';
+  $('#chapter').hidden=!on;
+  document.body.classList.toggle('touring',on);
+}
+function startTour(){
+  setTour(true);
+  step=0;last=0;
+  nextChapter();
+  frame=requestAnimationFrame(advance);
+}
+function stopTour(){
+  cancelAnimationFrame(frame);
+  setTour(false);
+}
+tour.onclick=()=>touring?stopTour():startTour();
+document.addEventListener('click',e=>{
+  if(touring&&!tour.contains(e.target))stopTour();
+},true);
+document.addEventListener('visibilitychange',()=>last=0);
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
+  if(touring&&e.key==='Escape'){stopTour();return}
+  if(!stage.hidden){if(e.key==='Escape')unzoom();return}
+  if(!gate.hidden){
+    if(e.key==='Enter'&&e.target.tagName!=='BUTTON'){stopTour();toDesk()}
+    if(/^[0-3]$/.test(e.key)){stopTour();sky(['title','day','dusk','night'][+e.key])}
+  }else if(e.key==='Escape'){
+    if(!shade.hidden)show('home');else if(map.classList.contains('hints'))hints(false);else toSky();
+  }else if(e.key.toLowerCase()==='d')$('#change').click();
+  else if(e.key.toLowerCase()==='h')$('#hint').click();
+});
+function clock(){
+  const now=new Date();
+  $('#clock time').textContent=now.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});
+  $('#date').textContent=now.toLocaleDateString('zh-CN',{dateStyle:'full'});
+}
+clock();setInterval(clock,10000);
+sky(period(new Date().getHours()));
+</script>
+</body>
+</html>

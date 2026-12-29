@@ -10,8 +10,9 @@ FMT='scene.pack/1'
 MIB=1024**2
 NAMES={'desktop':'桌面与 Dock','finder':'访达','terminal':'终端','chrome':'Chrome','lock':'动态锁屏'}
 FILES={'desktop':'desktop/scene.json','finder':'finder/window.png','terminal':'terminal/background.png','chrome':'chrome/1.png','lock':'lock/aerial.mov'}
+FINDER_DARK='finder/window-dark.png'
 META='manifest.json'
-LIMITS={META:65536,FILES['desktop']:16*MIB,FILES['lock']:768*MIB,**{p:12*MIB for p in ('finder/window.png','terminal/background.png','chrome/1.png','chrome/2.png','chrome/3.png')}}
+LIMITS={META:65536,FILES['desktop']:16*MIB,FILES['lock']:768*MIB,**{p:12*MIB for p in (FILES['finder'],FINDER_DARK,'terminal/background.png','chrome/1.png','chrome/2.png','chrome/3.png')}}
 def need(ok,msg):
     if not ok:raise ValueError(msg)
 def digest(p):
@@ -45,7 +46,10 @@ def inventory(m):
     for k,opt in c.items():
         need(isinstance(opt,dict),'组件选项须为对象')
         paths.add(FILES[k])
-        if k=='terminal':
+        if k=='finder':
+            need(not opt or (set(opt)=={'dark'} and opt['dark'] is True),'访达深色背景选项必须为 dark: true')
+            if opt:paths.add(FINDER_DARK)
+        elif k=='terminal':
             need(set(opt)<={'fg','bg','cursor'} and all(color(v) for v in opt.values()),'终端配色格式应为 #RRGGBB')
         elif k=='chrome':
             n=opt.get('images',1)

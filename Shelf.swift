@@ -130,8 +130,7 @@ enum DockPiece:Equatable {
         case .program(let app):return app.title
         case .cabinet:return "访达"
         case .home:
-            if Skin.current.tape {return "回到录像店"}
-            return Skin.current.modern ? "回到飞船":"湖畔桌面"
+            return "景匣桌面"
         case .all:return Skin.current.tape ? "启动台" : "全部应用与设置"
         case .fold:return "收起工具栏"
         case .unfold:return "展开工具栏"
@@ -196,7 +195,7 @@ final class LakeShelf:NSView {
     override init(frame:NSRect){
         super.init(frame:frame)
         setAccessibilityElement(true);setAccessibilityRole(.group)
-        setAccessibilityLabel(Skin.current.tape ? "录像店常驻 Dock" : (renderer == nil ? "湖畔常驻 Dock":"轨道常驻 Dock"))
+        setAccessibilityLabel("景匣常驻 Dock")
         registerForDraggedTypes([.fileURL]);wantsLayer=true
     }
     required init?(coder:NSCoder){fatalError()}

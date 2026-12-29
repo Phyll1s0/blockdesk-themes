@@ -101,7 +101,17 @@ main>*{pointer-events:auto;grid-area:1/1}
 [data-mode=finder] #finderBar{display:flex}
 [data-mode=finder] .bar{background:#213249}
 .finder{position:relative;display:grid;grid-template-columns:21% 1fr;background:#e5ebf4;color:#152b41;isolation:isolate}
-.finder>.cover{opacity:.28;z-index:-1}
+.finder>.cover{opacity:0;z-index:-1;object-position:76% center}
+.day:not(.flat) .finder>.morning{opacity:.49}
+.sky .drift{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.drift i{position:absolute;width:4px;height:4px;border-radius:50%;background:#ffe2a1;box-shadow:0 0 10px 2px #ffca708a;opacity:0;animation:rise 12s ease-in-out infinite}
+.day .drift i{background:#fff;box-shadow:0 0 9px 2px #fffeca}
+@keyframes rise{0%{transform:translate(0,5vh);opacity:0}37%{opacity:.92}70%{transform:translate(2vw,-12vh);opacity:.47}100%{transform:translate(0,-19vh);opacity:0}}
+body:not([data-mode=desktop]) .drift,.flat .drift,body:not([data-mode=desktop]) #motion,.flat #motion{display:none}
+.still .drift i,.idle .drift i{animation-play-state:paused}
+#motion{position:fixed;left:var(--pad);bottom:calc(var(--bottom) + 8px);z-index:1;backdrop-filter:blur(12px)}
+@media(max-width:810px){.notice{display:none}}
+@media(prefers-reduced-motion:no-preference){.finder>.cover{transition:opacity .28s ease}}
 .side{padding:8% 6%;background:#b8cfd656;box-shadow:inset -1px 0 #435c7325;display:flex;flex-direction:column;gap:4px;min-width:0}
 .side b{padding:4px 10px;font-size:12px;color:#1124359e}
 .side button{gap:8px;padding:7px 10px;font-size:clamp(12px,1.48cqw,16px);white-space:nowrap}
@@ -117,7 +127,7 @@ main>*{pointer-events:auto;grid-area:1/1}
 .files.list svg{width:1.7em;height:1.35em}
 /* The preview follows the selected appearance, independent of the host system. */
 body:not(.day) .finder{background:#0b1c30;color:#e2f4ff}
-body:not(.day):not(.flat) .finder>.cover{opacity:.48}
+body:not(.day):not(.flat) .finder>.evening{opacity:.54}
 body:not(.day) .side{background:#0c1d34a6;box-shadow:inset -1px 0 #abc3ec26}
 body:not(.day) .side b{color:#a9bdd0}
 body:not(.day) .side button svg{color:#7fd5ff}
@@ -307,7 +317,7 @@ footer{padding:5px var(--pad) 9px}
   <img class="cover" src="art/desktop.png" alt="">
   <img class="cover" id="dayArt" src="art/day.png" alt="">
   <video id="movie" class="cover" muted loop playsinline preload="none" src="art/lock.mp4" hidden></video>
-  <div class="baseline"></div><div class="vignette"></div>
+  <div class="drift"></div><div class="baseline"></div><div class="vignette"></div>
 </div>
 <header>
   <div class="brand"><svg aria-hidden="true"><use href="#mark"/></svg><span class="product">景匣</span><i class="line"></i>潮汐电台<span class="en" lang="en">TIDAL RADIO</span></div>
@@ -318,7 +328,7 @@ footer{padding:5px var(--pad) 9px}
       <button type="button" id="nightBtn" title="深色外观与夜间壁纸 (D)" aria-label="深色外观" aria-pressed="true"><svg aria-hidden="true"><use href="#moon"/></svg><span>深色</span></button>
     </div>
     <button type="button" id="compareBtn" class="pill" aria-pressed="false" aria-label="切换纯色对照" title="切换纯色对照 (A)"><svg aria-hidden="true"><use href="#compare"/></svg><span>纯色对照</span></button>
-    <a class="apply" href="https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.0.0/Tidal-Radio.scenepack" title="从 GitHub 下载 Tidal-Radio.scenepack" aria-label="下载主题包" rel="noreferrer"><svg aria-hidden="true"><use href="#download"/></svg><span class="label">下载主题包</span></a>
+    <a class="apply" href="https://github.com/Phyll1s0/blockdesk-themes#安装景匣" title="在 GitHub 查看安装方法，景匣自带此主题" aria-label="安装景匣" rel="noreferrer"><svg aria-hidden="true"><use href="#download"/></svg><span class="label">安装景匣</span></a>
   </div>
 </header>
 <div class="landmarks" role="group" aria-label="桌面快捷入口">
@@ -357,7 +367,8 @@ footer{padding:5px var(--pad) 9px}
       </div>
     </section>
     <section class="finder app" id="finder" aria-label="访达模拟文件夹" hidden>
-      <img class="cover" src="art/finder.png" alt="">
+      <img class="cover morning" src="art/finder-day.png" alt="">
+      <img class="cover evening" src="art/finder.png" alt="">
       <aside class="side">
         <b>个人收藏</b>
         <button type="button" data-place="最近使用"><svg aria-hidden="true"><use href="#recent"/></svg>最近使用</button>
@@ -383,6 +394,7 @@ footer{padding:5px var(--pad) 9px}
   </section>
   <div class="fail" role="status" hidden></div>
 </main>
+<button id="motion" type="button" class="pill" aria-label="桌面动画" aria-pressed="true"><svg aria-hidden="true"><use href="#pause"/></svg><span>桌面动画</span></button>
 <footer>
   <div class="counter" aria-hidden="true"><strong>01</strong><span class="track"><i></i></span>05</div>
   <nav class="dock" aria-label="切换组件预览">
@@ -519,7 +531,25 @@ movie.onplay=movie.onpause=updateVideoButton;
 movie.onerror=playback;
 all('img').forEach(img=>img.addEventListener('error',errors));
 playBtn.onclick=()=>{paused=!movie.paused;playback()};
-document.addEventListener('visibilitychange',playback);
+// Smoothed by the compositor. No JavaScript frame loop runs in the background.
+for(let i=1;i<=47;i++){
+  const light=document.createElement('i');
+  light.style.cssText='left:'+(i*61%100)+'%;top:'+(28+i*29%86)+'%;animation-duration:'+(8+i%9)+'s;animation-delay:-'+(i*47%83)/5+'s';
+  get('.drift').append(light);
+}
+function motion(on){
+  document.body.classList.toggle('still',!on);
+  press(get('#motion'),on);
+  get('#motion use').setAttribute('href',on?'#pause':'#play');
+  get('#motion').title=(on?'暂停':'播放')+'桌面动画';
+}
+get('#motion').onclick=()=>motion(document.body.classList.contains('still'));
+reduce.addEventListener('change',()=>{motion(!reduce.matches);paused=reduce.matches;playback()});
+motion(!reduce.matches);
+document.addEventListener('visibilitychange',()=>{
+  document.body.classList.toggle('idle',document.hidden);
+  playback();
+});
 window.addEventListener('hashchange',()=>{if(location.hash.slice(1)!==page)display(location.hash.slice(1))});
 document.addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||e.defaultPrevented)return;

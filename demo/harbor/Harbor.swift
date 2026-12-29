@@ -23,7 +23,7 @@ private final class Painter {
     let width:Int, height:Int
     var backdrop: CGImage?, cape: CGImage?
     let style:String
-    var daytime:Bool {style=="day"}
+    var daytime:Bool {style=="day" || style=="finder-day"}
     // Match the materials on the night and day sides of the same headland.
     private static let sunlight:[Int:Int] = [
         // Outer harbor and firs
@@ -478,6 +478,9 @@ private final class Painter {
         if !daytime {beacon()}
         if style=="terminal"{
             fade((0,430),(1500,430),[color(0x061127,0.84),color(0x071128,0.77),color(0x0b142d,0.29),color(0x061127,0.46)])
+        }else if style=="finder-day"{
+            // The file list occupies the middle and upper part of the window.
+            fade((0,0),(0,900),[color(0xf2f8ff,0.65),color(0xdff5fa,0.43),color(0xffedd3,0.18)])
         }else if style=="finder"{
             fade((0,0),(0,900),[color(0x23324c,0.64),color(0x2e4265,0.28),color(0x162840,0.12)])
         }else if style=="chrome"{
@@ -492,7 +495,7 @@ guard args.count>=2 else{exit(2)}
 let folder=URL(fileURLWithPath:args[1],isDirectory:true)
 try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
 if !args.contains("--movie-only") {
-for (name,phase) in [("desktop",0.0),("day",0.0),("terminal",0.42),("chrome",0.23),("finder",0.68)] {
+for (name,phase) in [("desktop",0.0),("day",0.0),("terminal",0.42),("chrome",0.23),("finder",0.68),("finder-day",0.68)] {
     let frame=Painter(1600,style:name).frame(phase)
     let data=NSBitmapImageRep(cgImage:frame).representation(using:.png,properties:[:])!
     try data.write(to:folder.appendingPathComponent(name+".png"),options:.atomic)

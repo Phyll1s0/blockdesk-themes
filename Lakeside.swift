@@ -57,18 +57,48 @@ final class LakeWorld:NSView{
     var context:((NSEvent,NSView,LakeItem?)->Void)?
     var clickSky:(()->Void)?
     var reduce=false
+    var motionState:DesktopMotion = .covered {
+        didSet { if motionState != oldValue { ambient() } }
+    }
+    private(set) var tuning = DesktopMotion.Tuning()
+    func tune(_ value: DesktopMotion.Tuning, systemDark: Bool) {
+        guard value.valid else{return}
+        let old = tuning
+        tuning = value
+        let dark = value.night(systemDark:systemDark)
+        if night != dark {
+            night = dark
+        } else if old != value {
+            if old.look != value.look { refreshLightLabel() }
+            if old.style != value.style || old.speed != value.speed || old.glow != value.glow ||
+               old.density != value.density || old.ripple != value.ripple { ambient() }
+        }
+    }
+    var motionReport:DesktopMotion.Report {
+        let nodes=effects.sublayers ?? []
+        let value=nodes.first?.presentation().map{String(format:"%.2f,%.2f,%.2f",$0.position.x,$0.position.y,$0.opacity)} ?? "none"
+        return .init(enabled:DesktopMotion.enabled,running:true,state:motionState.rawValue,layers:nodes.count,sample:value,tuning:tuning)
+    }
     var previewOnly=false
     var lightActionTitle:String{
         if previewOnly && skin.nightImage == nil{return "系统外观（预览中停用）"}
+        if !previewOnly && tuning.look != .auto {
+            if skin.nightImage == nil {return night ? "切换为日间浮光":"切换为夜间浮光"}
+            return night ? "只将桌面切到白天":"只将桌面切到夜晚"
+        }
         return SystemAppearance.title(dark:night,preview:previewOnly)
     }
     var night=false{didSet{
+        guard night != oldValue else{return}
+        refreshLightLabel()
+        ambient()
+    }}
+    private func refreshLightLabel(){
         needsDisplay=true
         for (i,t) in lakeTargets.enumerated() where t.item == .light && targets.indices.contains(i){
             targets[i].setAccessibilityLabel(lightActionTitle)
         }
-        ambient()
-    }}
+    }
     var showHints=false{didSet{needsDisplay=true}}
     var scale:CGFloat {
         let cover=max(bounds.width/sourceSize.width,bounds.height/sourceSize.height)
@@ -98,6 +128,7 @@ final class LakeWorld:NSView{
         super.init(frame:.init(origin:.zero,size:size))
         tab.frame=MenuTrim.rect(bounds,menuHeight)
         addSubview(tab)
+        effects.name="desktop.atmosphere"
         wantsLayer=true;layer?.masksToBounds=true;layer?.addSublayer(effects)
         layer?.addSublayer(focus)
         focus.isHidden=true
@@ -210,7 +241,12 @@ final class LakeWorld:NSView{
     override func mouseUp(with e:NSEvent){
         let i=location(e)
         if i==pressed{
-            if i>=0{hit?(lakeTargets[i].item)}else{clickSky?()}
+            if i>=0{hit?(lakeTargets[i].item)}else{
+                if motionState == .playing && !reduce {
+                    SceneAtmosphere.ripple(at:convert(e.locationInWindow,from:nil),on:effects,color:skin.accent,tuning:tuning)
+                }
+                clickSky?()
+            }
         }
         pressed = -1
     }
@@ -221,33 +257,42 @@ final class LakeWorld:NSView{
         CATransaction.begin();CATransaction.setDisableActions(true)
         defer{CATransaction.commit()}
         effects.frame=bounds;effects.sublayers=nil
-        guard !reduce else{return}
+        guard !reduce && motionState == .playing else{return}
+        let light=lakeTargets.first(where:{$0.item == .light}).map{map($0.area)}
+        if skin.scene=="embedded" || tuning.style != .mixed {
+            SceneAtmosphere.install(on:effects,skin:skin,night:night,light:light,tuning:tuning)
+            return
+        }
         // Small independent layers only. The 4K background stays cached.
         func pulse(_ node:CALayer,_ t:Double,_ offset:Double,_ max:CGFloat){
             let a=CAKeyframeAnimation(keyPath:"opacity")
             a.values=[0.0,0.0,max*0.28,max,0.0,0.0];a.keyTimes=[0,0.35,0.5,0.58,0.69,1]
-            a.duration=t;a.repeatCount=Float.infinity;a.beginTime=CACurrentMediaTime()-offset
+            a.duration=t/tuning.speed;a.repeatCount=Float.infinity;a.beginTime=CACurrentMediaTime()-offset/tuning.speed
             node.opacity=0;node.add(a,forKey:"spark")
         }
         if skin.modern{
             if skin.scene=="orbit"{
-                for (i,xy) in [(846,159),(686,120),(1050,65),(1264,182),(1508,104),(1274,120),(734,257),(1108,185),(589,196),(991,121)].enumerated(){
+                let sky=[(846,159),(686,120),(1050,65),(1264,182),(1508,104),(1274,120),(734,257),(1108,185),(589,196),(991,121)]
+                for i in 0..<tuning.count(sky.count) {
+                    let xy=sky[i%sky.count],extra=i >= sky.count
                     let star=CALayer()
-                    let p=map(NSRect(x:CGFloat(xy.0),y:CGFloat(xy.1),width:0,height:0)).origin
+                    let p=map(NSRect(x:CGFloat(xy.0)+(extra ? 24:0),y:CGFloat(xy.1)+(extra ? 15:0),width:0,height:0)).origin
                     let d=CGFloat(1+i%2)*scale
                     star.frame=NSRect(x:p.x,y:p.y,width:d,height:d);star.cornerRadius=d/2
                     star.backgroundColor=lakeColor(skin.ink).cgColor
                     star.shadowColor=lakeColor(skin.accent).cgColor;star.shadowOpacity=1;star.shadowRadius=3;star.shadowOffset = .zero
                     effects.addSublayer(star);pulse(star,4+0.36*Double(i),Double(i)*1.3,0.9)
                 }
+                SceneAtmosphere.illuminate(on:effects,skin:skin,night:night,light:light,tuning:tuning)
             }
             return
         }
         let lake:[(CGFloat,CGFloat)] = [(582,556),(652,661),(735,629),(807,552),(903,685),(792,587),(991,630),(1066,562),(1158,651),(1276,590),(1346,539),(1207,512),(525,520),(1541,553),(1367,648)]
-        for (i,xy) in lake.enumerated() {
+        for i in 0..<tuning.count(lake.count) {
+            let xy=lake[i%lake.count],extra=i >= lake.count
             let v=CAShapeLayer()
             let d=CGFloat(3+i%4)*scale
-            let pos=map(.init(x:xy.0,y:xy.1,width:0,height:0)).origin
+            let pos=map(.init(x:xy.0+(extra ? 17:0),y:xy.1+(extra ? 8:0),width:0,height:0)).origin
             v.frame=NSRect(x:pos.x-d,y:pos.y-d,width:d*2,height:d*2)
             let p=CGMutablePath()
             p.move(to:.init(x:0,y:d))
@@ -257,6 +302,7 @@ final class LakeWorld:NSView{
             v.shadowOpacity=0.83;v.shadowOffset = .zero;v.shadowColor=lakeColor(0xfafedb).cgColor;v.shadowRadius=2
             effects.addSublayer(v);pulse(v,4.8+Double(i%4)*0.53,Double(i)*1.61,0.88)
         }
+        guard tuning.glow else{return}
         let center=map(.init(x:346,y:539,width:0,height:0)).origin
         let lamp=CAGradientLayer();lamp.type = .radial
         lamp.startPoint=CGPoint(x:0.5,y:0.5);lamp.endPoint=CGPoint(x:1,y:1)
@@ -264,7 +310,8 @@ final class LakeWorld:NSView{
         let radius=72*scale
         lamp.frame=NSRect(x:center.x-radius,y:center.y-radius,width:2*radius,height:2*radius)
         let glow=CAKeyframeAnimation(keyPath:"opacity")
-        glow.values=[0.44,0.86,0.67,0.93,0.44];glow.duration=4.2;glow.repeatCount=Float.infinity
+        glow.values=night ? [0.52,0.97,0.75,1,0.52] : [0.44,0.86,0.67,0.93,0.44]
+        glow.duration=4.2/tuning.speed;glow.repeatCount=Float.infinity
         lamp.add(glow,forKey:"glow");effects.addSublayer(lamp)
     }
     override func draw(_ dirtyRect:NSRect){

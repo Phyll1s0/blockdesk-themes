@@ -87,7 +87,9 @@ def check(data):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--engine",default=os.getenv("BLOCKDESK_ENGINE","/Applications/湖畔工坊.app/Contents/MacOS/Workshop"))
+    embedded = Path("/Applications/景匣.app/Contents/Helpers/SceneDesktop.app/Contents/MacOS/Workshop")
+    fallback = "/Applications/湖畔工坊.app/Contents/MacOS/Workshop"
+    p.add_argument("--engine", default=os.getenv("BLOCKDESK_ENGINE", str(embedded) if embedded.is_file() else fallback))
     sub=p.add_subparsers(dest="cmd",required=True)
     new=sub.add_parser("new")
     new.add_argument("out",type=Path)

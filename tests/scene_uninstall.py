@@ -1,0 +1,283 @@
+"""Isolated import/uninstall tests. All apps, homes, adapters and Trash are synthetic."""
+import contextlib
+import io
+import os
+from pathlib import Path
+import plistlib
+import runpy
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from scene_pack import png, pack, engine, archive
+import uninstall
+
+
+class Removal(unittest.TestCase):
+    def setUp(self):
+        ctx = contextlib.ExitStack()
+        self.addCleanup(ctx.close)
+        self.root = Path(ctx.enter_context(tempfile.TemporaryDirectory())).resolve()
+        ctx.enter_context(patch.dict(os.environ, HOME=str(self.root)))
+        self.assertEqual(Path.home(), self.root)
+        self.support = self.root / 'Library/Application Support/Blockdesk Workshop'
+        state = self.support / 'Packs'
+        self.targets = {k:self.root / 'install' / p.name for k,p in uninstall.TARGETS.items()}
+        self.trash = self.root / 'trash'
+        self.trash.mkdir()
+        self.events = []
+        self.adapters = {k:Mock(undo=Mock(return_value='ok')) for k in archive.NAMES}
+        self.command = Mock(side_effect=self.dispatch)
+        for module, name, value in (
+            (engine, 'STATE', state), (engine, 'HISTORY', state / 'transactions'),
+            (engine, 'MODULES', self.adapters), (engine.desktop, 'SKINS', self.support / 'Skins'),
+            (engine.chrome, 'OUT', state / 'Chrome'), (engine.chrome, 'LIVE', self.support / 'Chrome'),
+            (engine.lock, 'HISTORY', state / 'transactions'), (engine.lock, 'SLOT', self.root / 'fake.mov'),
+            (engine.lock, 'INDEX', self.root / 'fake.plist'), (engine.saver, 'OUT', self.root / 'savers'),
+            (engine.saver, 'undo', Mock(return_value='ok')),
+            (uninstall, 'TARGETS', self.targets), (uninstall, '_trash', self.recycle),
+            (tempfile, 'tempdir', str(self.root)), (sys, 'stdin', io.StringIO()),
+            (subprocess, 'Popen', Mock(side_effect=AssertionError('no native process'))),
+            (subprocess, 'run', self.command), (os, 'kill', Mock(side_effect=AssertionError('no signal')))):
+            ctx.enter_context(patch.object(module, name, value))
+
+    def dispatch(self, args, **kwargs):
+        self.assertTrue(Path(args[0]).is_relative_to(self.root))
+        self.assertIn(args[1], ('--login-state','--quit-and-restore'))
+        self.events.append(args[1])
+        return subprocess.CompletedProcess(args, 0, stdout=b'notRegistered\n')
+
+    def recycle(self, path):
+        self.assertTrue(path.resolve().is_relative_to(self.root))
+        self.events.append(path.name)
+        path.rename(self.trash / path.name)
+
+    def cli(self, *args):
+        with patch.object(sys, 'argv', ['pack.py', *map(str, args)]):
+            return pack.run(pack.args())
+
+    def transaction(self, index, *keys):
+        folder = engine.HISTORY / ('20260102-123456-%010x' % index)
+        steps = []
+        for k in keys:
+            step = dict(key=k) if isinstance(k, str) else k
+            (folder / step['key']).mkdir(parents=True)
+            steps.append(step)
+        engine.save(folder / 'receipt.json', dict(name='test', created_ns=index, state='installed', steps=steps))
+        return folder
+
+    def bundle(self, folder, kind):
+        identifier, executable = uninstall.BUNDLES[kind]
+        target = folder / 'Contents/MacOS' / executable
+        target.parent.mkdir(parents=True)
+        target.write_bytes(b'fixture')
+        target.chmod(0o700)
+        (folder / 'Contents/Info.plist').write_bytes(plistlib.dumps(dict(
+            CFBundleIdentifier=identifier, CFBundleExecutable=executable, CFBundleShortVersionString='0.12.0')))
+
+    def install(self, merged=True):
+        self.bundle(self.targets['app'], 'app')
+        self.host = self.targets['app'] / uninstall.NESTED_HOST if merged else self.targets['workshop']
+        self.bundle(self.host, 'workshop')
+        (self.targets['skill'] / 'scripts').mkdir(parents=True)
+        (self.targets['skill'] / 'scripts/pack.py').write_text('fixture')
+        (self.targets['skill'] / 'SKILL.md').write_text('name: scene-pack')
+        self.targets['cli'].write_text('fixture pack.py')
+        self.targets['cli'].chmod(0o700)
+        uninstall.record([k for k,p in self.targets.items() if p.exists()])
+
+    def test_no_state_no_changes(self):
+        self.targets['skill'].mkdir(parents=True)
+        for flag in ('--dry-run','--yes'):
+            result = self.cli('uninstall', flag)
+            self.assertTrue(result['preserved'])
+            self.assertFalse(self.support.exists())
+            self.assertTrue(self.targets['skill'].exists())
+            self.assertFalse(self.events)
+
+    def test_merge_preview_then_restore_only_then_uninstall(self):
+        self.install()
+        first = self.transaction(1, 'terminal')
+        custom = self.support / 'Skins/Custom.blockskin'
+        prefs = self.root / 'Library/Preferences/studio.scenepack.importer.plist'
+        cache = self.root / 'Library/Caches/studio.scenepack.importer/Cache.db'
+        for p in (custom, prefs, cache):
+            p.parent.mkdir(parents=True)
+            p.write_bytes(plistlib.dumps({'autoHideChromeNewTabFooter':True}))
+        before = engine.chrome.tree(self.root)
+        plan = self.cli('uninstall','--dry-run')
+        self.assertTrue(plan['complete'], plan)
+        self.assertEqual(plan['pending'], 1)
+        self.assertEqual(engine.chrome.tree(self.root), before)
+        self.assertFalse(self.events)
+        result = self.cli('uninstall','--yes','--themes-only')
+        self.assertTrue(result['complete'], result)
+        self.assertEqual(self.events, [first.name])
+        self.assertEqual(set(uninstall.installed()), {'app','cli','skill'})
+        result = self.cli('uninstall','--yes')
+        self.assertTrue(result['complete'], result)
+        self.assertEqual(self.events[1:3], ['--login-state','--quit-and-restore'])
+        self.assertEqual(self.command.call_args.args[0][0], str(self.host / 'Contents/MacOS/Workshop'))
+        self.assertFalse(any(p.exists() for p in (*self.targets.values(), prefs, cache, engine.STATE)))
+        self.assertTrue(custom.exists())
+        self.assertTrue((self.trash / self.targets['app'].name / uninstall.NESTED_HOST).exists())
+
+    def test_merged_host_settings_and_empty_slots(self):
+        self.install()
+        (self.support / 'Skins').mkdir()
+        prefs = self.root / 'Library/Preferences/studio.blockdesk.workshop.plist'
+        prefs.parent.mkdir(parents=True)
+        prefs.write_bytes(plistlib.dumps({'DesktopMotionTuning':b'{}', 'DisableDesktopMotion':False}))
+        self.assertIn(str(prefs), self.cli('uninstall','--dry-run')['planned'])
+        self.assertTrue(prefs.exists())
+        self.assertTrue(self.cli('uninstall','--yes','--themes-only')['complete'])
+        self.assertTrue(prefs.exists())
+        self.assertTrue(self.cli('uninstall','--yes')['complete'])
+        self.assertTrue((self.trash / prefs.name).exists())
+        self.assertFalse(self.support.exists())
+
+    def test_protect_unresolved_dock_settings(self):
+        self.install()
+        prefs = self.root / 'Library/Preferences/studio.blockdesk.workshop.plist'
+        prefs.parent.mkdir(parents=True)
+        prefs.write_bytes(plistlib.dumps({'WorkshopDockRestoreV2':{'key':'test'}}))
+        self.assertTrue(self.cli('uninstall','--yes')['preserved'])
+        self.assertTrue(prefs.exists())
+
+    def test_standalone_host_and_retry_on_refused_exit(self):
+        self.install(merged=False)
+        folder = self.transaction(1, 'terminal')
+        self.command.side_effect = [subprocess.CompletedProcess([], 0, stdout=b'notRegistered'),
+                                    subprocess.CompletedProcess([], 2)]
+        result = self.cli('uninstall','--yes')
+        self.assertFalse(result['complete'])
+        self.assertTrue(folder.exists() and all(p.exists() for p in self.targets.values()))
+        self.assertFalse(list(self.trash.iterdir()))
+        self.command.side_effect = self.dispatch
+        result = self.cli('uninstall','--yes')
+        self.assertTrue(result['complete'], result)
+        self.assertFalse(self.support.exists())
+        self.adapters['terminal'].undo.assert_called_once()
+
+    def test_manual_login_item_and_unrecognized_auxiliary(self):
+        self.install()
+        art = self.root / 'Library/Caches/studio.scenepack.importer/me.scenepack'
+        art.parent.mkdir(parents=True)
+        art.write_bytes(b'mine')
+        self.command.side_effect = [subprocess.CompletedProcess([], 0, stdout=b'enabled')]
+        result = self.cli('uninstall','--yes')
+        self.assertFalse(result['complete'])
+        self.assertIn('登录项',result['message'])
+        self.assertTrue(self.host.exists() and art.exists())
+        self.command.side_effect = self.dispatch
+        result = self.cli('uninstall','--yes')
+        self.assertTrue(result['complete'], result)
+        self.assertTrue(result['preserved'])
+        self.assertTrue(art.exists())
+
+    def test_conflict_respects_dependencies_but_reverts_others(self):
+        old = self.transaction(3, 'finder','terminal')
+        new = self.transaction(6, 'finder')
+        self.adapters['finder'].undo.return_value = '已跳过访达，组件已改变'
+        report = self.cli('uninstall','--yes')
+        self.assertFalse(report['complete'])
+        self.assertEqual(report['pending'], 2)
+        self.assertTrue(old.exists() and new.exists())
+        self.assertEqual(self.adapters['finder'].undo.call_args.args[1], new / 'finder')
+        self.adapters['finder'].undo.assert_called_once()
+        self.adapters['terminal'].undo.assert_called_once()
+        self.adapters['finder'].undo.return_value = 'ok'
+        result = self.cli('uninstall','--yes')
+        self.assertTrue(result['complete'], result)
+        self.assertEqual(self.events, [new.name, old.name])
+        self.adapters['terminal'].undo.assert_called_once()
+
+    def test_legacy_skipped_profile_rechecked_and_partial_cli_exit(self):
+        folder = self.transaction(5, dict(key='terminal', undone=True, undoNote='保留已编辑的终端项目。'))
+        self.adapters['terminal'].undo.return_value = '保留已编辑的终端项目。'
+        stream = io.TextIOWrapper(io.BytesIO())
+        with patch.object(sys, 'argv', ['pack.py','uninstall','--yes']), patch.object(sys,'stdout', stream), \
+             patch.object(os, 'umask'), patch.object(sys,'path', list(sys.path)), self.assertRaises(SystemExit) as err:
+            runpy.run_path(pack.__file__, run_name='__main__')
+        self.assertEqual(err.exception.code, 2)
+        result = archive.parse(stream.buffer.getvalue())
+        self.assertFalse(result['complete'])
+        self.assertNotIn('error', result)
+        self.assertTrue(folder.exists())
+        self.adapters['terminal'].undo.return_value = 'ok'
+        self.assertTrue(self.cli('uninstall','--yes')['complete'])
+        self.assertFalse(folder.exists())
+
+    def test_user_edits_and_links(self):
+        self.install()
+        folder = self.transaction(1, 'desktop')
+        path = self.targets['skill'] / 'draft.txt'
+        path.write_bytes(b'mine')
+        self.assertFalse(self.cli('uninstall','--dry-run')['complete'])
+        self.assertFalse(self.cli('uninstall','--yes')['complete'])
+        self.assertTrue(path.exists())
+        self.assertFalse(self.events)
+        other = folder / 'desktop/other'
+        other.write_text('mine')
+        self.assertFalse(self.cli('uninstall','--yes','--themes-only')['complete'])
+        other.unlink()
+        link = folder / 'desktop/Custom.blockskin'
+        link.symlink_to(path)
+        self.assertFalse(self.cli('uninstall','--yes','--themes-only')['complete'])
+        link.unlink()
+        os.link(path, link)
+        self.assertFalse(self.cli('uninstall','--yes','--themes-only')['complete'])
+        self.assertFalse(self.events)
+        self.adapters['desktop'].undo.assert_not_called()
+
+    def test_malformed_or_relocated_receipt(self):
+        self.install()
+        tx = self.transaction(9, 'terminal')
+        engine.save(tx / 'receipt.json', dict(name='broken', state='partial', steps=[{'key':'../../other'}]))
+        self.assertFalse(self.cli('uninstall','--yes')['complete'])
+        self.assertTrue(tx.exists())
+        engine.save(engine.STATE / 'installation.json', dict(version=1, items={'/unknown':'0' * 64}))
+        with self.assertRaises(ValueError):
+            uninstall.installed()
+        self.assertFalse(self.events)
+
+    def test_authorization_only_for_legacy_lock(self):
+        folder = self.transaction(2, 'lock')
+        self.assertTrue(self.cli('uninstall','--dry-run')['admin'])
+        self.assertFalse(self.cli('uninstall','--yes')['complete'])
+        self.adapters['lock'].undo.assert_not_called()
+        engine.save(folder / 'receipt.json', dict(name='saver', state='installed',
+                    steps=[dict(key='lock',adapter='saver')]))
+        result = self.cli('uninstall','--yes')
+        self.assertTrue(result['complete'] and result['saver'] and not result['admin'], result)
+        engine.saver.undo.assert_called_once()
+
+    def test_real_export_under_temporary_home_and_manual_browser_boundary(self):
+        self.adapters['chrome'] = engine.chrome
+        path = self.root / 'browser.png'
+        path.write_bytes(png((55,66,77)))
+        bundle = self.root / 'browser.scenepack'
+        self.cli('create',bundle,'--id','browser','--name','Browser','--chrome',path)
+        info = self.cli('apply',bundle,'--only','chrome')
+        exported = Path(info['folders'][0])
+        js = exported / 'newtab/tab.js'
+        initial = js.read_bytes()
+        js.write_bytes(initial + b'changed')
+        result = self.cli('uninstall','--yes')
+        self.assertFalse(result['complete'])
+        self.assertTrue(js.exists())
+        js.write_bytes(initial)
+        result = self.cli('uninstall','--yes')
+        self.assertTrue(result['complete'] and result['chrome'], result)
+        self.assertIn('手动移除',result['message'])
+        self.assertFalse(exported.exists())
+        self.assertTrue(bundle.exists() and path.exists())
+        self.command.assert_not_called()
+
+
+if __name__ == '__main__':
+    unittest.main()

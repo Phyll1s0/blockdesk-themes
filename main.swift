@@ -3,8 +3,6 @@ import ServiceManagement
 
 if DockSession.runHelperIfNeeded(){exit(0)}
 
-let app=NSApplication.shared
-app.setActivationPolicy(.accessory)
 let args=CommandLine.arguments
 let fm=FileManager.default
 
@@ -13,6 +11,103 @@ func fail(_ text:String)->Never{
     exit(2)
 }
 let mode=args.dropFirst().first ?? ""
+if mode=="--login-state" {
+    let service=SMAppService.mainApp.status
+    print(service == .enabled ? "enabled":service == .requiresApproval ? "requiresApproval":service == .notFound ? "notFound":"notRegistered")
+    exit(0)
+}
+// Administrative entry points only address the normal, same-session Workshop app.
+// Its pipe-owned --dock-guard is never stopped independently.
+if ["--host-state","--ensure-desktop","--quit-and-restore","--motion-status","--motion-on","--motion-off","--tune"].contains(mode) {
+    let id="studio.blockdesk.workshop"
+    func running()->[NSRunningApplication] {
+        NSRunningApplication.runningApplications(withBundleIdentifier:id).filter{
+            $0.processIdentifier != getpid() && !$0.isTerminated && $0.activationPolicy != .prohibited
+                && $0.executableURL?.lastPathComponent=="Workshop"
+        }
+    }
+    func token(_ app:NSRunningApplication)->String {
+        "\(app.processIdentifier)-\(Int((app.launchDate?.timeIntervalSince1970 ?? 0)*1000))"
+    }
+    func waitFor(_ seconds:Double,_ ready:()->Bool) {
+        let end=ProcessInfo.processInfo.systemUptime+seconds
+        while !ready() && ProcessInfo.processInfo.systemUptime<end{
+            RunLoop.main.run(until:Date(timeIntervalSinceNow:0.05))
+        }
+    }
+    let hosts=running()
+    let elsewhere=hosts.contains{ target in
+        guard let location=target.bundleURL else{return false}
+        return location.resolvingSymlinksInPath().path != Bundle.main.bundleURL.resolvingSymlinksInPath().path
+    }
+    switch mode {
+    case "--host-state":
+        print(hosts.isEmpty ? "stopped":elsewhere && args.contains("--check-location") ? "other":"running")
+    case "--ensure-desktop":
+        guard Bundle.main.bundleIdentifier==id,geteuid() != 0 else{fail("请以普通用户运行完整的景匣桌面。")}
+        guard !elsewhere else{fail("请先停止来自其他位置的桌面，再启动当前版本。")}
+        if !hosts.isEmpty{print("running");exit(0)}
+        let options=NSWorkspace.OpenConfiguration()
+        options.activates=false
+        options.createsNewApplicationInstance=true
+        options.arguments=["--desktop"]
+        var launched:NSRunningApplication?,finished=false
+        NSWorkspace.shared.openApplication(at:Bundle.main.bundleURL,configuration:options){ target,_ in
+            launched=target;finished=true
+        }
+        waitFor(12){finished}
+        guard let target=launched,target.processIdentifier != getpid(),!target.isTerminated else{fail("未能启动桌面，请在景匣中重试。")}
+        print(token(target))
+    case "--quit-and-restore":
+        guard args.count<=3 else{fail("无效的退出请求。")}
+        let selected=hosts.filter{args.count==2 || token($0)==args[2]}
+        if args.count==3 && selected.isEmpty{print("original host no longer running");exit(0)}
+        for host in selected where !host.isTerminated {
+            if !host.terminate() && !host.isTerminated {fail("景匣桌面暂未接受退出请求，请检查未关闭的对话框。")}
+        }
+        // In a short-lived CLI the NSRunningApplication snapshot can outlive the
+        // process. Signal 0 only asks the kernel whether the original PID exists.
+        func stopped(_ target:NSRunningApplication)->Bool {
+            if target.isTerminated {return true}
+            let pid=target.processIdentifier
+            return pid>1 && Darwin.kill(pid,0) == -1 && errno==ESRCH
+        }
+        waitFor(8){selected.allSatisfy(stopped) && !DockSession.restorePending}
+        guard selected.allSatisfy(stopped) else{fail("景匣桌面尚未退出。")}
+        guard !DockSession.restorePending else{fail("系统 Dock 还原尚未完成。")}
+        print("stopped")
+    default:
+        if mode == "--tune" {
+            guard args.count == 3 else{fail("请提供一份完整的桌面设置 JSON。")}
+            do { try DesktopMotion.setTuning(.parse(Data(args[2].utf8))) }
+            catch { fail(error.localizedDescription) }
+        } else if mode != "--motion-status" { DesktopMotion.setEnabled(mode=="--motion-on") }
+        var answer=DesktopMotion.Report(enabled:DesktopMotion.enabled,running:!hosts.isEmpty,
+                                        state:hosts.isEmpty ? "未运行":"等待响应",tuning:DesktopMotion.tuning)
+        if elsewhere {
+            answer.state="其他版本运行中"
+        } else if !hosts.isEmpty {
+            let center=DistributedNotificationCenter.default(),probe=UUID().uuidString
+            var result:DesktopMotion.Report?
+            let observer=center.addObserver(forName:DesktopMotion.response,object:probe,queue:.main){ note in
+                if let data=note.userInfo?["report"] as? Data,data.count<=1024,
+                   let decoded=try? JSONDecoder().decode(DesktopMotion.Report.self,from:data),
+                   decoded.tuning.valid, DesktopMotion(rawValue:decoded.state) != nil {
+                    result=decoded
+                }
+            }
+            center.postNotificationName(DesktopMotion.request,object:probe,userInfo:nil,deliverImmediately:true)
+            waitFor(1.5){result != nil}
+            center.removeObserver(observer)
+            if let result=result {answer=result}
+        }
+        guard let json=try? JSONEncoder().encode(answer) else{fail("无法读取动态桌面状态。")}
+        print(String(decoding:json,as:UTF8.self))
+    }
+    exit(0)
+}
+let app=NSApplication.shared
+app.setActivationPolicy(.accessory)
 let preview=mode=="--preview"
 if ["--theme","--check-skin","--apply-skin","--preview","--undo-theme"].contains(mode){
     do{
@@ -42,7 +137,7 @@ if mode=="--finder-folders"{
         exit(0)
     }catch{fail(error.localizedDescription)}
 }
-guard let picture=try? Skin.current.picture() else{fail("缺少工坊底图")}
+guard let picture=try? Skin.current.picture() else{fail("缺少景匣桌面底图")}
 func artData(size:NSSize, paint:()->Void)throws ->Data{
     let w=Int(size.width),h=Int(size.height)
     guard let b=NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:w,pixelsHigh:h,bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0),

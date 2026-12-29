@@ -1,9 +1,10 @@
 """Local-only transaction log. Each adapter operates on a single validated role."""
 import time, base64, contextlib, datetime, hashlib, json, os, re, secrets, shutil, sys
 from pathlib import Path
-from archive import FILES,NAMES,dump,need,skin
-from adapters import chrome, desktop, finder, lock, terminal
-MODULES=dict(desktop=desktop,finder=finder,terminal=terminal,chrome=chrome,lock=lock)
+from archive import FILES,FINDER_DARK,NAMES,dump,need,skin
+from adapters import chrome, desktop, finder, lock, saver, terminal
+MODULES=dict(desktop=desktop,finder=finder,terminal=terminal,chrome=chrome,
+             lock=saver if saver.available() else lock)
 STATE=Path.home()/'Library/Application Support/Blockdesk Workshop/Packs'
 HISTORY=STATE/'transactions'
 def save(path,data):
@@ -24,12 +25,17 @@ def plan(m,root,keys,thumbs=None):
     for k in keys:
         path=root/FILES[k]
         try:
-            if k=='lock' and thumbs and MODULES[k] is lock:
-                result=lock.plan(path,thumbs/'lock.png')
+            if k=='lock' and thumbs and MODULES[k] in (lock,saver):
+                result=MODULES[k].plan(path,thumbs/'lock.png')
             else:result=MODULES[k].plan(*arguments(k,m,root))
         except (OSError,ValueError) as e:result=dict(status='blocked',detail=str(e))
         row=dict(key=k,name=NAMES[k],status=result['status'],detail=result['detail'],size=m['files'][FILES[k]]['bytes'])
+        if k=='lock' and MODULES[k] is saver:
+            row.update(userSaver=True,name='动态屏保')
         if 'folder' in result:row['folder']=result['folder']
+        if k=='desktop' and result.get('start'):row['start']=True
+        if k=='finder' and m['components'][k].get('dark'):
+            row['size']+=m['files'][FINDER_DARK]['bytes']
         if k=='chrome':
             row['size']=sum(f['bytes'] for rel,f in m['files'].items() if rel.startswith('chrome/'))
             if thumbs:
@@ -51,6 +57,10 @@ def plan(m,root,keys,thumbs=None):
                 p=thumbs/(k+'.png')
                 with p.open('xb') as f:f.write(image)
                 row['image']=str(p)
+                if k=='finder' and m['components'][k].get('dark'):
+                    night=thumbs/'finder-dark.png'
+                    with night.open('xb') as f:f.write((root/FINDER_DARK).read_bytes())
+                    row['gallery']=[str(p),str(night)]
                 if k=='desktop' and 'nightPng' in obj:
                     night=thumbs/'desktop-night.png'
                     with night.open('xb') as f:f.write(base64.b64decode(obj['nightPng'],validate=True))
@@ -66,6 +76,9 @@ def exclusive():
     with (STATE/'.import.lock').open('ab') as f:
         try:fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:raise ValueError('另一项导入正在运行，请稍后再试。')
+        # A full uninstall can retire the lock while another caller opens it.
+        # Never proceed on an orphaned inode after acquiring its flock.
+        need(os.path.samestat(os.fstat(f.fileno()),(STATE/'.import.lock').lstat()),'导入记录发生变化，请重试。')
         yield
 def history():
     items=[]
@@ -74,20 +87,48 @@ def history():
             if not re.fullmatch(r'\d{8}-\d{6}-[0-9a-f]{10}',f.parent.name):continue
             try:
                 r=json.loads(f.read_bytes())
-                active=[i['key'] for i in r['steps'] if not i.get('undone') and i.get('changed',True)]
-                if active:items.append(dict(sort=r.get('created_ns',f.parent.stat().st_mtime_ns),id=f.parent.name,name=r['name'],keys=active,state=r['state']))
+                steps=[i for i in r['steps'] if not i.get('undone') and i.get('changed',True)]
+                if not steps:continue
+                item=dict(sort=r.get('created_ns',f.parent.stat().st_mtime_ns),id=f.parent.name,
+                          name=r['name'],keys=[i['key'] for i in steps],state=r['state'],
+                          admin=any(i['key']=='lock' and i.get('adapter')!='saver' for i in steps))
+                for step in steps:
+                    if step['key']=='lock' and step.get('adapter')=='saver':
+                        key=(step.get('receipt') or {}).get('asset')
+                        if isinstance(key,str) and re.fullmatch('[a-f0-9]{64}',key):item['saverKey']=key
+                    if step['key']=='chrome':
+                        key=(step.get('receipt') or {}).get('key')
+                        if isinstance(key,str) and re.fullmatch('[a-f0-9]{20}',key):item['chromeKey']=key
+                items.append(item)
             except (OSError,KeyError,ValueError,TypeError):continue
     items.sort(key=lambda x:x["sort"],reverse=True)
     return items
-def reverse(directory,record):
+def undo_conflict(note):
+    return str(note).startswith(('已跳过访达','保留已编辑'))
+def reverse(directory,record,*,blocked=None,check=None):
     errors=[];notes=[]
     for step in reversed(record['steps']):
         if step.get('undone') or step.get('changed') is False:continue
         k=step['key']
+        if blocked is not None and k in blocked:
+            errors.append(NAMES[k]+' · 保留较早的恢复记录。')
+            continue
         try:
-            note=MODULES[k].undo(step.get('receipt',{}),directory/k)
+            if check:check(step,directory/k)
+            # A system upgrade must not change how an existing install is undone.
+            adapter=MODULES[k]
+            if k=='lock':
+                if step.get('adapter')=='saver':adapter=saver
+                elif adapter is saver:adapter=lock
+            note=adapter.undo(step.get('receipt',{}),directory/k)
+            # Keep journals (including the Terminal background) for a user-edited
+            # item. Do not replay an older undo over a newer conflict.
+            if blocked is not None and undo_conflict(note):
+                raise ValueError(note)
             step.update(undone=True,undoNote=note);notes.append(note)
-        except Exception as exc:errors.append(NAMES[k]+' · '+str(exc))
+        except Exception as exc:
+            if blocked is not None:blocked.add(k)
+            errors.append(NAMES[k]+' · '+str(exc))
         save(directory/'receipt.json',record)
     record['state']='partial' if errors else 'restored'
     save(directory/'receipt.json',record)
@@ -110,7 +151,8 @@ def apply(m,root,keys,expected=None):
         need(not invalid,' '.join(invalid))
         want=[x['key'] for x in rows if x['status']=='ready']
         if not want:return dict(message='所选组件已就位，没有写入或申请权限。',changed=[],rows=rows)
-        if 'lock' in want:need(sys.stdin.isatty(),'需要在本机终端确认锁屏缓存授权。')
+        if 'lock' in want and MODULES['lock'] is not saver:
+            need(sys.stdin.isatty(),'需要在本机终端确认锁屏缓存授权。')
         token=datetime.datetime.now().strftime('%Y%m%d-%H%M%S-')+secrets.token_hex(5)
         directory=HISTORY/token;directory.mkdir(mode=0o700)
         record=dict(created_ns=time.time_ns(),state='applying',name=m['name'],pack=m['id'],digest=fingerprint(m),steps=[])
@@ -118,9 +160,13 @@ def apply(m,root,keys,expected=None):
         try:
             for k in want:
                 folder=directory/k;folder.mkdir(mode=0o700)
-                step={'key':k};record['steps'].append(step);save(directory/'receipt.json',record)
+                step={'key':k}
+                if k=='lock' and MODULES[k] is saver:step['adapter']='saver'
+                record['steps'].append(step);save(directory/'receipt.json',record)
                 r=MODULES[k].apply(*arguments(k,m,root),folder)
                 step.update(receipt=r,changed=r.get('changed',True))
+                if k=='terminal' and MODULES[k] is terminal and step['changed']:
+                    step['artwork']=m['files'][FILES[k]]['sha256']
                 save(directory/'receipt.json',record)
             record['state']='installed'
             save(directory/'receipt.json',record)

@@ -1,4 +1,4 @@
-// Built by the importer. A theme supplies only a static PNG.
+// Built by the importer. A theme supplies one or two static PNGs.
 // Window tracking and drag edge feathering derive from the local 0.4 Finder companion.
 import CryptoKit
 import ImageIO
@@ -38,7 +38,7 @@ func readPaper(_ url: URL) -> (CGImage, String)? {
 
 // Composite the original paper illustration as translucent ink in memory.
 // A constant opacity on the entire sheet would fade Finder's icons and text.
-func inkLayer(_ input:CGImage)->CGImage? {
+func inkLayer(_ input:CGImage,dark:Bool=false,paired:Bool=false)->CGImage? {
     guard let space=CGColorSpace(name:CGColorSpace.sRGB) else{return nil}
     let w=input.width,h=input.height
     guard let ctx=CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:4*w,space:space,
@@ -46,6 +46,17 @@ func inkLayer(_ input:CGImage)->CGImage? {
           let pixels=ctx.data?.assumingMemoryBound(to:UInt8.self) else{return nil}
     ctx.draw(input,in:CGRect(x:0,y:0,width:w,height:h))
     for i in stride(from:0,to:w*h*4,by:4){
+        // Retain highlights from a dark scene without tinting the whole window.
+        // Channels are premultiplied. An empty pixel must stay empty.
+        if dark && paired {
+            let alpha=Int(pixels[i+3])
+            let r=max(0,Int(pixels[i])-10*alpha/255)
+            let g=max(0,Int(pixels[i+1])-16*alpha/255)
+            let b=max(0,Int(pixels[i+2])-28*alpha/255)
+            pixels[i]=UInt8(r);pixels[i+1]=UInt8(g);pixels[i+2]=UInt8(b)
+            pixels[i+3]=UInt8(max(r,g,b))
+            continue
+        }
         // Composite transparent pixels onto paper before extracting the ink.
         let transparent=255-Int(pixels[i+3])
         let r=max(0,253-Int(pixels[i])-transparent)
@@ -57,6 +68,12 @@ func inkLayer(_ input:CGImage)->CGImage? {
         pixels[i+1]=UInt8(min(a,peak-g))
         pixels[i+2]=UInt8(min(a,peak-b))
         pixels[i+3]=UInt8(a)
+        if dark {
+            // Single-image packs keep the same strokes, tinted for dark mode.
+            pixels[i]=UInt8((a*5+Int(pixels[i])*5)/10)
+            pixels[i+1]=UInt8((a*6+Int(pixels[i+1])*4)/10)
+            pixels[i+2]=UInt8((a*7+Int(pixels[i+2])*3)/10)
+        }
     }
     return ctx.makeImage()
 }
@@ -76,7 +93,9 @@ func settle(_ changes:()->Void) {
 }
 
 final class Paper:NSView {
-    let bitmap:CGImage
+    let day,night:CGImage
+    private(set) var dark=false
+    var bitmap:CGImage {dark ? night:day}
     let picture=CALayer()
     let tint=CAGradientLayer()
     let edges=CAGradientLayer()
@@ -84,18 +103,16 @@ final class Paper:NSView {
     private var margin = NSEdgeInsetsZero
     private var holdUntil=0.0
     var strong=false { didSet { refresh() } }
-    init?(_ image:CGImage) {
-        guard let ink=inkLayer(image) else{return nil}
-        bitmap=ink
+    init?(_ image:CGImage,darkImage:CGImage?=nil) {
+        guard let light=inkLayer(image),
+              let dim=inkLayer(darkImage ?? image,dark:true,paired:darkImage != nil) else{return nil}
+        day=light;night=dim
         super.init(frame:.zero)
         autoresizingMask=[.width,.height]
         wantsLayer=true
         guard let backing=layer else{return nil}
         backing.cornerRadius=11;backing.cornerCurve = .continuous
         backing.masksToBounds=true
-        let warm=NSColor(srgbRed:1,green:0.71,blue:0.42,alpha:0.05)
-        let clear=warm.withAlphaComponent(0).cgColor
-        tint.colors=[clear,clear,warm.cgColor,warm.cgColor,clear,clear]
         edges.startPoint=CGPoint(x:0,y:0.5)
         edges.endPoint=CGPoint(x:1,y:0.5)
         edges.colors=[0,0,1,1,0,0].map{NSColor(white:1,alpha:$0).cgColor}
@@ -114,10 +131,20 @@ final class Paper:NSView {
     required init?(coder:NSCoder){fatalError()}
     override func hitTest(_ p:NSPoint)->NSView?{nil}
     override var isOpaque:Bool{false}
+    override func viewDidChangeEffectiveAppearance(){
+        super.viewDidChangeEffectiveAppearance()
+        refresh()
+    }
     func refresh(){
+        dark=effectiveAppearance.bestMatch(from:[.darkAqua,.aqua]) == .darkAqua
         settle{
+            let wash=dark ? NSColor(srgbRed:0.26,green:0.49,blue:0.80,alpha:0.025)
+                          : NSColor(srgbRed:1,green:0.71,blue:0.42,alpha:0.04)
+            let clear=wash.withAlphaComponent(0).cgColor
+            tint.colors=[clear,clear,wash.cgColor,wash.cgColor,clear,clear]
             picture.contents=bitmap
-            picture.opacity=strong ? 0.60:0.39
+            // Bound both intensities because the overlay also covers file names.
+            picture.opacity=dark ? (strong ? 0.27:0.20):(strong ? 0.40:0.31)
             adjust()
         }
     }
@@ -186,6 +213,7 @@ final class ClearPanel:NSPanel {
 
 let directory=URL(fileURLWithPath:CommandLine.arguments[0]).deletingLastPathComponent()
 let paperURL=directory.appendingPathComponent("background.png")
+let darkURL=directory.appendingPathComponent("background-dark.png")
 let statusURL=directory.appendingPathComponent("active.txt")
 final class Delegate:NSObject,NSApplicationDelegate{
     let desk=NSWorkspace.shared
@@ -203,8 +231,15 @@ final class Delegate:NSObject,NSApplicationDelegate{
     var primaryTop:CGFloat=0
     let trackingHz=120.0
     func applicationDidFinishLaunching(_ n:Notification){
-        guard let (bitmap,hash)=readPaper(paperURL),let view=Paper(bitmap) else{NSApp.terminate(nil);return}
+        guard let (bitmap,hash)=readPaper(paperURL) else{NSApp.terminate(nil);return}
         digest=hash
+        var darkImage:CGImage?
+        if FileManager.default.fileExists(atPath:darkURL.path) {
+            guard let (image,darkHash)=readPaper(darkURL) else{NSApp.terminate(nil);return}
+            darkImage=image
+            digest += " " + darkHash
+        }
+        guard let view=Paper(bitmap,darkImage:darkImage) else{NSApp.terminate(nil);return}
         art=view;window=ClearPanel(art)
         setupMenu()
         let nc=desk.notificationCenter
@@ -331,10 +366,17 @@ final class Delegate:NSObject,NSApplicationDelegate{
     func applicationWillTerminate(_ n:Notification){timer?.invalidate();if window != nil{hide()}}
 }
 
-if CommandLine.arguments.count == 3 && CommandLine.arguments[1]=="--check" {
+if (3...4).contains(CommandLine.arguments.count) && CommandLine.arguments[1]=="--check" {
     guard let (image,hash)=readPaper(URL(fileURLWithPath:CommandLine.arguments[2])),
           inkLayer(image) != nil else{exit(2)}
-    print(hash)
+    if CommandLine.arguments.count == 4 {
+        guard let (second,other)=readPaper(URL(fileURLWithPath:CommandLine.arguments[3])),
+              inkLayer(second,dark:true,paired:true) != nil else{exit(2)}
+        print(hash,other)
+    }else{
+        guard inkLayer(image,dark:true) != nil else{exit(2)}
+        print(hash)
+    }
     exit(0)
 }
 guard CommandLine.arguments.count==2 && CommandLine.arguments[1]=="--attach" else{exit(64)}

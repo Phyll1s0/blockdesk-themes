@@ -1,8 +1,31 @@
-"""Use only the installed, fixed desktop host. Preserve its previous and custom slots."""
+"""Use ScenePack's own helper, then a fixed installed host. Never resolve a pack-supplied path."""
 from pathlib import Path
-import os, shutil, subprocess, json, plistlib
+import os, shutil, subprocess, json, plistlib, re
 from archive import need, digest, dump
-ENGINE=Path('/Applications/湖畔工坊.app/Contents/MacOS/Workshop')
+HELPER=Path('Contents/Helpers/SceneDesktop.app/Contents/MacOS/Workshop')
+ADAPTER=Path('Contents/Resources/Engine/adapters/desktop.py')
+
+def find_engine(module,applications):
+    module=Path(module).resolve()
+    candidates=[]
+    if len(module.parents)>=5:
+        outer=module.parents[4]
+        if outer.suffix=='.app' and module==outer/ADAPTER:
+            candidates.append(outer)
+    candidates.append(applications/'景匣.app')
+    for app in candidates:
+        binary=app/HELPER
+        if not binary.is_file() or binary.resolve()!=binary:continue
+        try:
+            info=plistlib.loads((app/'Contents/Info.plist').read_bytes())
+            helper=plistlib.loads((binary.parents[1]/'Info.plist').read_bytes())
+            if (info.get('CFBundleIdentifier')=='studio.scenepack.importer'
+                    and helper.get('CFBundleIdentifier')=='studio.blockdesk.workshop'
+                    and helper.get('CFBundleExecutable')=='Workshop'):return binary
+        except (OSError,plistlib.InvalidFileException,AttributeError,ValueError):continue
+    return applications/'湖畔工坊.app/Contents/MacOS/Workshop'
+
+ENGINE=find_engine(__file__,Path('/Applications'))
 SKINS=Path.home()/'Library/Application Support/Blockdesk Workshop/Skins'
 ACTIVE=SKINS/'Active.blockskin'
 BUNDLED=ENGINE.parents[1]/'Resources/Sixth.blockskin'
@@ -19,31 +42,44 @@ def snapshot():
 def call(*args):
     p=subprocess.run([str(ENGINE),*args],capture_output=True,text=True,timeout=30)
     need(p.returncode==0,p.stderr.strip()[:180] or '桌面宿主无法应用主题')
+    return p.stdout.strip()
 
 def token(p):
     return b'tape' if BUNDLED.exists() and digest(p)==digest(BUNDLED) else p.read_bytes()
 
-def old_host():
+def host_version():
     try:
         info=plistlib.loads((ENGINE.parent.parent/'Info.plist').read_bytes())
         version=info['CFBundleShortVersionString']
-        return tuple(map(int,version.split('.')[:2])) < (0,11)
+        return tuple(map(int,version.split('.')[:2]))
     except (OSError,plistlib.InvalidFileException,ValueError,TypeError,KeyError,AttributeError):
         return None
 
 def plan(path):
-    if not ENGINE.is_file():return dict(status='manual',detail='需要先安装湖畔工坊桌面宿主。可先导入其他部分。')
+    if not ENGINE.is_file():return dict(status='manual',detail='请安装包含桌面组件的完整版景匣。可先导入其他部分。')
+    version=host_version() or (0,0)
     try:
         call('--check-skin',str(path))
     except ValueError as exc:
         # Pre-0.11 hosts reject nightPng as an unknown field. Keep other native
         # diagnostics intact, including any errors from a current host.
         if (str(exc)=='请检查主题版本、字段、名称、底图和五个颜色值'
-                and 'nightPng' in json.loads(path.read_bytes()) and old_host() is not False):
-            return dict(status='blocked',detail='昼夜双图需要湖畔工坊 0.11.0+。请更新工坊后重新打开主题包。')
+                and 'nightPng' in json.loads(path.read_bytes()) and version < (0,11)):
+            return dict(status='blocked',detail='昼夜双图需要桌面组件 0.11.0+。请更新景匣后重新打开主题包。')
         raise
-    if ACTIVE.exists() and ACTIVE.read_bytes()==token(path):return dict(status='same',detail='当前桌面和 Dock 已在使用此主题。')
-    return dict(status='ready',detail='更换工坊桌面、交互区域和 Dock 外观，保留现有应用和快捷方式。')
+    same=ACTIVE.exists() and ACTIVE.read_bytes()==token(path)
+    if version >= (0,12):
+        running=call('--host-state','--check-location')
+        if running=='other':
+            return dict(status='manual',detail='正在运行其他版本的桌面。请先停止桌面，再重新检查此主题。')
+        need(running in ('stopped','running'),'无法确认景匣桌面运行状态。')
+        if running=='stopped':
+            action='主题已保存，将启动景匣桌面。' if same else '将切换主题并启动景匣桌面。'
+            return dict(status='ready',start=True,detail=action+'运行期间默认自动隐藏系统 Dock，沿用动态桌面偏好。撤销时会退出本次启动的桌面并恢复 Dock。')
+        if same:return dict(status='same',detail='景匣桌面正在使用此主题。右键桌面空白处可开关「动态桌面」。')
+        return dict(status='ready',detail='将刷新桌面、物件和 Dock。右键桌面空白处可开关「动态桌面」。')
+    if same:return dict(status='same',detail='已保存此主题。请手动打开旧版桌面组件，或升级景匣以使用动态桌面。')
+    return dict(status='ready',detail='更换桌面、交互区域和 Dock 外观。需手动启动旧版桌面组件，升级景匣后可使用动态桌面。')
 
 def apply(path,backup):
     info=plan(path)
@@ -52,13 +88,22 @@ def apply(path,backup):
     before=snapshot()
     for k,v in before.items():
         if v:shutil.copyfile(SKINS/k,backup/k)
-    state=dict(changed=True,before=before,detail='已选择桌面和 Dock，运行中的工坊会即时刷新。')
+    state=dict(changed=True,before=before,detail='已选择桌面和 Dock，运行中的桌面会即时刷新。')
     import hashlib
     state['target']=hashlib.sha256(token(path)).hexdigest()
     (backup/'desktop.json').write_bytes(dump(state))
-    call('--apply-skin',str(path))
+    if before[SLOTS[0]]!=state['target']:
+        call('--apply-skin',str(path))
     state['after']=snapshot()
     need(state['after'][SLOTS[0]]==state['target'],'桌面宿主未保存新主题')
+    if info.get('start'):
+        launched=call('--ensure-desktop')
+        if launched!='running':
+            need(re.fullmatch(r'[0-9]+-[0-9]+',launched),'无法确认本次启动的桌面。')
+            state.update(launched=launched,detail='已启动景匣桌面。右键桌面空白处可开关「动态桌面」。')
+            tmp=backup/'desktop-next.json'
+            tmp.write_bytes(dump(state))
+            os.replace(tmp,backup/'desktop.json')
     return state
 
 def undo(receipt,backup):
@@ -67,6 +112,11 @@ def undo(receipt,backup):
         receipt=json.loads((backup/'desktop.json').read_text())
     before=receipt['before']
     now=snapshot()
+    launched=receipt.get('launched')
+    if launched and now==receipt.get('after'):
+        need(isinstance(launched,str) and re.fullmatch(r'[0-9]+-[0-9]+',launched),'桌面启动记录无效。')
+        need((host_version() or (0,0)) >= (0,12),'请先恢复包含桌面组件 0.12.0 或更高版本的景匣。')
+        call('--quit-and-restore',launched)
     if now==before:return '桌面已恢复。'
     need(now[SLOTS[0]]==receipt['target'] and now==receipt.get('after',now),'桌面配置后来发生过变化，已保留。')
     for key in SLOTS:

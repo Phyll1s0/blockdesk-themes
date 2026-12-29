@@ -1,0 +1,89 @@
+#!/bin/bash
+# ScenePack CLI. Keep the tools and the installed app on the same version.
+set -euo pipefail
+app="/Applications/景匣.app"
+engine="$app/Contents/Resources/Engine/pack.py"
+desktop="$app/Contents/Helpers/SceneDesktop.app/Contents/MacOS/Workshop"
+example="$app/Contents/Resources/Tidal-Radio.scenepack"
+if [[ ! -f "$engine" ]]; then echo '找不到景匣，请重新运行安装脚本。' >&2; exit 1; fi
+case "${1:-help}" in
+  -h|--help|help)
+    cat <<'HELP'
+景匣 · ScenePack
+  scenepack open [文件.scenepack]             打开景匣或预览主题包
+  scenepack demo                             预览内置的潮汐电台
+  scenepack plan 文件.scenepack               查看在这台 Mac 上会改什么
+  scenepack apply 文件.scenepack --only finder terminal
+  scenepack status                           查看桌面动画状态
+  scenepack tune --look night --style bubbles 只调整指定的桌面效果
+  scenepack tune --help                      查看外观、浮光和动效选项
+  scenepack history                          查看可撤销的导入
+  scenepack undo 记录编号                    撤销最近一次导入
+  scenepack uninstall --dry-run              预览卸载范围
+  scenepack uninstall --yes --themes-only    只还原已导入的主题
+  scenepack uninstall --yes                  还原主题并卸载登记的工具
+  scenepack create --help                    查看主题打包选项
+HELP
+    exit 0 ;;
+  open)
+    if (( $# == 1 )); then exec /usr/bin/open "$app"; fi
+    if (( $# != 2 )) || [[ ! -f "$2" || "$2" != *.scenepack ]]; then echo '请选择本地 .scenepack 文件。' >&2; exit 2; fi
+    exec /usr/bin/open -a "$app" -- "$2" ;;
+  demo) exec /usr/bin/open -a "$app" "$example" ;;
+  status) exec "$desktop" --motion-status ;;
+  tune)
+    shift
+    exec /usr/bin/python3 -I -B - "$desktop" "$@" <<'PY'
+import argparse, json, os, subprocess, sys
+
+desktop = sys.argv[1]  # Fixed path supplied by this launcher, before all user arguments.
+parser = argparse.ArgumentParser(prog="scenepack tune", allow_abbrev=False,
+    argument_default=argparse.SUPPRESS, description="只调整指定的桌面效果。桌面未启动时也可保存，不改变系统外观。")
+choices = {"look": ("auto", "day", "night"), "style": ("mixed", "stars", "bubbles")}
+limits = {"density": (0.25, 2), "speed": (0.5, 2)}
+switches = ("ripple", "glow")
+parser.add_argument("--look", choices=choices["look"], help="跟随系统、白天或夜晚")
+parser.add_argument("--style", choices=choices["style"], help="混合、星光或气泡")
+parser.add_argument("--density", type=float, metavar="0.25–2", help="浮光密度")
+parser.add_argument("--speed", type=float, metavar="0.5–2", help="动画速度")
+parser.add_argument("--ripple", choices=("on", "off"), help="点击涟漪")
+parser.add_argument("--glow", choices=("on", "off"), help="灯光呼吸")
+args = sys.argv[2:]
+changes = vars(parser.parse_args(args))
+if not changes:
+    parser.error("请至少指定一项设置。")
+for key in changes:
+    if sum(arg.partition("=")[0] == "--" + key for arg in args) > 1:
+        parser.error("--" + key + " 只能出现一次。")
+    if key in limits:
+        low, high = limits[key]
+        if not low <= changes[key] <= high:
+            parser.error(f"--{key} 的范围为 {low}–{high}。")
+    if key in switches:
+        changes[key] = changes[key] == "on"
+
+try:
+    result = subprocess.run([desktop, "--motion-status"], stdin=subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, check=True, timeout=8)
+    tuning = json.loads(result.stdout)["tuning"]
+    if not (isinstance(tuning, dict) and set(tuning) == {*choices, *limits, *switches}
+            and all(tuning[k] in allowed for k, allowed in choices.items())
+            and all(type(tuning[k]) in (int, float) and lo <= tuning[k] <= hi for k, (lo, hi) in limits.items())
+            and all(type(tuning[k]) is bool for k in switches)):
+        raise ValueError()
+except (OSError, subprocess.SubprocessError, KeyError, TypeError, ValueError):
+    sys.exit("无法读取当前桌面设置，未保存修改。请检查景匣版本。")
+tuning.update(changes)
+try:
+    os.execv(desktop, [desktop, "--tune", json.dumps(tuning, allow_nan=False)])
+except OSError:
+    sys.exit("无法启动景匣桌面组件。")
+PY
+    ;;
+  install) shift; set -- apply "$@" ;;
+  uninstall)
+    if [[ " $* " == *" --yes "* && " $* " != *" --themes-only "* ]] && /usr/bin/pgrep -u "$(id -u)" -f '^/Applications/景匣.app/Contents/MacOS/Scene( |$)' >/dev/null; then
+      echo '请先退出景匣，或在景匣首页点「卸载景匣」。' >&2; exit 1
+    fi ;;
+esac
+exec /usr/bin/python3 -I -B "$engine" "$@"

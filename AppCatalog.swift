@@ -164,7 +164,7 @@ final class LakeCatalog {
         }
         guard let pin = identify(target) else {
             throw NSError(domain: "LakeCatalog", code: 1, userInfo: [
-                NSLocalizedDescriptionKey:"请选择可运行的 Mac 应用程序。湖畔工坊已通过小屋入口提供。"
+                NSLocalizedDescriptionKey:"请选择可运行的 Mac 应用程序。景匣桌面可从菜单栏进入。"
             ])
         }
         if let index = pins.firstIndex(where: { $0.id == pin.id }) { pins[index] = pin }

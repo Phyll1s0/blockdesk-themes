@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>湖畔工坊</string>
-<key>CFBundleDisplayName</key><string>湖畔工坊</string>
+<key>CFBundleName</key><string>景匣桌面</string>
+<key>CFBundleDisplayName</key><string>景匣桌面</string>
 <key>CFBundleIdentifier</key><string>studio.blockdesk.workshop</string>
-<key>CFBundleVersion</key><string>14</string>
-<key>CFBundleShortVersionString</key><string>0.11.0</string>
+<key>CFBundleVersion</key><string>15</string>
+<key>CFBundleShortVersionString</key><string>0.12.0</string>
 <key>CFBundleExecutable</key><string>Workshop</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>Chest.icns</string>

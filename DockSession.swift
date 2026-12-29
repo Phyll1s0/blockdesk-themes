@@ -17,7 +17,7 @@ final class DockSession {
 
         var errorDescription: String? {
             switch self {
-            case .busy: return "另一个工坊正在管理程序坞。"
+            case .busy: return "另一个景匣桌面进程正在管理程序坞。"
             case .managed: return "程序坞偏好受管理或使用了单独的主机设置，已保留原样。"
             case .noDock: return "未能确认当前用户的系统程序坞，已跳过自动隐藏。"
             case .writeFailed: return "未能应用程序坞的自动隐藏设置。"
@@ -83,6 +83,8 @@ final class DockSession {
         parts.append("systemDock=" + String(DockPrefs.dockPID() != nil))
         return parts.joined(separator:", ")
     }
+
+    static var restorePending: Bool { !DockMarker.read().isEmpty }
 
     private static func executable(_ pid: pid_t) -> String? {
         guard pid > 1 else { return nil }

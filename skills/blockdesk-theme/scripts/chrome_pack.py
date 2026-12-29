@@ -27,7 +27,9 @@ def export_chrome(skin, output, orbit_png=None, gallery="auto", browser_image=No
         png = base64.b64decode(skin["png"],validate=True)
     else:
         built_in = SKILL.parents[1] / "Orbit.png"
-        installed = Path("/Applications/湖畔工坊.app/Contents/Resources/Orbit.png")
+        installed = Path("/Applications/景匣.app/Contents/Helpers/SceneDesktop.app/Contents/Resources/Orbit.png")
+        if not installed.is_file():
+            installed = Path("/Applications/湖畔工坊.app/Contents/Resources/Orbit.png")
         src = orbit_png or (built_in if built_in.is_file() else installed)
         if not src.is_file() or src.stat().st_size > 12*1024*1024:
             raise ValueError("For orbit skins, supply --orbit-png /path/to/Orbit.png")

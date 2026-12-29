@@ -5,7 +5,7 @@ import base64
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-IMAGES = ('desktop', 'day', 'terminal', 'finder', 'chrome')
+IMAGES = ('desktop', 'day', 'terminal', 'finder', 'finder-day', 'chrome')
 ASSETS = {f'{name}.png': 'image/png' for name in IMAGES}
 ASSETS['lock.mp4'] = 'video/mp4'
 

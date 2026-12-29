@@ -5,7 +5,7 @@ from pathlib import Path
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import argparse,json,shutil,tempfile,traceback
-from archive import FMT,FILES,NAMES,META,inventory,parse,need,read,build,skin,dump
+from archive import FMT,FILES,FINDER_DARK,NAMES,META,inventory,parse,need,read,build,skin,dump
 def create(a):
     c={};sources={}
     for k,rel in FILES.items():
@@ -18,6 +18,10 @@ def create(a):
             if a.desktop:opt['palette']=skin(a.desktop)['palette']
             for i,p in enumerate(f,1):sources['chrome/%d.png'%i]=p
         else:sources[rel]=f
+    if a.finder_dark:
+        need('finder' in c,'--finder-dark 需要同时提供 --finder 浅色背景')
+        c['finder']['dark']=True
+        sources[FINDER_DARK]=a.finder_dark
     colors={k:getattr(a,k) for k in ('fg','bg','cursor') if getattr(a,k)}
     if colors:
         need('terminal' in c,'需要同时指定 --terminal')
@@ -41,6 +45,15 @@ def run(a):
     if cmd in ('history','undo','plan','apply'):import engine
     if cmd=='history':return dict(items=engine.history())
     if cmd=='undo':return engine.undo(a.transaction)
+    if cmd=='uninstall':
+        import uninstall
+        return uninstall.run(dry_run=a.dry_run,themes_only=a.themes_only)
+    if cmd=='saver-preview':
+        from adapters.saver import preview
+        return dict(movie=str(preview(a.key)))
+    if cmd=='chrome-verify':
+        from adapters.chrome import verify_export
+        return dict(folder=str(verify_export(a.key)))
     with tempfile.TemporaryDirectory() as tmp:
         root=Path(tmp);m=read(a.file,root)
         if cmd=='unpack':
@@ -67,6 +80,7 @@ def args():
     for k in ('id','name','author','license'):a.add_argument('--'+k,required=k in ('id','name'))
     a.add_argument('--version',default='1.0.0')
     for k in NAMES:a.add_argument('--'+k,type=Path,**({'nargs':'+'} if k=='chrome' else {}))
+    a.add_argument('--finder-dark',type=Path,help='与 --finder 配套的深色访达 PNG')
     for k in ('fg','bg','cursor'):a.add_argument('--'+k)
     a=sub.add_parser('build');a.add_argument('dir',type=Path);a.add_argument('out',type=Path)
     for cmd in ('check','unpack','plan','apply'):
@@ -76,6 +90,13 @@ def args():
         if cmd=='plan':a.add_argument('--thumbs',type=Path)
         if cmd=='apply':a.add_argument('--expect')
     sub.add_parser('history');sub.add_parser('undo').add_argument('transaction')
+    a=sub.add_parser('uninstall',allow_abbrev=False,help='预览或撤销所有主题，清理已登记的景匣安装')
+    choice=a.add_mutually_exclusive_group(required=True)
+    choice.add_argument('--dry-run',action='store_true',help='只查看范围，不修改任何文件')
+    choice.add_argument('--yes',action='store_true',help='执行已确认的卸载')
+    a.add_argument('--themes-only',action='store_true',help='仅撤销受管主题，保留应用和工具')
+    sub.add_parser('saver-preview').add_argument('key')
+    sub.add_parser('chrome-verify').add_argument('key')
     return p.parse_args()
 if __name__=='__main__':
     os.umask(0o077)
@@ -89,4 +110,6 @@ if __name__=='__main__':
         engine.save(a.result,out)
         print(out.get('error') or out.get('message','完成'))
     else:sys.stdout.buffer.write(dump(out))
+    if a.command=='uninstall' and not a.dry_run and not out.get('complete') and 'error' not in out:
+        sys.exit(2)
     sys.exit(int('error' in out))

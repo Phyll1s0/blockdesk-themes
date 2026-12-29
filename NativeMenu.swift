@@ -17,7 +17,7 @@ enum NativeMark {
             HeaderArt.emblem(in:.init(x:3.5,y:0.5,width:19,height:19),skin:s)
             return true
         }
-        image.isTemplate=false;image.accessibilityDescription=s.name+" · 工坊菜单"
+        image.isTemplate=false;image.accessibilityDescription=s.name+" · 景匣菜单"
         return image
     }
     static func drawEdge(_ r:NSRect,_ s:Skin){
@@ -109,9 +109,9 @@ final class NativeMenuStyle {
             if let b=status.button{
                 b.imagePosition = .imageOnly
                 b.imageScaling = .scaleNone
-                b.image=enabled ? NativeMark.badge(s):NSImage(systemSymbolName:"house.fill",accessibilityDescription:"湖畔工坊")
-                b.toolTip=s.name+" · 点此进入工坊或更换主题"
-                b.setAccessibilityLabel(s.name+" · 工坊菜单")
+                b.image=enabled ? NativeMark.badge(s):NSImage(systemSymbolName:"house.fill",accessibilityDescription:"景匣桌面")
+                b.toolTip=s.name+" · 点此进入景匣桌面或更换主题"
+                b.setAccessibilityLabel(s.name+" · 景匣菜单")
             }
         }
         guard enabled,!workshopVisible else{hide();return}

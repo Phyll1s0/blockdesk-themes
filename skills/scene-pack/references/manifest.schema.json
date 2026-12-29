@@ -29,7 +29,11 @@
       "additionalProperties": false,
       "properties": {
         "desktop": { "$ref": "#/$defs/noOptions" },
-        "finder": { "$ref": "#/$defs/noOptions" },
+        "finder": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "dark": { "const": true } }
+        },
         "lock": { "$ref": "#/$defs/noOptions" },
         "terminal": {
           "type": "object",
@@ -72,6 +76,7 @@
           "properties": { "bytes": { "maximum": 16777216 } }
         },
         "finder/window.png": { "$ref": "#/$defs/png" },
+        "finder/window-dark.png": { "$ref": "#/$defs/png" },
         "terminal/background.png": { "$ref": "#/$defs/png" },
         "chrome/1.png": { "$ref": "#/$defs/png" },
         "chrome/2.png": { "$ref": "#/$defs/png" },
@@ -117,6 +122,18 @@
       "if": { "properties": { "components": { "required": ["finder"] } } },
       "then": { "properties": { "files": { "required": ["finder/window.png"] } } },
       "else": { "properties": { "files": { "not": { "required": ["finder/window.png"] } } } }
+    },
+    {
+      "if": {
+        "properties": {
+          "components": {
+            "required": ["finder"],
+            "properties": { "finder": { "required": ["dark"] } }
+          }
+        }
+      },
+      "then": { "properties": { "files": { "required": ["finder/window-dark.png"] } } },
+      "else": { "properties": { "files": { "not": { "required": ["finder/window-dark.png"] } } } }
     },
     {
       "if": { "properties": { "components": { "required": ["terminal"] } } },

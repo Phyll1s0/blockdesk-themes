@@ -1,7 +1,7 @@
 import AppKit
 
 enum HeaderItem:String {
-    case home="工坊", files="文件", apps="应用", view="显示", back="回到应用"
+    case home="景匣", files="文件", apps="应用", view="显示", back="回到应用"
     case skin="桌面风格", network="网络", audio="声音", battery="电池", date="日期与时间"
 }
 
@@ -47,7 +47,7 @@ final class WorkshopHeader:NSView {
         self.gap=gap;self.data=data
         super.init(frame:.init(origin:.zero,size:size))
         setAccessibilityElement(true);setAccessibilityRole(.group)
-        setAccessibilityLabel("工坊主题菜单栏")
+        setAccessibilityLabel("景匣主题菜单栏")
         stamp.locale=Locale(identifier:"zh_CN")
         stamp.dateFormat="M月d日 EEE"
         clock.locale=Locale(identifier:"zh_CN");clock.dateFormat="HH:mm"
@@ -150,7 +150,7 @@ final class WorkshopHeader:NSView {
             switch b.key{
             case .home:
                 HeaderArt.emblem(in:.init(x:r.minX+6,y:y-12,width:24,height:24),skin:s)
-                label("工坊",x+13,38,fg,14,true)
+                label("景匣",x+13,38,fg,14,true)
             case .files,.apps,.view:
                 label(b.key.rawValue,x,r.width-2,fg,13.5,s.tape)
                 if b.key == .view && night{glyph("moon.fill",x+18,7,8,color)}
@@ -223,7 +223,7 @@ final class HeaderPanel:NSPanel {
         }
         bar=WorkshopHeader(size:rect.size,gap:gap,data:data)
         super.init(contentRect:rect,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
-        isReleasedWhenClosed=false;title="工坊主题菜单栏"
+        isReleasedWhenClosed=false;title="景匣主题菜单栏"
         contentView=bar;isOpaque=true;hasShadow=false;isMovable=false
         acceptsMouseMovedEvents=true;animationBehavior = .none
         hidesOnDeactivate=true;becomesKeyOnlyIfNeeded=true

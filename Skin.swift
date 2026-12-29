@@ -22,7 +22,7 @@ struct Skin {
         return try? Skin.read(u)
     }()
     var modern:Bool{scene != "lake"}
-    static let lake=Skin(name:"湖畔工坊",scene:"lake",base:0x241408,surface:0x52301c,accent:0xffda95,signal:0x75fad0,ink:0xfff9df,customImage:nil,targets:nil,source:Data("lake".utf8))
+    static let lake=Skin(name:"湖畔小屋",scene:"lake",base:0x241408,surface:0x52301c,accent:0xffda95,signal:0x75fad0,ink:0xfff9df,customImage:nil,targets:nil,source:Data("lake".utf8))
     static let orbit=Skin(name:"轨道空间站",scene:"orbit",base:0x071421,surface:0x142B41,accent:0x52E9FF,signal:0xA397FF,ink:0xE3FAFF,customImage:nil,targets:nil,source:Data("orbit".utf8))
     static var current=lake
     func picture() throws -> NSImage{

@@ -33,7 +33,7 @@ final class WorkRail {
     private var home=false
     private var target=NSRect.zero
     private var onStage=false
-    private let panel=RailPanel("湖畔常驻 Dock")
+    private let panel=RailPanel("景匣常驻 Dock")
     private let floatingHint=RailPanel("工具名称")
     private let bubble=RailHint(frame:.zero)
     private(set) var display:NSScreen

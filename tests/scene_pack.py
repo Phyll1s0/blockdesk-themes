@@ -344,6 +344,10 @@ class ScenePack(unittest.TestCase):
                 self.assertEqual(report["changed"], ["chrome"])
                 destination = Path(report["folders"][0])
                 self.assertEqual(destination.parent, chrome.OUT)
+                latest = self.cli("history")["items"][0]
+                self.assertEqual(latest["chromeKey"], destination.name)
+                self.assertFalse(latest["admin"])
+                self.assertEqual(self.cli("chrome-verify", latest["chromeKey"]), {"folder":str(destination)})
                 tab = destination / "newtab"
                 scenes = ["scene.png", "eclipse.png", "Coffee.png"][:count]
                 self.assertEqual({p.name for p in tab.glob("*.png")}, set(scenes))
@@ -367,6 +371,8 @@ class ScenePack(unittest.TestCase):
                 self.cli("undo", report["transaction"])
                 self.assertFalse(destination.exists())
                 self.assertFalse(destination.with_suffix(".json").exists())
+                with self.assertRaises(ValueError):
+                    self.cli("chrome-verify", destination.name)
                 self.assertFalse(engine.history())
 
     def test_chrome_live_match_and_manual_modification(self):

@@ -31,7 +31,7 @@ enum SystemAppearance {
         if let error=error {
             let n=(error[NSAppleScript.errorNumber] as? NSNumber)?.intValue
             if n == -1743 || n == -1744 {
-                throw Failure("没有自动化权限。可在「系统设置 → 隐私与安全性 → 自动化」中允许湖畔工坊控制“系统事件”，或从控制中心手动切换外观。")
+                throw Failure("没有自动化权限。可在「系统设置 → 隐私与安全性 → 自动化」中允许景匣桌面控制“系统事件”，或从控制中心手动切换外观。")
             }
             throw Failure("macOS 未确认外观更改。请在「系统设置 → 外观」检查当前模式。")
         }

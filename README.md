@@ -1,75 +1,114 @@
 # 景匣 ScenePack
 
-**把一套桌面设计装进一个文件，在另一台 Mac 上只装想用的部分。**
+景匣把 Mac 桌面、Dock、访达、终端、Chrome 和屏保放进一份 `.scenepack` 主题包。打开包，先看每一项会变成什么样。只喜欢访达的背景，就只勾访达。
 
-[下载 1.0](https://github.com/Phyll1s0/blockdesk-themes/releases/tag/v1.0.0) · [互动演示](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.0.0/Tidal-Radio.html) · [创作 Skill](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.0.0/scene-pack.zip) · [格式文档](skills/scene-pack/references/format.md)
+![景匣首页，潮汐电台的海湾夜景和三张预览卡片](docs/home.png)
+
+[安装景匣](#安装景匣) · [做自己的主题](#做自己的主题) · [枫丹演示模板](examples/fontaine/README.md) · [撤销和卸载](#撤销和卸载) · [设计笔记](docs/research.md)
+
+## 先试试潮汐电台
+
+[下载源码](https://github.com/Phyll1s0/blockdesk-themes/archive/refs/heads/main.zip)，解压后双击 `demo/index.html`。点海边小屋打开访达，点灯塔看终端，点天线看浏览器。按 **D** 切换白天和夜晚，按 **A** 对比纯色背景。网页里的窗口和文件都是示例，可以离线玩。
 
 ![潮汐电台，极光映在海面，灯塔的光束扫过海湾](docs/tidal-radio.gif)
 
-## 先玩一下潮汐电台
+## 安装景匣
 
-下载 [Tidal-Radio.html](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.0.0/Tidal-Radio.html)，用浏览器打开。点海边小屋看访达，点灯塔看终端，点天线看浏览器。点日月或按 **D** 切换浅色和深色，按 **A** 对比纯色背景。这个单文件演示可以离线运行，所有窗口都是模拟预览，不读取你的文件或更改系统。
-
-| 白天 | 夜晚 |
-| --- | --- |
-| ![日照下的海湾](demo/art/day.png) | ![夜色里的海湾](demo/art/desktop.png) |
-
-## 在另一台 Mac 上试用
-
-1. 下载 [景匣导入器](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.0.0/ScenePack-Mac-arm64.zip) 和 [潮汐电台主题包](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.0.0/Tidal-Radio.scenepack)。解压应用，直接用它打开 `.scenepack`，无需解压主题。
-2. 想试桌面、Dock 和顶栏时，另下载 [湖畔工坊 0.11.0](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.0.0/Workshop-Mac-arm64.zip)。退出旧工坊，将新应用放在 `/Applications/湖畔工坊.app` 并启动，再打开主题包。常规启动会暂时自动隐藏系统 Dock。只试其他组件可以跳过这一步。
-3. 点击组件查看图片和本机检查结果。第一次可以只勾选终端，点「导入所选」，新开一个终端窗口查看。窗口底部的回转箭头可撤销最近一批导入。手动修改过的配置遇到冲突时会保留，请根据提示检查。
-
-预编译版适用于 **Apple Silicon、macOS 14+**，需要 Xcode 命令行工具提供的 Python 3.9+。使用本地签名，尚未通过 Apple 公证。若 Gatekeeper 拦截，建议按下文从源码构建。浏览器演示没有这些要求。
-
-### 有哪些示例
-
-| 下载主题 | 内容 | 适合验证 |
-| --- | --- | --- |
-| [潮汐电台](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.0.0/Tidal-Radio.scenepack) | 原创海岸日夜双景、访达、终端、Chrome、10 秒无声动态锁屏 | 一包选五项，体验完整流程 |
-| [新艾利都](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.0.0/New-Eridu.scenepack) | 妄想天使桌面、面包店访达、Fairy 终端、三张浏览器插画 | 同一作品在不同窗口的构图 |
-| [六分街小样](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.0.0/Sixth-Street.scenepack) | Chrome 与终端 | 不装桌面宿主的两组件组合 |
-| [夜行](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.0.0/Night-Walk.scenepack) | 一张终端背景与三种颜色 | 最小单组件包 |
-
-后三个是个人使用的非官方同人示例，仅供个人试用。未附第三方游戏录屏、系统备份或个人配置。
-
-### 哪些地方会变
-
-| 组件 | 行为和边界 |
-| --- | --- |
-| 桌面、Dock、顶栏 | 工坊提供物件热点和自动收起的 Dock。工坊在前台时显示主题顶栏，切到其他应用后保留 macOS 菜单。退出时选「退出并还原系统 Dock」。 |
-| 浅色与深色 | 点击设置了 `light` 的物件，可切换 macOS 系统外观。首次需确认并允许“系统事件”自动化。单图主题保持底图，双图随系统变化。需要恢复自动模式时在「系统设置 → 外观」选择「自动」。只导入主题不会切换外观。 |
-| 访达 | 当前登录期间显示固定在窗口上的透鼠标背景。保留原生列表和侧栏交互。 |
-| Apple 终端 | 从原配置派生新样式，保留字体、shell 和现有会话。 |
-| Chrome | 生成标签栏、新标签页和 Google 样式目录。需在浏览器里[分别加载或移除](docs/chrome.md)。 |
-| 动态锁屏 | 实验功能，默认不选。仅适配 macOS 15 已下载并联动的「红杉国家公园日出」。替换共享缓存会影响同机使用它的账户，可能被更新还原。写入与恢复分别需要系统授权。密码、FileVault 和闲置时间保持不变。 |
-
-## 让 Agent 做一套新主题
-
-下载并解压 [scene-pack.zip](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.0.0/scene-pack.zip)，把整个 `scene-pack` 文件夹放到 `~/.codex/skills/`，在新会话里调用。这个压缩包包含脚本和模板，不依赖原作者的电脑。
-
-> 用 $scene-pack 做一套原神主题。桌面、终端和浏览器各有自己的构图，打成一个包，先预览，不安装。
-
-只给作品名时，Skill 会按[选角流程](skills/scene-pack/references/casting.md)查近期人气、跨版本知名度和官方造型，主动选人。若要游戏原版登录画面，则[先找原片或实机录制](skills/scene-pack/references/login.md)，缺片源时明确说明。桌面会分别检查 Dock、普通顶栏和刘海屏顶栏。
-
-## 开发与打包
-
-`.scenepack` 是一个有清单和文件摘要的 ZIP。包中只有数据，导入逻辑由本机提供。摘要用于检测内容是否损坏，不能证明作者身份。请只导入可信来源的包。
-
-从源码根目录执行，构建和检查不会应用主题。每次构建使用新目录。
+需要 macOS 14 或更新版本、Xcode 命令行工具和 Python 3.9 以上版本。缺少命令行工具时先运行 `xcode-select --install`。项目在 Apple 芯片的 Mac 上测试，使用本地签名，尚未经过 Apple 公证。
 
 ```sh
-bash pack/build.sh "$PWD/.build/importer"
-bash build.sh "$PWD/.build/desktop"
-python3 -B pack/pack.py create night.scenepack --id night --name 夜色 --terminal demo/art/terminal.png
-python3 -B pack/pack.py check night.scenepack
-python3 -B pack/pack.py plan night.scenepack
+git clone --depth 1 https://github.com/Phyll1s0/blockdesk-themes.git
+cd blockdesk-themes
+bash install.sh
+~/.local/bin/scenepack demo
 ```
 
-在支持硬件 HEVC 编码的 Mac 上，运行 `bash demo/build.sh` 可从仓库素材重建完整演示。只需网页时运行 `python3 demo/build_preview.py .build/Tidal-Radio.html`。
+最后一行只打开预览。选好要改的项目，再点「导入所选」。景匣 1.2 自带桌面和 Dock，只需打开「应用程序」里的「景匣」。潮汐电台是内置主题。
 
-[导入与回退](pack/README.md) · [Skill 源码](skills/scene-pack/SKILL.md) · [JSON Schema](skills/scene-pack/references/manifest.schema.json) · [海岸绘制代码](demo/harbor/Harbor.swift) · [旧版工具和卸载方法](docs/legacy-workshop.md)
+- 想让 Codex 帮你做主题，安装命令改用 `bash install.sh --with-skill`。
+- 想先看安装位置，运行 `bash install.sh --dry-run`。请使用普通账户。
+- 升级时先退出景匣主窗口，在仓库目录执行 `git pull --ff-only`，再运行原安装命令。安装器会把核验通过的旧版应用移至废纸篓。如果旧版湖畔工坊开启了登录启动，请先关掉该项。
 
-## 许可
+## 让桌面动起来
 
-[MIT](LICENSE) 适用于本项目可授权的代码、文档与原创潮汐电台素材。第三方角色、商标和应用图标归各自权利人所有。项目与相关游戏官方无关联。
+导入桌面后，在首页点「启动桌面」。运行期间景匣默认隐藏系统 Dock，点「停止桌面」就能恢复。右上角的日月按钮只切换首页预览。
+
+点 **调节桌面**，试试「水光」和「星夜」。可以让场景跟随系统，也可以单独固定在白天或夜晚。选好气泡、星光或混合效果，再拖动密度和速度，点一下画面看涟漪。带灯光热点的场景还能调节呼吸光。点「应用」保存，点「取消」放弃。设置会沿用到下一套主题。
+
+![景匣调节桌面，左边是夜晚海湾的预览，右边是星光、速度、密度和点击反馈](docs/tuning.png)
+
+桌面静止时先看首页的播放状态。低电量模式、减少动态效果、过热或桌面完全被遮挡都可能暂停动画。命令行也可以查看状态和修改参数，没写的参数保持原值。
+
+```sh
+~/.local/bin/scenepack status
+~/.local/bin/scenepack tune --look auto --style bubbles --density 1.35 --speed 0.85
+~/.local/bin/scenepack tune --look night --style stars --ripple on --glow on
+```
+
+### 访达也分白天和夜晚
+
+| 浅色模式 | 深色模式 |
+| --- | --- |
+| ![浅色访达，深色文件名](docs/finder-day.png) | ![深色访达，浅色文件名](docs/finder-night.png) |
+
+访达跟随 **系统外观**。新包可以放两张背景，让浅色模式下的黑字和深色模式下的白字都清楚。旧包只有一张图时，景匣会调整色调和透明度。背景只在本次登录期间运行。
+
+### 其他组件
+
+| 项目 | 导入后在哪里看 |
+| --- | --- |
+| 终端 | 打开新窗口查看背景和文字配色。已有会话保持原样。 |
+| Chrome | 在首页点「Chrome 外观」。[安装助手](docs/chrome.md)分开处理标签栏、新标签页和 Google 外观。授权后可协助选择目录，并尝试隐藏新标签页底栏。开发者模式和权限提示仍由你确认。 |
+| macOS 27 屏保 | 在「系统设置 → 墙纸 → 屏幕保护程序 → 自定义 → 其他」选择新屏保。装好后也可在景匣首页点「演示屏保」直接播放包内视频。 |
+| macOS 15 航拍 | 仅适配已下载并联动的「红杉国家公园日出」。替换共享缓存会影响使用它的其他账户，写入和还原需要管理员授权。[查看限制](pack/README.md) |
+
+**开机输入密码的画面仍由 macOS 管理。** 开启 [FileVault](https://support.apple.com/guide/security/volume-encryption-with-filevault-sec4c6dc1b6e/1/web/1) 的 Mac 在启动时先解锁磁盘。那时景匣还没运行。屏保在登录后的用户会话里播放，[屏保计时](https://support.apple.com/zh-cn/guide/mac-help/mchl4b68853d/27/mac/27)和密码验证保持原样。
+
+## 撤销和卸载
+
+只想换回上一套，点首页的「撤销最近一次」。想从头开始，点「还原所有主题」。要连景匣一起移除，点「卸载景匣」，先看清单，再确认。
+
+安装器登记过的应用、命令、可选 Skill 和已核验的备份会移到废纸篓。遇到后改的文件、未知内容或尚未恢复的 Dock，景匣会保留相关资料并说明情况。个人主题源文件和另装的屏保不在清理范围内。**请先在 Chrome 移除景匣扩展并恢复原主题**，用过景匣屏保的用户也请先在系统设置里另选一款。
+
+命令行可先查看卸载范围。下面三行按需选一行。完整卸载前先退出景匣主窗口。
+
+```sh
+~/.local/bin/scenepack uninstall --dry-run
+~/.local/bin/scenepack uninstall --yes --themes-only
+~/.local/bin/scenepack uninstall --yes
+```
+
+## 做自己的主题
+
+装好 [scene-pack Skill](skills/scene-pack/SKILL.md) 后，在新的 Codex 会话里告诉它你想要什么。
+
+> 用 $scene-pack 做一套海边夜市。白天访达用浅色遮阳棚，晚上用深蓝海面，把招牌留在窗口边角。先给我看日夜对照，再打成一个包，先不安装。
+
+也可以自己打包。下面的命令用仓库里的两张图做一份访达主题，最后一步只看导入计划。
+
+```sh
+~/.local/bin/scenepack create bay.scenepack --id bay --name 海湾 \
+  --finder demo/art/finder-day.png --finder-dark demo/art/finder.png
+~/.local/bin/scenepack plan bay.scenepack
+```
+
+[枫丹示例](examples/fontaine/README.md)演示了如何用自己的素材制作带热点的桌面、分时屏保和离线自动导览。仓库提供配色、热点和构建工具。游戏画面和录屏请自备。
+
+## 构建与检查
+
+```sh
+bash pack/build.sh .build/importer
+python3 -B demo/build_preview.py .build/Tidal-Radio.html
+bash demo/build.sh .build/tidal-radio
+python3 -I -B -m unittest discover -s tests -p 'scene_*.py'
+bash tests/motion.sh
+bash tests/movie_preview.sh .build/tidal-radio/aerial.mov
+```
+
+构建时请使用新的输出目录。内置示例有桌面、访达、终端和 Chrome 四项。第三行需要硬件 HEVC 编码，会再加入一段无声视频，生成完整的五项主题包。只想展示网页时运行第二行即可。
+
+主题包使用 ZIP 封装，包含素材、清单和文件摘要。景匣不会运行主题包里的命令。摘要能检测文件损坏，无法证明作者身份，请只导入可信来源的主题。
+
+[导入器说明](pack/README.md) · [主题格式](skills/scene-pack/references/format.md) · [JSON Schema](skills/scene-pack/references/manifest.schema.json) · [海岸绘制代码](demo/harbor/Harbor.swift) · [早期版本](docs/legacy-workshop.md)
+
+[MIT 许可](LICENSE)适用于本项目可授权的代码、文档和原创潮汐电台素材。第三方角色、商标和应用图标归各自权利人所有。项目与相关游戏官方无关联。
