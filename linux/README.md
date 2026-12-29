@@ -1,6 +1,6 @@
 # ScenePack for Linux · 景匣 Linux 预览版
 
-目前是 **GNOME 42+ 静态墙纸、跨应用配色和 Plasma 6 原生墙纸实验导出的 Linux 预览版**，不是完整 macOS 桌面宿主。沿用 `scene.pack/1` ZIP、1.3 桌面 JSON 和原有校验/事务格式，不更改现有 Mac 代码或主题包。
+目前是 **GNOME 42+ 静态墙纸、可扩展通用应用适配、10 种原生主题格式和 Plasma 6 原生墙纸实验导出的 Linux 预览版**，不是完整 macOS 桌面宿主。沿用 `scene.pack/1` ZIP、1.3 桌面 JSON 和原有校验/事务格式，不更改现有 Mac 代码或主题包。
 
 | 组件 | 现阶段支持 |
 | --- | --- |
@@ -8,9 +8,10 @@
 | Chrome | 原有三个本地组件导出，可在 Chrome 手动加载、检查与撤销导出 |
 | 热点/昼夜 | 本地独立 HTML 预览，只模拟动作，不启动任何应用 |
 | 色板工作室 | 本地抽取明暗色板、编辑、对比度校验、终端/编辑器与登录外观示意 |
-| Kitty / VS Code | 导出明暗纯配色主题文件，手动加载，不覆盖个人配置 |
+| 通用应用适配 | 8 个内置适配方式（Kitty/Ghostty/Alacritty/VS Code/VSCodium/Cursor/Foot 两种格式）及本地未知应用声明式映射；计划、应用、验证、撤销 |
+| 其他配件 | 导出 Konsole、KDE Color Scheme、Waybar、GTK3、Neovim 等原生颜色格式，不自动激活 |
 | Plasma 6 | 固定 QML 墙纸插件实验导出，原生实机尚未验证 |
-| 登录画面 | 独立 Qt Quick 背景实验台，不接触认证，不部署 SDDM |
+| 登录画面 | 独立 Qt Quick 背景实验台；实际 SDDM Qt6 test mode 已离屏验证，不接触认证，不部署 SDDM |
 | Finder、动态 Dock、真实锁屏 | 尚不支持，不修改对应 Linux 应用或系统配置 |
 
 ## 快速开始
@@ -38,6 +39,20 @@ cd blockdesk-themes
 Chrome 导入返回导出目录。在 `chrome://extensions/` 打开开发者模式，按需加载其中的 `theme`、`newtab`、`google-site`（后者是可选网站外观，请核对权限）。景匣不会自行访问或修改浏览器个人资料。
 
 可选：`bash install.sh --dry-run` 检查安装位置，`bash install.sh` 安装指向当前源码目录的 `~/.local/bin/scenepack` 链接。如果同名工具已存在则拒绝覆盖。安装后保留源码目录；链接被移除不影响已导入主题。Linux 版暂不安装 Mac app 或创作 Skill。
+
+## 通用应用适配工作流
+下载 [潮汐电台控制中心](demo/Tidal-Radio-Control-Center.html)（raw 文件），浏览器可直接试用完整交互流程与隔离测试记录。原始的八个示例配置实际执行了明暗配色、恢复与冲突保护；页面自身只模拟操作。
+
+![Debian Chromium 中实际渲染的景匣控制中心截图](demo/Tidal-Radio-Control-Center.jpg)
+
+```sh
+./linux/scenepack apps discover
+./linux/scenepack apps registry
+./linux/scenepack apps plan Tidal-Radio.scenepack --look dark --only kitty vscode
+./linux/scenepack apps bundle Tidal-Radio.scenepack radio-bundle
+```
+
+每个应用按明确的公开配置接口映射语义色板；陌生应用通过明确选择的真实配置、已有颜色字段和文档生成 `scene.adapter/1` JSON，不需要写插件程序。检测、预检、真实运行分开报告；不声称所有应用、私有 UI 自动兼容。检查、应用、撤销、开发与贡献见 **[通用应用适配器指南](APP_ADAPTERS.md)**。不要对尚未确认的实际配置执行 apply。
 
 ## 配色工作室与实际 demo
 
@@ -74,13 +89,13 @@ Chrome 导入返回导出目录。在 `chrome://extensions/` 打开开发者模�
 
 生成的是可检查的固定模板和通过校验的独立本地包，**不是安装操作**：
 
-- native-radio/plasma/：KPackageStructure=Plasma/Wallpaper，WallpaperItem QML 原生入口；按 1.3 桌面日夜图、受限动画参数和热点生成。支持昼夜、静态回退、默认关闭的约 12Hz 轻量粒子、可选择的局部热区。只有 light 模拟真实切换昼夜，其他热点以提示模拟，无应用启动能力。
+- native-radio/plasma/：KPackageStructure=Plasma/Wallpaper，WallpaperItem QML 原生入口；按 1.3 桌面日夜图、受限动画参数和热点生成。支持昼夜、静态回退、默认关闭、5/12/20Hz 可选的轻量星光/气泡/混合粒子、glow 与仅热点局部 ripple、可选择的局部热区。只有 light 模拟真实切换昼夜，其他热点以提示模拟，无应用启动能力。
 - native-radio/greeter-background/ui/Preview.qml：独立 Qt Quick 窗口，用于查看动画背景和昼夜效果；GreeterBackground.qml 是背景组件而非 SDDM login theme。没有入口凭据 UI、认证动作、SDDM metadata、管理员安装或登录管理器配置。
 - native-radio/SHA256.json：导出文件摘要，用于复查。
 
 建议在可回滚的 Plasma 6 Wayland 虚拟机中，先审阅导出目录 README 和 metadata。确认未安装同 ID 插件后，可**由用户**使用该环境自带的 kpackagetool6 --type Plasma/Wallpaper --install <导出目录>/plasma，然后在原生 Desktop & Wallpaper 设置里选择它。默认静态；主动开启 Motion 或 Hotspots 前先试用。恢复时先选回旧壁纸，再按 README 给出的精确 ID 移除插件。不会自动替换既有 wallpaper 或 panel 配置。实验台使用实际环境的 Qt 6 QML runner，先核对 --help。
 
-**实测与限制**：已在隔离的 Qt 6.8.3 / PySide6 软件后端 offscreen 渲染共享 Qt Quick 场景和登录背景实验台，验证了 960×600 日夜真实帧、动效启停、隐藏停止与独立桌面窗口的热点点击/空白点无动作，修复了 QML delegate 作用域和切图瞬间销毁造成的两个 bug。见 [实际 Qt Quick 帧截图](demo/Tidal-Radio-Login-Lab.jpg)。云机没有运行 Plasma 6 或 SDDM，所以真实桌面宿主、桌面图标输入、多屏以及 SDDM greeter test mode 必须在真实 VM 中验证。真实 SDDM 登录、锁屏、PAM、权限配置均未修改，也不提供 root 安装命令。下一阶段原生 renderer/部署与权限边界详细见 [Linux 系统级架构与实施路线](ARCHITECTURE.md)。
+**实测与限制**：已在隔离的 Qt 6.8.3 / PySide6 软件后端 offscreen 渲染共享 Qt Quick 场景和登录背景实验台，验证了 960×600 日夜真实帧、动效启停、隐藏停止与独立桌面窗口的热点点击/空白点无动作，修复了 QML delegate 作用域和切图瞬间销毁造成的两个 bug。见 [实际 Qt Quick 帧截图](demo/Tidal-Radio-Login-Lab.jpg)。进一步用实际 Debian SDDM 0.21 Qt6 greeter 的 `--test-mode` 在隔离临时目录验证共享 QML 图像加载与动画。可用 `./linux/scenepack apps sddm-lab Tidal-Radio.scenepack`（需已安装、独立核验 greeter 二进制）。云机没有真实运行 Plasma 6 桌面或生产 SDDM 会话，所以实际桌面宿主、桌面图标输入、多屏与真实登录仍须在可回滚 VM 中验证。真实 SDDM 登录、锁屏、PAM、权限配置均未修改，也不提供 root 安装命令。下一阶段原生 renderer/部署与权限边界详细见 [Linux 系统级架构与实施路线](ARCHITECTURE.md)。
 
 ## 恢复设置
 
@@ -112,3 +127,13 @@ Linux 测试覆盖真实 CLI 的示例包、预览、无桌面时的拒绝、Chr
 工作室测试另覆盖图像采样、可读配色、色板改包与素材不变、应用配置导出、新目录冲突、Plasma 元数据/固定 QML/摘要、greeter 无安装入口与 HTML 转义。Node 使用合成 DOM 执行实际 demo 的事件处理（模式、编辑、重置、色条、登录示意、动效暂停和下载），不是浏览器渲染测试。
 
 可选实际 Qt Quick 渲染回归（在隔离的 PySide6-Essentials 6.8.3 runtime 实测通过）：生成 native-radio/ 后，运行 python3 -B tests/qt_scene_preview.py native-radio（可加 --screenshot 指定新 JPEG 路径）。这个测试使用 offscreen，不启动真实登录管理器。
+
+## 可选真实运行时测试
+
+使用已安装、独立核验的程序，测试会分配临时 HOME 和应用目录。
+
+```sh
+/usr/bin/python3 -B tests/app_native_runtime.py Tidal-Radio.scenepack --kitty /path/to/kitty --foot /path/to/foot --nvim /path/to/nvim --gtk3
+```
+
+已实测 Kitty 0.51.1 与 Foot 1.21 旧版配置的两种配色（导出与受管配置），Neovim 0.13.0 读取 Normal highlight 的背景/前景，GTK3 读取两种配色的 Waybar 和应用样式。现代 Foot 可在确认支持双配置段的版本上增加 `--foot-dual`。

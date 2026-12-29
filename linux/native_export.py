@@ -16,7 +16,7 @@ import archive
 import palette
 
 TEMPLATE = Path(__file__).resolve().with_name("native")
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 LABELS = {"compass", "mail", "folder", "book", "camera", "clock", "gear", "terminal",
           "chest", "desktop", "applications", "light", "downloads", "arcade", "phone", "radio", "assistant"}
 
@@ -57,10 +57,12 @@ def _design(file):
     data = dict(dayFallback=original["surface"], nightFallback=original["base"],
                 accent=original["accent"], motionSpeed=float(tuning.get("speed", 1.0)),
                 particleCount=min(8, max(2, round(4*float(tuning.get("density", 1.0))))),
-                hotspots=zoning, look=look)
+                style=tuning.get("style", "stars"), ripple=bool(tuning.get("ripple", False)),
+                glow=bool(tuning.get("glow", True)), hotspots=zoning, look=look)
     for key in ("dayFallback", "nightFallback", "accent"):
         archive.need(palette.HEX.fullmatch(data[key]), "配色无效。")
     archive.need(.5 <= data["motionSpeed"] <= 2 and len(zoning) <= 16, "动画参数异常。")
+    archive.need(data["style"] in ("stars", "bubbles", "mixed"), "无效动画类型。")
     identity = hashlib.sha256(archive.dump({"manifest": m, "renderer": VERSION})).hexdigest()[:16]
     name = m["name"].translate(str.maketrans({"<":"＜", ">":"＞", "&":"＆"}))
     return dict(name=name, identity=identity, source_id=m["id"], data=data, images=image)
@@ -78,6 +80,9 @@ def _literals(data):
             f"    readonly property color accent: {literal('accent')}\n"
             f"    readonly property real motionSpeed: {literal('motionSpeed')}\n"
             f"    readonly property int particleCount: {literal('particleCount')}\n"
+            f"    readonly property string style: {literal('style')}\n"
+            f"    readonly property bool ripple: {literal('ripple')}\n"
+            f"    readonly property bool glow: {literal('glow')}\n"
             f"    readonly property var hotspots: ({literal('hotspots')})\n"
             "}\n")
 
@@ -98,6 +103,7 @@ def export(file, out):
   <group name="General">
     <entry name="Look" type="Int"><default>{data['look']}</default></entry>
     <entry name="Motion" type="Bool"><default>false</default></entry>
+    <entry name="Quality" type="Int"><default>1</default></entry>
     <entry name="Hotspots" type="Bool"><default>false</default></entry>
   </group>
 </kcfg>

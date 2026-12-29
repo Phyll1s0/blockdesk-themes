@@ -20,6 +20,7 @@ from adapters import chrome
 import palette
 import capabilities
 import native_export
+import app_cli
 
 
 class Unsupported:
@@ -170,6 +171,8 @@ HELP = """景匣 · ScenePack Linux 预览版（GNOME 42+）
   scenepack recolor 主题.scenepack 新包.scenepack --palette 配色.json --look dark
   scenepack export-plasma 主题.scenepack 新目录  导出 Plasma 6 插件和登录背景预览
   scenepack export-apps 配色.json 新目录       导出 Kitty / VS Code 配色文件
+  scenepack apps --help                       跨应用发现、通用适配、预览/验证/撤销
+  scenepack apps bundle 主题.scenepack 新目录   导出统一的桌面组件、配色及应用主题
   scenepack plan 文件.scenepack              查看支持情况（不写系统）
   scenepack apply 文件.scenepack --only desktop chrome
   scenepack history                         查看可撤销的导入
@@ -177,7 +180,7 @@ HELP = """景匣 · ScenePack Linux 预览版（GNOME 42+）
   scenepack restore --dry-run / --yes        预览/撤销全部受管主题
   scenepack create --help                    打包（也支持 check / unpack / build）
   scenepack chrome-verify 导出标识            检查 Chrome 本地导出
-不支持原生 Dock、Linux 文件管理器背景、终端背景、桌面热点/动效或锁屏。
+Plasma 动态壁纸可实验导出；真实系统登录、原生 Dock、文件管理器背景等仍待适配。
 """
 
 
@@ -189,7 +192,9 @@ def main():
         return 0
     try:
         command = argv[0]
-        if command == "capabilities":
+        if command == "apps":
+            result = app_cli.run(argv[1:])
+        elif command == "capabilities":
             parser = argparse.ArgumentParser(prog="scenepack capabilities")
             parser.parse_args(argv[1:])
             result = capabilities.discover()

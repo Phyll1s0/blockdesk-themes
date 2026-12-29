@@ -154,17 +154,32 @@ def _trash(path):
         raise
 
 
+def _managed_login(target):
+    if target != TARGETS['app'] / NESTED_HOST:
+        return False
+    version = plistlib.loads((target / 'Contents/Info.plist').read_bytes())['CFBundleShortVersionString']
+    return tuple(map(int, version.split('.'))) >= (0, 13, 1)
+
+
 def _quit_workshop(target):
     version = plistlib.loads((target / 'Contents/Info.plist').read_bytes())['CFBundleShortVersionString']
     need(tuple(map(int, version.split('.')[:2])) >= (0, 12), '请先更新桌面组件至 0.12 或以上版本。')
     binary = str(target / 'Contents/MacOS/Workshop')
-    login = subprocess.run([binary, '--login-state'], stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
-    need(not login.returncode and login.stdout.strip() in (b'notFound', b'notRegistered'),
-         '请先在桌面菜单或系统设置中关闭桌面组件的登录项。')
     support = engine.STATE.parent
     if EXISTS(support / 'FinderFolders.plist'):
         need(plistlib.loads(_regular_plist(support / 'FinderFolders.plist')) == {},
              '请先在桌面菜单中恢复自定义文件夹图标，已保留应用与恢复记录。')
+    login = subprocess.run([binary, '--login-state'], stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
+    # Only the current, receipt-verified embedded host can remove its own item.
+    # Never run this for a preview, a theme reset or an older standalone host.
+    if (_managed_login(target)
+            and not login.returncode and login.stdout.strip() in (b'enabled', b'requiresApproval')):
+        changed = subprocess.run([binary, '--login-set', 'off'], stdin=subprocess.DEVNULL,
+                                 capture_output=True, timeout=10)
+        need(not changed.returncode, '登录项未能关闭，请在景匣「自动化与锁屏」里关闭登录后自动启动。')
+        login = subprocess.run([binary, '--login-state'], stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
+    need(not login.returncode and login.stdout.strip() in (b'notFound', b'notRegistered'),
+         '请在景匣「自动化与锁屏」或系统设置中核对桌面组件的登录项。')
     result = subprocess.run([binary, '--quit-and-restore'], stdin=subprocess.DEVNULL, capture_output=True, timeout=15)
     need(not result.returncode, '未能确认系统 Dock 已还原，请先正常退出桌面组件。')
     walls = support / 'MenuBackdrop'
@@ -496,6 +511,8 @@ def _run(dry_run, themes_only):
         lines.append(f"待撤销 {report['pending']} 批导入。确认恢复后，将把 {len(records)} 份记录和备份移至废纸篓。")
         if report['planned']:
             lines.append('将移至废纸篓的安装项包括 ' + '、'.join(Path(p).name for p in report['planned']) + '。')
+            if not problems and _managed_login(_host(items)):
+                lines.append('如已开启，将关闭景匣桌面的登录后自动启动。')
             if _host(items):
                 lines.append('将正常退出桌面组件并检查系统 Dock 是否还原。')
         if report['admin']:

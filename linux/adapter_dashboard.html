@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>景匣 ScenePack · 控制中心</title>
+<style>
+:root{--base:#0c1823;--surface:#1b2a3b;--ink:#e1efff;--accent:#85e2d5;--signal:#ffd09d;--chrome:#0e1825;--panel:#142232;--muted:#91a5bb;--line:#314257;--radius:18px;color-scheme:dark;font:15px/1.55 ui-sans-serif,system-ui,-apple-system,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:#081019;color:#e5f1ff}button,input,select{font:inherit}button{cursor:pointer;color:inherit;background:#21364b;border:1px solid #365068;border-radius:9px;padding:8px 13px;transition:background .12s,border .12s}button:hover,button:focus-visible{background:#2d485c;border-color:#91d9dd;outline:none}button:disabled{opacity:.45;cursor:default}button[aria-pressed=true],button.active{background:var(--accent);color:var(--base);border-color:var(--accent);font-weight:700}a{color:#91d9dd;text-decoration:none}a:hover{text-decoration:underline}code{font:12px ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}h1,h2,h3,p{margin:0}h1{font-size:clamp(24px,3vw,38px);letter-spacing:-.045em;line-height:1.1}h2{font-size:17px;letter-spacing:-.02em}h3{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:#a7b8c9}small,.muted{font-size:12px;color:var(--muted)}.shell{max-width:1520px;margin:auto;padding:20px}.top{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:16px}.brand{display:flex;align-items:center;gap:12px}.logo{width:43px;height:43px;border:1px solid #85e2d5;background:radial-gradient(circle at 35% 25%,#a3e8df,#2b6173 55%,#091d31);border-radius:14px;display:grid;place-items:center;font-size:24px;color:white}.top .controls{display:flex;gap:6px;align-items:center}.pill{display:inline-flex;padding:4px 9px;border:1px solid #3d576e;border-radius:100px;font-size:11px;white-space:nowrap;color:#bacbdb}.pill.good{color:#a6e5b2;border-color:#426f5b}.pill.warn{color:#ffd09d;border-color:#71573e}
+.hero{position:relative;isolation:isolate;min-height:225px;border:1px solid var(--line);border-radius:24px;overflow:hidden;padding:30px 32px;display:grid;align-items:end;background:linear-gradient(130deg,#253b4f,#111e2a);margin-bottom:16px}.hero img{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;object-position:center 37%;opacity:.85}.hero:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#07121beb 0%,#07121bc4 38%,#07121b33 75%),linear-gradient(0deg,#0a1724bf,transparent 60%)}.hero-content{max-width:620px}.overline{font-size:11px;letter-spacing:.15em;text-transform:uppercase;color:#a9dfe1;margin-bottom:10px}.hero p{color:#b7ccdb;margin-top:10px;max-width:540px}.stats{display:flex;gap:18px;margin-top:20px;flex-wrap:wrap}.stat strong{display:block;font-size:23px;line-height:1.05;color:var(--accent)}.stat span{color:#a9bfd2;font-size:11px}
+.workflow{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:16px}.step{text-align:left;padding:10px 12px;border-radius:12px;background:#111e2d;display:flex;gap:9px;align-items:center}.step b{font-size:18px;opacity:.8}.step span{display:block;font-size:12px}.step small{font-size:10px;color:inherit;opacity:.75}.grid{display:grid;grid-template-columns:278px minmax(0,1fr) 325px;gap:16px;align-items:start}.card{background:var(--panel);border:1px solid #2f4157;border-radius:var(--radius);overflow:hidden;min-width:0}.card-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:15px 17px;border-bottom:1px solid #2c4156}.card-body{padding:17px}.filter{width:100%;padding:9px 12px;background:#0e1b2a;border:1px solid #385069;color:inherit;border-radius:9px;margin-bottom:12px}.apps{max-height:520px;overflow:auto;padding-right:3px}.app{width:100%;display:flex;align-items:center;text-align:left;gap:10px;margin-bottom:6px;border-radius:11px;padding:10px;border:1px solid transparent;background:#192b3d;color:#e8f0f7}.app[aria-pressed=true]{color:#e8f0f7;background:#294557;border-color:#77c6c7}.app .letter{display:grid;place-items:center;width:29px;height:29px;border-radius:9px;background:#344e63;color:#acceef;font-weight:700;flex:none}.app .app-label{min-width:0;flex:1}.app .app-label b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}.app .app-label small{display:block;font-size:10px}.status{font-size:10px;padding:3px 6px;border-radius:7px;background:#324352;color:#c0d2de}.status.ready,.status.same{background:#284b40;color:#a5e2b9}.status.blocked,.status.unknown{background:#5a4230;color:#ffcf9a}
+.preview{background:var(--base);color:var(--ink);border-radius:14px;overflow:hidden;border:1px solid #506278}.preview .panelbar{display:flex;justify-content:space-between;background:var(--surface);color:var(--ink);padding:7px 11px;font-size:11px}.preview .wall{position:relative;isolation:isolate;min-height:250px;padding:20px;display:flex;align-items:center;justify-content:center;background:linear-gradient(130deg,var(--surface),var(--base));overflow:hidden}.preview .wall img{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover}.preview .wall:after{content:"";position:absolute;inset:0;background:#07131e33;z-index:-1}.windows{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;max-width:650px}.window{border:1px solid var(--accent);overflow:hidden;border-radius:10px;box-shadow:0 10px 28px #0006;background:var(--base);color:var(--ink);min-width:0}.wtitle{font-size:10px;background:var(--surface);color:var(--ink);padding:6px 8px;display:flex;justify-content:space-between;align-items:center}.dot{width:6px;height:6px;display:inline-block;border-radius:50%;background:var(--signal);margin-right:3px}.window pre{font:10px/1.7 ui-monospace,monospace;padding:10px;margin:0;white-space:pre-wrap;min-height:92px;overflow-wrap:anywhere}.prompt{color:var(--accent)}.signal{color:var(--signal)}.window.editor .inner{display:grid;grid-template-columns:55px 1fr}.files{font-size:9px;background:var(--surface);padding:8px 5px}.files div{padding-bottom:5px}.files .selected{color:var(--accent)}.dock{display:flex;gap:7px;margin:0 auto;width:max-content;background:var(--surface);border-radius:10px;padding:7px;position:absolute;bottom:9px;left:50%;transform:translateX(-50%);border:1px solid var(--accent)}.dock span{width:25px;height:25px;border-radius:7px;display:grid;place-items:center;background:var(--accent);color:var(--base);font-size:12px;font-weight:700}
+.sub{padding:16px 0 0;display:flex;align-items:center;justify-content:space-between;gap:8px}.swatches{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px}.swatch{padding:6px;border:1px solid #405064;border-radius:10px;text-align:center;min-width:0}.swatch i{display:block;border-radius:7px;height:34px;margin-bottom:4px}.swatch small{display:block;font-size:10px;overflow-wrap:anywhere}.data-pane{margin-top:14px;border-top:1px solid #2d4055;padding-top:12px}.detail-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}.changes{max-height:325px;overflow:auto;margin-top:10px}.change{display:grid;grid-template-columns:minmax(0,1fr) minmax(64px,auto) 13px 70px;align-items:center;gap:6px;padding:7px 0;border-bottom:1px solid #26394d;font-size:11px}.change code{font-size:11px;white-space:normal}.chip{font:10px ui-monospace,monospace;color:#b8c9d9;display:flex;gap:5px;align-items:center;overflow:hidden}.chip i{width:11px;height:11px;border:1px solid #9aafbd66;border-radius:3px;flex:none}.trace{display:grid;gap:8px}.trace-row{border:1px solid #394d61;border-radius:10px;padding:10px;background:#172739}.trace-row .topline{display:flex;justify-content:space-between;gap:8px}.trace-row small{display:block;margin-top:5px}.notice{line-height:1.5;font-size:12px;padding:10px 12px;border-radius:10px;border:1px solid #49677a;background:#153044;color:#bcdbef;margin-top:12px}.command{background:#0b1622;color:#c3dce5;border:1px solid #30455a;border-radius:10px;padding:12px;margin:8px 0;font:11px/1.6 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}.mapping-row{margin-top:8px;padding:10px;border:1px solid #3b4e62;border-radius:11px;background:#18293a}.mapping-row code{display:block;margin:7px 0}.mapping-row select{width:100%;background:#0f1b29;color:#d9eaf8;padding:6px 9px;border-radius:8px;border:1px solid #40617a}.mapping-row small{display:block;margin-top:5px}.toolbar{display:flex;gap:7px;flex-wrap:wrap;margin-top:13px}.timeline{display:flex;flex-direction:column;gap:8px}.timeline .stage-item{display:flex;gap:10px;align-items:center;color:#bcd0e2;font-size:12px}.circle{width:23px;height:23px;display:grid;place-items:center;border:1px solid #43627a;border-radius:50%;background:#172b3b;flex:none}.stage-item.done .circle{background:#3c6c58;color:white}.stage-item.current .circle{border-color:#9fe3e3;color:#9fe3e3}.stage-item strong{font-size:13px}.page-end{padding:18px 0;color:#7f94a9;font-size:11px;text-align:center}.hidden{display:none!important}
+@media(max-width:1200px){.grid{grid-template-columns:245px minmax(0,1fr)}.right{grid-column:1/-1}.right .card-body{display:grid;grid-template-columns:1fr 1fr;gap:16px}.hero{min-height:200px}}@media(max-width:760px){.shell{padding:12px}.top{flex-wrap:wrap}.hero{padding:20px;min-height:200px}.workflow{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr}.right .card-body{display:block}.apps{max-height:250px}.windows{grid-template-columns:1fr}.window.editor{display:none}.preview .wall{min-height:200px}.change{grid-template-columns:minmax(0,1fr) 65px 10px 65px}.change code{font-size:10px}.card-body{padding:13px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="shell">
+<header class="top">
+ <div class="brand"><div class="logo" aria-hidden="true">◇</div><div><strong>景匣 · ScenePack</strong><div class="muted">Linux / Universal Scene Adapter</div></div></div>
+ <div class="controls"><span class="pill" id="scope"></span><button id="light" type="button" aria-pressed="false">☀ 日间</button><button id="dark" type="button" aria-pressed="true">☾ 夜间</button></div>
+</header>
+<section class="hero"><img id="hero-art" alt="" hidden><div class="hero-content"><div class="overline">A visual world, one reversible workflow</div><h1 id="scene-title">你的世界，一套主题</h1><p>从桌面到终端与编辑器，建立一套可发现、可审查、可回滚的色彩适配系统。不认识的应用也能通过已有配置建立声明式映射。</p><div class="stats"><div class="stat"><strong id="stat-apps">0</strong><span>受管适配方式</span></div><div class="stat"><strong id="stat-ready">0</strong><span>已通过配置检查</span></div><div class="stat"><strong>10</strong><span>原生主题导出格式</span></div><div class="stat"><strong>0</strong><span>后台注入 / 管理员操作</span></div></div></div></section>
+<nav class="workflow" aria-label="工作流程">
+ <button class="step active" data-stage="discover" type="button"><b>01</b><div><span>发现应用</span><small>公开配置能力</small></div></button>
+ <button class="step" data-stage="map" type="button"><b>02</b><div><span>未知应用映射</span><small>声明式适配</small></div></button>
+ <button class="step" data-stage="plan" type="button"><b>03</b><div><span>预览计划</span><small>仅允许颜色</small></div></button>
+ <button class="step" data-stage="transaction" type="button"><b>04</b><div><span>应用与恢复</span><small>校验 / 撤销</small></div></button>
+</nav>
+<main class="grid">
+ <aside class="card"><div class="card-head"><h2>应用与配件</h2><span id="inventory-count" class="pill"></span></div><div class="card-body"><input class="filter" id="search" type="search" placeholder="搜索应用或状态…" aria-label="搜索应用"><div class="apps" id="apps"></div><div class="notice">发现应用不等于它已经兼容。仅有配置路径和已验证字段才进入实际计划；导出型工具需要主动加载主题。</div></div></aside>
+ <div class="card"><div class="card-head"><h2 id="main-title">一致的视觉世界</h2><span class="pill good" id="mode-label">夜间</span></div><div class="card-body">
+  <div class="preview">
+   <div class="panelbar"><span>景匣 ◇　Activities　Workspace 01</span><span>20:42　Wi-Fi　▰</span></div>
+   <div class="wall"><img id="wall-art" alt="潮汐电台的桌面底图" hidden><div class="windows"><section class="window"><div class="wtitle"><span><i class="dot"></i><i class="dot"></i> Terminal</span><span>—　□</span></div><pre><span class="prompt">hao@scenepack</span> ~
+$ scenepack apps plan
+<span class="signal">✓ palette contrast 4.5:1</span>
+✓ profile paths validated
+<span class="prompt">$ </span>_<span></span></pre></section><section class="window editor"><div class="wtitle"><span>Editor · scene.json</span><span>—　□</span></div><div class="inner"><div class="files"><div>SCENE</div><div class="selected">theme.json</div><div>assets/</div></div><pre><span class="signal">"scene"</span>: "Tidal Radio"
+<span class="prompt">"mode"</span>: "adaptive"
+<span class="signal">"adapter"</span>: "verified"
+<span class="prompt">"undo"</span>: true</pre></div></section></div><div class="dock" aria-label="示意桌面图标"><span>⌘</span><span>⌂</span><span>◇</span><span>▶</span></div></div>
+  </div><div class="sub"><h3>统一色板 · 五个语义角色</h3><small>真实提取，展示为示意图</small></div><div id="swatches" class="swatches"></div>
+  <div class="data-pane" id="detail"><div class="detail-top"><h2 id="detail-name">选择应用</h2><span id="detail-status" class="status"></span></div><p class="muted" id="detail-path"></p><p class="muted" id="detail-note"></p><div class="changes" id="changes"></div></div>
+ </div></div>
+ <aside class="card right"><div class="card-head"><h2 id="right-title">可验证的流程</h2><span class="pill" id="right-badge">只读</span></div><div class="card-body">
+  <section id="panel-discover"><h3>实际发现与边界</h3><div id="discover-info" class="notice"></div><div class="toolbar"><button type="button" data-go="map">创建未知应用适配 →</button></div><div id="trace" class="trace" style="margin-top:14px"></div></section>
+  <section id="panel-map" class="hidden"><h3>颜色字段 → 语义色板</h3><div class="notice" id="map-intro"></div><div id="mappings"></div><div class="toolbar"><button id="download-adapter" type="button" disabled>导出 JSON 映射</button><button type="button" data-go="plan">查看计划 →</button></div><div id="mapping-status" class="muted" aria-live="polite" style="margin-top:8px"></div></section>
+  <section id="panel-plan" class="hidden"><h3>只读计划</h3><div id="plan-summary" class="notice"></div><pre class="command" id="plan-command"></pre><div class="toolbar"><button id="copy-plan" type="button">复制命令</button><button type="button" data-go="transaction">下一步 →</button></div><p class="muted" style="margin-top:12px">修改文件或色板后必须重新生成计划。真实 CLI 会重新读取并检查摘要。</p></section>
+  <section id="panel-transaction" class="hidden"><h3>应用 / 读回 / 恢复</h3><div id="tx-summary" class="notice"></div><div id="tx-steps" class="timeline" style="margin-top:14px"></div><pre id="apply-command" class="command"></pre><div class="toolbar"><button id="apply-preview" type="button">演示应用</button><button id="undo-preview" type="button" disabled>演示恢复</button><button id="copy-apply" type="button" class="hidden">复制应用命令</button></div><p id="tx-status" class="notice" aria-live="polite">尚未写入任何真实配置。</p></section>
+ </div></aside>
+</main>
+<footer class="page-end">ScenePack · 离线控制台 ｜ 实际桌面与应用渲染由对应系统负责。无远程依赖、无凭据输入、无浏览器注入。</footer>
+</div>
+<script id="payload" type="application/json">@@PAYLOAD@@</script>
+<script>
+'use strict';
+const P=JSON.parse(document.getElementById('payload').textContent);
+const $=id=>document.getElementById(id);
+const state={mode:P.mode||'dark',stage:'discover',selected:null,sim:'idle',mappingChanged:false};
+const labels={base:'底色',surface:'面板',accent:'点缀',signal:'提示',ink:'文字'};
+const statuses={'ready':'可应用','same':'已一致','blocked':'已阻止','unknown':'未知','export-only':'仅导出','config-hint':'有配置','not-configured':'未配置','needs-target':'需选择','unmapped':'未适配'};
+let local=P.local?JSON.parse(JSON.stringify(P.local.spec)):null;
+function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
+function rowList(){return P.plans[state.mode].rows}
+function planRow(id){return rowList().find(row=>row.id===id)}
+function reset(node){node.replaceChildren()}
+function color(str){return typeof str==='string'&&/^#?[0-9A-Fa-f]{6}$/.test(str)?(str[0]==='#'?str:'#'+str):null}
+function swatch(value){const box=el('div',undefined,'chip');if(color(value)){const i=el('i');i.style.backgroundColor=color(value);box.append(i)}box.append(el('span',value));return box}
+function setMode(mode){
+ state.mode=mode;state.sim='idle';
+ $('light').setAttribute('aria-pressed',String(mode==='light'));$('dark').setAttribute('aria-pressed',String(mode==='dark'));
+ $('mode-label').textContent=mode==='dark'?'夜间 · Dark':'日间 · Light';
+ for(const k of P.roles)document.documentElement.style.setProperty('--'+k,P.palette[mode][k]);
+ if(P.art&&P.art.images&&P.art.images[mode]){for(const id of ['hero-art','wall-art']){$(id).hidden=false;$(id).src=P.art.images[mode]}}
+ renderApps();renderSwatches();renderDetail();renderRight();
+}
+function renderSwatches(){reset($('swatches'));for(const k of P.roles){const n=el('div',undefined,'swatch');let i=el('i');i.style.backgroundColor=P.palette[state.mode][k];n.append(i,el('small',labels[k]||k),el('small',P.palette[state.mode][k]));$('swatches').append(n)}}
+function inventory(){
+ const rows=P.discovery.adapters.map(a=>({...a,...(planRow(a.id)||{})}));
+ return rows.concat(P.discovery.unmapped.map(a=>({id:a.desktop_id,name:a.name,status:'unmapped',note:a.note,detected:true})));
+}
+function renderApps(){
+ const all=inventory(),q=$('search').value.trim().toLowerCase();reset($('apps'));
+ const sorted=[...all].sort((a,b)=>(Number(!!planRow(b.id))-Number(!!planRow(a.id)))||(Number(b.detected)-Number(a.detected))||a.name.localeCompare(b.name));
+ for(const a of sorted){
+  const title=a.name||a.id;
+  if(q&&!((title+' '+a.id+' '+a.status+' '+(statuses[a.status]||'')).toLowerCase().includes(q)))continue;
+  const b=el('button',undefined,'app');b.type='button';b.setAttribute('aria-pressed',String(state.selected===a.id));
+  const initial=el('span',title.slice(0,1).toUpperCase(),'letter'),lab=el('span',undefined,'app-label');
+  lab.append(el('b',title),el('small',a.parser||a.scope||'Desktop entry'));
+  b.append(initial,lab,el('span',statuses[a.status]||a.status,'status '+a.status));
+  b.onclick=()=>{state.selected=a.id;renderApps();renderDetail();};$('apps').append(b);
+ }
+ $('inventory-count').textContent=all.length+' 项';
+ if(!$('apps').childElementCount)$('apps').append(el('p','没有匹配的应用。','muted'));
+ $('stat-apps').textContent=P.discovery.adapters.filter(a=>a.parser).length;
+ $('stat-ready').textContent=rowList().filter(a=>a.status==='ready'||a.status==='same').length;
+}
+function renderDetail(){
+ const a=inventory().find(a=>a.id===state.selected);
+ reset($('changes'));
+ if(!a){$('detail-name').textContent='选择应用';$('detail-status').textContent='';$('detail-path').textContent='';$('detail-note').textContent='';return}
+ $('detail-name').textContent=a.name;$('detail-status').textContent=statuses[a.status]||a.status;$('detail-status').className='status '+a.status;
+ $('detail-path').textContent=a.target||a.scope||a.desktop_id||'';
+ $('detail-note').textContent=a.detail||a.note||'';
+ for(const c of a.changes||[]){
+  const n=el('div',undefined,'change');n.append(el('code',c.key.join(' / ')),swatch(c.before),el('span','→'),swatch(c.after));$('changes').append(n)
+ }
+ if(!(a.changes||[]).length)$('changes').append(el('p',a.status==='export-only'?'可导出专用主题文件，当前不自动安装或激活。':'此项没有已授权的配置写入。','muted'));
+}
+function renderMappings(){
+ reset($('mappings'));
+ if(!P.local){$('map-intro').textContent='对未知应用使用 apps inspect 读取明确指定的配置。选择已有颜色字段并提供公开主题接口的文档，使用 apps draft-adapter 生成 JSON。这个真实报告不会读取其他应用的私有文件。';$('download-adapter').disabled=true;return}
+ $('map-intro').textContent='演示 Atlas Notes：虚构的、此前未适配的应用。下面三个字段是从实际临时 JSON 读取的颜色候选；只能绑定语义角色。';
+ for(const candidate of P.local.candidates){
+  const row=el('div',undefined,'mapping-row'),code=el('code',candidate.path.join(' → ')),select=el('select');
+  const index=local.bindings.findIndex(b=>JSON.stringify(b.path)===JSON.stringify(candidate.path));
+  row.append(swatch(candidate.color),code);
+  for(const role of P.roles){const option=el('option',labels[role]+' / '+role);option.value=role;select.append(option)}
+  select.setAttribute('aria-label',candidate.path.join(' / '));select.value=index>=0?local.bindings[index].role:'base';
+  select.onchange=()=>{if(index>=0)local.bindings[index].role=select.value;else local.bindings.push({path:candidate.path,role:select.value,encoding:'preserve'});state.mappingChanged=true;$('mapping-status').textContent='已调整模板；新的映射必须在目标应用的实际配置上重新检查。';renderMappingPreview(row,select.value)};
+  const display=el('div',undefined,'map-result');display.append(swatch(P.palette[state.mode][select.value]));row.append(select,display);$('mappings').append(row);
+ }
+ $('download-adapter').disabled=false;
+}
+function renderMappingPreview(row,role){const display=row.querySelector('.map-result');reset(display);display.append(swatch(P.palette[state.mode][role]));}
+function renderTrace(){reset($('trace'));for(const t of P.trace){const n=el('div',undefined,'trace-row'),head=el('div',undefined,'topline');head.append(el('strong',t.stage),el('span',t.result,'pill good'));n.append(head,el('small',t.detail));$('trace').append(n)}}
+function renderRight(){
+ for(const stage of ['discover','map','plan','transaction'])$('panel-'+stage).classList.toggle('hidden',state.stage!==stage);
+ document.querySelectorAll('[data-stage]').forEach(b=>b.classList.toggle('active',b.dataset.stage===state.stage));
+ const titles={discover:'可验证的流程',map:'为未知应用创建适配',plan:'可审查的颜色计划',transaction:'事务与安全恢复'};
+ $('right-title').textContent=titles[state.stage];
+ $('main-title').textContent=state.stage==='map'?'同一套语义色板':'一致的视觉世界';
+ $('right-badge').textContent=P.demo?'隔离 Demo':'只读计划';
+ $('discover-info').textContent=P.demo?'这里使用 8 份合成配置和实际适配 CLI 引擎，未扫描真实机器。下方记录是明暗两套配色的真实本地事务测试结果。':'只读检测来自本机的桌面项和候选配置；未启动应用，也未执行桌面项指令。';
+ renderTrace();
+ renderMappings();
+ const plan=P.plans[state.mode];
+ $('plan-summary').textContent=plan.rows.length+' 个选定适配 · '+plan.changed_files+' 个拟修改配置。'+(plan.ready?'所有配置预检通过。':'存在阻止项，需要重新选择。')+(state.mappingChanged?' 注意：这是原始已检查模板的计划；修改后的映射需重新在 CLI 校验。':'');
+ $('plan-command').textContent=P.demo?'scenepack apps plan palette.json --look '+state.mode+' --only kitty ghostty alacritty vscode vscodium cursor foot-dual local-atlas --adapter atlas.json':P.commands[state.mode].plan;
+ $('apply-command').textContent=P.demo?'scenepack apps apply … --expect <exact-plan-digest>':(P.commands[state.mode].apply||'存在阻止项；请重新生成可应用的计划。');
+ $('copy-apply').classList.toggle('hidden',P.demo||!P.commands[state.mode]?.apply);
+ $('apply-preview').classList.toggle('hidden',!P.demo);$('undo-preview').classList.toggle('hidden',!P.demo);
+ $('tx-summary').textContent=P.demo?'离线控制台只复现原始模板在隔离事务中的验证结果，不会触碰你电脑上的配置。'+(state.mappingChanged?' 修改后的映射没有自动应用，也不属于此验证记录。':''):'CLI 保存私人恢复快照、应用前复查、读取验证，真实应用需在自己的终端执行。';
+ renderTx();
+}
+function renderTx(){
+ reset($('tx-steps'));
+ const stages=['预览摘要','私有恢复日志','写入主题字段','读取验证','恢复原配置'];
+ const progress=state.sim==='applied'?4:state.sim==='undone'?5:1;
+ stages.forEach((title,i)=>{let item=el('div',undefined,'stage-item '+(i<progress?'done':i===progress?'current':''));item.append(el('span',i<progress?'✓':String(i+1),'circle'),el('strong',title));$('tx-steps').append(item)});
+ $('apply-preview').disabled=state.sim==='applied';$('undo-preview').disabled=state.sim!=='applied';
+ $('tx-status').textContent=state.sim==='applied'?'演示：8 个隔离配置已通过读回验证。真实系统没有发生变化。':state.sim==='undone'?'演示：所有颜色已恢复，Atlas 独立调整的字体大小保留。原始模板的真实 CLI 测试通过。':'尚未写入任何真实配置。';
+}
+function stage(name){state.stage=name;renderRight()}
+function copy(text){if(navigator.clipboard?.writeText)navigator.clipboard.writeText(text).catch(()=>{});else{const area=el('textarea');area.value=text;document.body.append(area);area.select();try{document.execCommand('copy')}finally{area.remove()}}}
+$('scope').textContent=P.demo?'实验演示 · Offline':'本地计划 · Read only';
+$('scene-title').textContent=(P.art?.name||P.name||'ScenePack')+' · 一个视觉世界';
+$('search').oninput=renderApps;$('light').onclick=()=>setMode('light');$('dark').onclick=()=>setMode('dark');
+document.querySelectorAll('[data-stage]').forEach(b=>b.onclick=()=>stage(b.dataset.stage));
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>stage(b.dataset.go));
+$('download-adapter').onclick=()=>{if(!local)return;const blob=new Blob([JSON.stringify(local,null,2)+'\n'],{type:'application/json'}),u=URL.createObjectURL(blob),a=el('a');a.href=u;a.download='atlas.local-adapter.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);$('mapping-status').textContent='已下载演示映射。真实使用前通过 CLI 在用户明确选择的配置文件上检查。'};
+$('copy-plan').onclick=()=>copy($('plan-command').textContent);
+$('copy-apply').onclick=()=>copy($('apply-command').textContent);
+$('apply-preview').onclick=()=>{state.sim='applied';renderTx();};$('undo-preview').onclick=()=>{state.sim='undone';renderTx();};
+state.selected=(P.plans[state.mode].rows[0]||{}).id||P.discovery.adapters[0]?.id;
+setMode(state.mode);
+</script>
+</body></html>

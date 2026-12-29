@@ -34,6 +34,21 @@ enum StudioBridge {
         }
         return result
     }
+    static func login(_ target:Bool?=nil, run:([String])throws->Data = {try execute($0)})throws->DesktopLogin{
+        if let target {
+            _=try run(["--login-set",target ? "on":"off"])
+        }
+        // A second process must agree before the switch reports success.
+        let raw=try run(["--login-state"])
+        guard let result=DesktopLogin(rawValue:String(decoding:raw,as:UTF8.self)
+            .trimmingCharacters(in:.whitespacesAndNewlines)) else{
+            throw Failure("无法读取景匣桌面的登录项状态。")
+        }
+        if let target, result.registered != target{
+            throw Failure("登录项状态已变化，请重新核对。")
+        }
+        return result
+    }
     static func read(_ art:DesktopArt)throws->SceneRevision {
         let data=try execute(["--design-read",art.source])
         let snapshot=try SceneRevision.decode(SceneRevision.self,data)

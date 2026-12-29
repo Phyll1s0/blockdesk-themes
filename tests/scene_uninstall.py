@@ -177,6 +177,46 @@ class Removal(unittest.TestCase):
         self.assertFalse(self.support.exists())
         self.adapters['terminal'].undo.assert_called_once()
 
+    def install_managed_login(self):
+        self.install()
+        info = self.host / 'Contents/Info.plist'
+        data = plistlib.loads(info.read_bytes())
+        data['CFBundleShortVersionString'] = '0.13.1'
+        info.write_bytes(plistlib.dumps(data))
+        uninstall.record(['app'])
+
+    def test_only_confirmed_full_uninstall_releases_managed_login(self):
+        self.install_managed_login()
+        self.transaction(1, 'terminal')
+        plan = self.cli('uninstall', '--dry-run')
+        self.assertIn('登录后自动启动', plan['message'])
+        themes = self.cli('uninstall', '--yes', '--themes-only')
+        self.assertTrue(themes['complete'], themes)
+        self.command.assert_not_called()
+        self.command.side_effect = [subprocess.CompletedProcess([], 0, stdout=value)
+                                    for value in (b'enabled', b'notRegistered', b'notRegistered', b'stopped')]
+        result = self.cli('uninstall', '--yes')
+        self.assertTrue(result['complete'], result)
+        binary = str(self.host / 'Contents/MacOS/Workshop')
+        self.assertEqual([call.args[0] for call in self.command.call_args_list], [
+            [binary, '--login-state'], [binary, '--login-set', 'off'],
+            [binary, '--login-state'], [binary, '--quit-and-restore']])
+
+    def test_preserve_app_if_login_removal_fails_or_cannot_be_verified(self):
+        self.install_managed_login()
+        folder = self.transaction(1, 'terminal')
+        for responses in ([(0, b'requiresApproval'), (2, b'')],
+                          [(0, b'enabled'), (0, b'notRegistered'), (0, b'enabled')]):
+            self.command.side_effect = [subprocess.CompletedProcess([], code, stdout=value)
+                                        for code, value in responses]
+            result = self.cli('uninstall', '--yes')
+            self.assertFalse(result['complete'])
+            self.assertIn('登录项', result['message'])
+            self.assertTrue(self.host.exists() and folder.exists())
+            self.assertFalse(list(self.trash.iterdir()))
+            self.assertEqual(self.command.call_args_list[1].args[0][1:], ['--login-set', 'off'])
+            self.command.reset_mock()
+
     def test_manual_login_item_and_unrecognized_auxiliary(self):
         self.install()
         art = self.root / 'Library/Caches/studio.scenepack.importer/me.scenepack'

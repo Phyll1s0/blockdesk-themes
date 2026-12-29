@@ -11,9 +11,15 @@ Item {
     property bool hotspotsEnabled: false
     property int localOverride: -1
     readonly property bool effectiveNight: localOverride < 0 ? night : localOverride === 1
-    property int phase: 0
+    property real phase: 0
+    property int quality: 1 // 0: battery saver, 1: balanced, 2: fluid
+    property bool suspended: false
+    readonly property int tickInterval: quality === 0 ? 200 : quality === 2 ? 50 : 83
+    property real rippleX: -200
+    property real rippleY: -200
+    property real rippleTime: 2
     readonly property bool imageReady: art.status === Image.Ready
-    readonly property bool animateNow: motionEnabled && visible && width > 0 && height > 0
+    readonly property bool animateNow: motionEnabled && !suspended && visible && width > 0 && height > 0
                                        && !!Window.window && Window.window.visible
                                        && Window.window.visibility !== Window.Minimized
     signal actionPreview(string action)
@@ -47,35 +53,56 @@ Item {
     // A bounded, opt-in effect. No shaders, native video, or theme-provided code.
     Timer {
         objectName: "sceneTicker"
-        interval: 83
+        interval: scene.tickInterval
         repeat: true
         running: scene.animateNow && art.status === Image.Ready
-        onTriggered: scene.phase = (scene.phase + 1) % 12000
+        onTriggered: {
+            // Integrate elapsed time rather than frame-count so saver mode does not slow motion.
+            scene.phase = (scene.phase + interval / 83.0) % 12000
+            scene.rippleTime = Math.min(2, scene.rippleTime + interval / 500.0)
+        }
     }
     Repeater {
         model: scene.animateNow && art.status === Image.Ready ? designData.particleCount : 0
         delegate: Item {
+            id: particle
+            readonly property bool star: designData.style === "stars" || (designData.style === "mixed" && index % 2 === 0)
             property real angle: scene.phase * designData.motionSpeed * 0.08 + index * 1.17
             x: scene.width * (0.14 + ((index * 0.173) % 0.72)) + 12 * Math.sin(angle)
             y: scene.height * (0.14 + ((index * 0.119) % 0.66)) + 16 * Math.cos(angle)
-            width: 22
-            height: 22
+            width: particle.star ? 22 : 32
+            height: width
             opacity: 0.18 + 0.22 * (0.5 + 0.5 * Math.sin(angle * 0.73))
             Rectangle {
                 anchors.fill: parent
                 radius: width / 2
                 color: designData.accent
-                opacity: 0.18
+                opacity: designData.glow ? 0.18 : 0
             }
             Rectangle {
                 anchors.centerIn: parent
-                width: 7
-                height: 7
-                radius: width / 2
-                color: designData.accent
+                width: particle.star ? 5 : 18
+                height: width
+                radius: particle.star ? 1 : width / 2
+                rotation: particle.star ? 45 : 0
+                color: particle.star ? designData.accent : "transparent"
+                border.width: particle.star ? 0 : 1
+                border.color: designData.accent
                 opacity: 0.85
             }
         }
+    }
+    Rectangle {
+        visible: scene.animateNow && designData.ripple && scene.rippleTime < 1.0
+        x: scene.rippleX - width / 2
+        y: scene.rippleY - height / 2
+        width: 12 + scene.rippleTime * 86
+        height: width
+        radius: width / 2
+        color: "transparent"
+        border.color: designData.accent
+        border.width: 2
+        opacity: 1.0 - scene.rippleTime
     }
     // Local rectangles use the same center-crop mapping as the background.
     // There is deliberately no fullscreen MouseArea and no typed input.
@@ -95,7 +122,15 @@ Item {
                 anchors.fill: parent
                 hoverEnabled: true
                 acceptedButtons: Qt.LeftButton
-                onClicked: scene.activateHotspot(modelData.action)
+                onClicked: function(mouse) {
+                    if (scene.animateNow && designData.ripple) {
+                        let at = pointer.mapToItem(scene, mouse.x, mouse.y)
+                        scene.rippleX = at.x
+                        scene.rippleY = at.y
+                        scene.rippleTime = 0
+                    }
+                    scene.activateHotspot(modelData.action)
+                }
             }
         }
     }

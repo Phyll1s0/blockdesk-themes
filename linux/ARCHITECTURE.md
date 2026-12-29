@@ -1,6 +1,6 @@
 # 景匣 Linux：从主题应用走向桌面环境
 
-**设计日期：2026-12-30。** 本分支真实交付：GNOME 42+ 静态日夜墙纸、Chrome 本地组件、双配色工作室、Kitty/VS Code 纯主题导出、固定的 Plasma 6 WallpaperItem 插件源码导出，以及不接收认证凭据的 Qt Quick 登录背景实验台。云机没有真实 GNOME/KDE/SDDM 会话；已在隔离 Qt 6.8.3 offscreen 软件渲染实际共享 QML 场景与登录背景实验台，未验证真实桌面宿主/SDDM；以下锁屏、系统面板等仍是设计路线，不应误认为全部实现。
+**设计日期：2026-12-30。** 本分支真实交付：GNOME 42+ 静态日夜墙纸、Chrome 本地组件、双配色工作室、通用应用颜色适配器、10 种原生主题格式导出、固定的 Plasma 6 WallpaperItem 插件源码导出，以及不接收认证凭据的 Qt Quick 登录背景实验台。云机没有真实 GNOME/KDE/SDDM 会话；已在隔离 Qt 6.8.3 offscreen 软件渲染实际共享 QML 场景与登录背景实验台，实际 SDDM 0.21 Qt6 greeter 离屏 test-mode 加载/动画已验证；未验证真实桌面宿主/生产认证；以下锁屏、系统面板等仍是设计路线，不应误认为全部实现。
 
 ## 1. 选择系统层
 
@@ -27,7 +27,7 @@ KDE 的[原生主题与插件](https://develop.kde.org/docs/plasma/)分别定义
 
 [Plasma Desktop Scripting API](https://develop.kde.org/docs/plasma/scripting/api/)描述按 activity 与屏幕定位 Desktop containment、wallpaperPlugin、受管配置键以及 panel/Widget 的接口。先读取当前插件、containment 与值，再产生可逆计划，不直接改整份 plasma-org.kde.plasma.desktop-appletsrc。每个 activity/屏幕可能不同，默认只修改明确选择的输出，记录活动、containment、插件 ID、前后值及自己的资产摘要。实际 API/打包格式按被测试的 Plasma 6 版本使用，不盲用 Plasma 5 命令。
 
-当前原型使用官方 KPackageStructure=Plasma/Wallpaper、KPlugin 元数据及 WallpaperItem（参考原生[元数据](https://github.com/KDE/plasma-workspace/blob/master/wallpapers/image/imagepackage/metadata.json)与[入口类型](https://github.com/KDE/plasma-workspace/blob/master/wallpapers/image/imagepackage/contents/ui/main.qml)，未复制其 GPL 实现）。导出器固定模板和验证后的 QML 常量数据，不接受包内 .qml/.js、shell 或 shader，图像缩至最多 2560×1440。静态默认、动效及热点 opt-in。渲染面和 hotspot 共用中心裁切映射；最多 8 粒子、83 ms timer，root/window 不可见/最小化时停止；**不能保证真实窗口遮挡、电池、锁屏事件已正确探测**，后续需要原生会话信号与资源实测。热点只允许 1.3 已有 action，light 可改变本地日夜，其他动作只显示提示；尚未接入真正的 app launcher。默认不抢点击，启用后的 desktop 图标/Widget 行为需实机测试。
+当前原型使用官方 KPackageStructure=Plasma/Wallpaper、KPlugin 元数据及 WallpaperItem（参考原生[元数据](https://github.com/KDE/plasma-workspace/blob/master/wallpapers/image/imagepackage/metadata.json)与[入口类型](https://github.com/KDE/plasma-workspace/blob/master/wallpapers/image/imagepackage/contents/ui/main.qml)，未复制其 GPL 实现）。导出器固定模板和验证后的 QML 常量数据，不接受包内 .qml/.js、shell 或 shader，图像缩至最多 2560×1440。静态默认、动效及热点 opt-in。渲染面和 hotspot 共用中心裁切映射；最多 8 粒子，50/83/200 ms 三档更新时钟，root/window 不可见/最小化时停止；**不能保证真实窗口遮挡、电池、锁屏事件已正确探测**，后续需要原生会话信号与资源实测。热点只允许 1.3 已有 action，light 可改变本地日夜，其他动作只显示提示；尚未接入真正的 app launcher。默认不抢点击，启用后的 desktop 图标/Widget 行为需实机测试。
 
 下一步让已选择的固定 QML 插件由可回滚 adapter 管理，而不是编辑系统文件。Panel 交给原生 style 和逐项设置。KWin effect / Window Decoration 后做，不能因插件异常使窗口管理不可用。
 
@@ -53,7 +53,7 @@ Hyprland 原生 [hyprpaper](https://wiki.hypr.land/hypr-ecosystem/user/hyprpaper
 
 **当前导出安全边界**：KDE+SDDM QML 背景是优先方向。已导出共享 SceneSurface 的 GreeterBackground.qml（不接收键盘、认证、真实账号，热点始终禁用）和独立 Qt Quick Preview.qml。只演示背景、昼夜、动效；无 Main.qml SDDM 入口、metadata.desktop 或系统安装器，不是可以被误选的生产 login theme。HTML 工作室另有完全离线的登录外观示意，故意不提供密码输入控件。
 
-下一步只在 disposable VM 的 SDDM 样本主题 test mode 中接入独立背景 component，并保留系统原生登录控件。 [SDDM THEMING.md](https://github.com/sddm/sddm/blob/develop/docs/THEMING.md)描述 QtQuick 与测试， [KDE 登录说明](https://develop.kde.org/docs/plasma/#login-screen-sddm)提供测试模式示例。不同 Qt 版本/发行版命令名字和参数有差异，以实际 greeter binary --help 核实 test-mode；用户控制的测试不运行真实登录动作。背景从本机已验证资产加载，不接触系统用户 HOME、凭据、输入焦点和真实用户列表。
+已实现独立 `apps sddm-lab`：临时生成无认证 Main.qml/metadata.desktop，只走真实 Qt6 greeter --test-mode 离屏，验证图像加载与动画前进。导出目录本身仍不能直接成为生产 SDDM 主题。下一步在独立 VM 的 stock SDDM 样本主题 test mode 中保留原生登录控件，测试兼容性。 [SDDM THEMING.md](https://github.com/sddm/sddm/blob/develop/docs/THEMING.md)描述 QtQuick 与测试， [KDE 登录说明](https://develop.kde.org/docs/plasma/#login-screen-sddm)提供测试模式示例。不同 Qt 版本/发行版命令名字和参数有差异，以实际 greeter binary --help 核实 test-mode；用户控制的测试不运行真实登录动作。背景从本机已验证资产加载，不接触系统用户 HOME、凭据、输入焦点和真实用户列表。
 
 真实部署的准入条件：**用户另行明确授权、管理员亲自确认，且实际机器使用支持版本 SDDM**。资产必须放专用可供 greeter system user 读取目录，不暴露私密文件。只能安装维护者审核的固定 renderer，保留原生认证、会话选择、无障碍/电源控件，不替换发行版 stock theme 或共享系统 resource。不修改 PAM、polkit、自动登录、锁屏、磁盘解密或电源管理。先记原主题、确认 TTY/VM 快照恢复办法，并在 VM 测试主题失败仍可登录；另行设计最小权限、固定路径/摘要校验的安装器。**本分支没有 root 部署、登录管理器重启或生产认证变更命令。** GDM 原生动效暂不承诺。
 
@@ -64,7 +64,10 @@ Hyprland 原生 [hyprpaper](https://wiki.hypr.land/hypr-ecosystem/user/hyprpaper
 - archive.py：白名单成员、格式/大小/散列与图像校验。
 - palette.py / studio.html：本地双配色 draft、编辑、预览、重新打包及纯主题导出。scene.palette/1 不是新 pack 版本；recolor 只把明确选定一套写回合法 v1 包。
 - native_export.py / native/：固定 renderer 生成器，导出声明式素材+可信 QML；Plasma/UI 与独立 greeter-background 实验台分开。下一阶段增设独立 renderer backend。
-- adapter registry：probe → plan → apply → verify → undo；已有 GNOME desktop 与 Chrome，Plasma 6/Hyprland 后续接入，app adapter 独立。
+- app_registry.py / app_formats.py：版本化 `scene.adapter/1`、桌面项与配置候选只读发现、语义色板映射、公开主题接口。未知应用通过明确选择的现有 JSONC/TOML/INI 颜色字段声明映射，拒绝任意代码、任意文件。
+- app_transactions.py：精确计划摘要、私有且耐久 journal、原子单文件写入/read-back、逆序恢复、受管字段冲突保护与保留独立手工改动。
+- app_exports.py：十种纯原生格式导出；app_dashboard.py：真实计划或隔离 fixture 的离线控制台；sddm_lab.py：独立无认证真实 greeter test mode。
+- 独立 GNOME desktop 与 Chrome 适配仍使用原事务；Plasma 6 桌面和 Hyprland 实际安装/运行控制后续接入。
 - 私有事务 journal + 内容地址缓存；未来为新 backend 增加 backend id、version、scope 记录，禁止跨环境混用。
 - greeter 独立设计/export 权限层，不直接从用户会话部署。
 
@@ -72,11 +75,11 @@ Hyprland 原生 [hyprpaper](https://wiki.hypr.land/hypr-ecosystem/user/hyprpaper
 
 **内容、互动和资源治理**：现有 palette 五色、热点动作、日夜图、appearance 映射到固定 renderer。未来的 3D/动效先定义有限的 v2 schema，不接收任意第三方 WebGL shader、QML、JS、URL、shell 命令或系统设置；只加载内置审核 scene type 和有限大小、格式、像素/网格数的授权资产。用户可按项禁止或绑定动作，真实应用入口只来自本地明确配置白名单，未授权则示意。渲染与 hit-test 共用坐标变换，非热点不拦截输入。整套系统不能收集全局按键/鼠标或密码、剪贴板，不自动联网，不提供 root 常驻进程。
 
-资源目标需实际测量：正常可见 30fps 上限、低电量 15fps 或静态、锁屏/休眠/桌面隐藏停止，尊重减少动效。当前实验插件实际固定 83 ms 的更新时钟（约 12Hz），默认关闭，未实现电池/真实遮挡判定；下一步接入桌面信号，若无可靠能力就采取保守 static fallback。多屏拔插、缩放、surface configure、锁屏信号需验证。限制 GPU texture/解码尺寸、动画数量、CPU/GPU budget；不宣称未经实测的功耗，renderer 崩溃时原系统墙纸可恢复。
+资源目标需实际测量：正常可见 30fps 上限、低电量 15fps 或静态、锁屏/休眠/桌面隐藏停止，尊重减少动效。当前实验插件实际按质量档选择 200/83/50 ms 更新时钟（5/12/20Hz），默认关闭，未实现电池/真实遮挡判定；下一步接入桌面信号，若无可靠能力就采取保守 static fallback。多屏拔插、缩放、surface configure、锁屏信号需验证。限制 GPU texture/解码尺寸、动画数量、CPU/GPU budget；不宣称未经实测的功耗，renderer 崩溃时原系统墙纸可恢复。
 
 **事务**：复用 engine.apply/undo，真实部署之前 plan 先列前后键/文件与权限，逐项确认后写入；持久化 journal、版本和受管内容摘要，读回验证，断电恢复逆序执行。若现值与计划后的值不匹配，保留用户改动并报告冲突。还原未设置键与原始值的语义差异；不删除未知数据。不同 backend/scope/user 的事务不混用，不因整个主题卸载而修改 greeter。
 
-**应用**：Chrome 原有生成器、Kitty 双配色配置与 VS Code 纯主题 extension 已提供导出；需用户主动加载。后续 Kitty/Ghostty/Alacritty 独立颜色文件、VS Code/Cursor 声明式颜色主题、Konsole .colorscheme 做逐应用适配。写入需版本/格式验证，尽量修改受管单行/include 或单个 JSON key，保留字体、shell、快捷键、API 配置和个人文件，不整体覆盖。背景无法通过公开 API实现则保留手动配置/示意，不注入 CDP 或补丁官方二进制。KDE Color Scheme/Omarchy bundle 经现有主题管理器导入，不盲用系统目录。
+**应用**：Chrome 原有生成器、Kitty 双配色配置与 VS Code 纯主题 extension 已提供导出；需用户主动加载。当前已实现 Kitty/Ghostty 固定颜色区块、Alacritty TOML、VS Code/VSCodium/Cursor JSONC、Foot 双模式及旧版 INI，Konsole/KDE/GTK3/Waybar/Neovim 原生格式导出；见 [通用适配器](APP_ADAPTERS.md)。写入需版本/格式验证，尽量修改受管单行/include 或单个 JSON key，保留字体、shell、快捷键、API 配置和个人文件，不整体覆盖。背景无法通过公开 API实现则保留手动配置/示意，不注入 CDP 或补丁官方二进制。KDE Color Scheme/Omarchy bundle 经现有主题管理器导入，不盲用系统目录。
 
 ## 5. 顺序和验证矩阵
 
@@ -84,8 +87,8 @@ Hyprland 原生 [hyprpaper](https://wiki.hypr.land/hypr-ecosystem/user/hyprpaper
 |---|---|---|
 |P0 当前分支|GNOME 静态、Chrome、色板 Studio、Kitty/VS Code 导出、能力提示|独立 CLI；v1 校验；新文件不改原包或应用；对比度≥4.5；事务|
 |P1 当前实验源码→实机|Plasma 6 WallpaperItem 插件，原生 desktop、局部热区、日夜/动效；共享 Qt Quick offscreen 已验证|在 VM Wayland 选择/卸载插件，验证多个输出/缩放/crop/点击穿透/Widget/图标，关闭后无工具残留，原墙纸恢复|
-|P2 Plasma 色彩/面板与 app adapter|KColorScheme/Style，逐应用独立主题文件|不改既有布局、快捷键、认证；回读、冲突、回滚验证|
-|P3 当前背景实验台→SDDM 测试|固定组件嵌入样本主题的 test-mode|VM 非真实账号、键盘/无障碍、多屏/高 DPI、动效与失败回退；无系统认证改动|
+|P2 已实现可扩展 app adapter 与 KColorScheme 导出；真实面板后续|受管颜色字段、独立主题文件、验证/撤销|不改既有布局、快捷键、认证；回读、冲突、回滚验证|
+|P3 已完成 SDDM 离屏 test-mode→VM|固定组件临时测试主题，不接触认证|VM 非真实账号、键盘/无障碍、多屏/高 DPI、动效与失败回退；无系统认证改动|
 |P4 Hyprland + GNOME 动态|受版本约束的 layer-shell 与 Shell user extension|实际 compositor 协议、局部 input region、无键盘焦点、Shell 启停与锁屏停机、资源评估|
 |P5 3D World|内置原始 scene renderer 与固定参数|本地预览可交互，预算和降级、GPU/CPU 实测后再接宿主|
 

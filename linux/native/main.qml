@@ -13,6 +13,7 @@ WallpaperItem {
         anchors.fill: parent
         night: wallpaper.configuration.Look === 2 ||
                (wallpaper.configuration.Look === 0 && wallpaper.systemNight)
+        quality: wallpaper.configuration.Quality
         motionEnabled: wallpaper.configuration.Motion === true
         hotspotsEnabled: wallpaper.configuration.Hotspots === true
         onActionPreview: function(action) {
