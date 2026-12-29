@@ -183,7 +183,11 @@ struct Landing:View {
                 Button("卸载景匣…"){m.uninstall()}
             }.font(.system(size:12)).foregroundStyle(.secondary).padding(.horizontal,36).frame(height:90)
         }.background(ink).buttonStyle(.plain)
-            .sheet(isPresented:$automation){AutomationPanel()}
+            .sheet(isPresented:$automation,onDismiss:{m.refresh();update()}){
+                AutomationPanel(themeVideo:saver.flatMap{ entry in
+                    entry.saverKey.map{LockVideoSource(name:entry.name,key:$0)}
+                })
+            }
             .onChange(of:m.editor?.id){_,id in if id==nil{modified=false;update()}}
             .onReceive(DistributedNotificationCenter.default().publisher(for:Skin.changed)
                 .debounce(for:.milliseconds(250),scheduler:RunLoop.main)){_ in update()}

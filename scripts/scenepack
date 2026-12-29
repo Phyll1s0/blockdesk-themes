@@ -14,9 +14,14 @@ case "${1:-help}" in
   scenepack demo                             预览内置的潮汐电台
   scenepack plan 文件.scenepack               查看在这台 Mac 上会改什么
   scenepack apply 文件.scenepack --only finder terminal
+  scenepack apply 文件.scenepack --native-lock --only lock  用包内视频作 macOS 27 的锁屏和系统墙纸
   scenepack status                           查看桌面动画状态
   scenepack tune --look night --style bubbles 只调整指定的桌面效果
   scenepack tune --help                      查看外观、浮光和动效选项
+  scenepack wallpaper status                 核对系统锁屏动画和独立屏保
+  scenepack wallpaper add --clip 名称 视频   当前账户使用无声 MOV 或 MP4 锁屏
+  scenepack wallpaper select 视频编号        切换已添加的锁屏动画
+  scenepack wallpaper restore                恢复原墙纸，保留视频
   scenepack history                          查看可撤销的导入
   scenepack undo 记录编号                    撤销最近一次导入
   scenepack uninstall --dry-run              预览卸载范围

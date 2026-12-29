@@ -14,7 +14,7 @@ typealias ViewState<Value> = SwiftUI.State<Value>
 let accent=Color.green,ink=Color.black
 struct Failure:Error{init(_ message:String){}}
 func run(_ args:[String]) throws -> Data{
-    precondition(args==["saver-preview","demo"])
+    precondition(args==["saver-preview","demo"] || args==["wallpaper","preview","demo"])
     return try JSONEncoder().encode(["movie":CommandLine.arguments[1]])
 }
 @MainActor func findPlayer(_ view:NSView)->AVPlayer?{
@@ -24,8 +24,8 @@ func run(_ args:[String]) throws -> Data{
 MainActor.assumeIsolated {
     let app=NSApplication.shared
     app.setActivationPolicy(.prohibited)
-    for _ in 0..<2 {
-        let host=NSHostingView(rootView:MoviePreview(name:"潮汐电台",key:"demo"))
+    for gallery in [false,true] {
+        let host=NSHostingView(rootView:MoviePreview(name:"潮汐电台",key:"demo",aerial:gallery))
         let win=NSWindow(contentRect:NSMakeRect(0,0,760,510),styleMask:.borderless,backing:.buffered,defer:false)
         win.isReleasedWhenClosed=false
         win.contentView=host
@@ -49,7 +49,7 @@ MainActor.assumeIsolated {
         RunLoop.current.run(until:Date().addingTimeInterval(0.3))
         guard player.rate==0 else{print("FAIL stop");exit(1)}
     }
-    print("PASS · screen saver preview plays muted, closes and reopens")
+    print("PASS · screen saver and lock gallery previews play muted and stop when closed")
 }
 SWIFT
 swiftc -swift-version 5 "$tmp/main.swift" pack/Movie.swift -o "$tmp/player"

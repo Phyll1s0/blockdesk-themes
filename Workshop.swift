@@ -83,6 +83,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var previous:NSRunningApplication?
     private let ws=NSWorkspace.shared
     private var quiet:Bool{ws.accessibilityDisplayShouldReduceMotion}
+    private var gate=GateLatch()
     private var sleepReasons=Set<Notification.Name>()
     private var motionEnabled:Bool{LiveDesign.value.appearance.enabled}
     private let menu=NSMenu()
@@ -119,6 +120,12 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         if canUpdateBackdrop && CommandLine.arguments.contains("--match-menu"){prefs.set(true,forKey:"MatchMenuBackdrop")}
         if canUpdateBackdrop && !matchMenu{backdrop.restore()}
         ws.notificationCenter.addObserver(self,selector:#selector(sessionEnding),name:NSWorkspace.willPowerOffNotification,object:nil)
+        if canUpdateBackdrop{
+            for event in [GateLatch.lock,GateLatch.unlock]{
+                DistributedNotificationCenter.default().addObserver(self,selector:#selector(lockChanged(_:)),
+                    name:event,object:nil,suspensionBehavior:.deliverImmediately)
+            }
+        }
         bindHotKeys()
         DistributedNotificationCenter.default().addObserver(self,selector:#selector(changedSkin(_:)),name:Skin.changed,object:nil)
         DistributedNotificationCenter.default().addObserver(self,selector:#selector(reportMotion(_:)),name:DesktopMotion.request,object:nil)
@@ -194,7 +201,10 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             do{selectSkin(try Skin.read(file))}catch{warn(error.localizedDescription)}
         }
     }
-    @objc private func sessionEnding(){loggingOut=true;backingJob?.cancel()}
+    @objc @MainActor private func sessionEnding(){
+        loggingOut=true;backingJob?.cancel()
+        gate=GateLatch();GatePlayback.shared.stop()
+    }
     private func syncNative(){
         guard let item=status else{return}
         nativeMenu.sync(item,enabled:themedNative && !paused,workshopVisible:!headers.isEmpty)
@@ -423,6 +433,29 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
     }
+    @objc private func lockChanged(_ note:Notification){
+        guard Thread.isMainThread else{
+            DispatchQueue.main.async{[weak self] in self?.lockChanged(note)}
+            return
+        }
+        MainActor.assumeIsolated{handleLockEvent(note.name)}
+    }
+    @MainActor private func handleLockEvent(_ event:Notification.Name){
+        guard event==GateLatch.lock || gate.armed else{return}
+        let info=ProcessInfo.processInfo
+        let conserve=info.isLowPowerModeEnabled || [.serious,.critical].contains(info.thermalState)
+        let enabled=canUpdateBackdrop && !paused && !loggingOut && !quiet && !conserve && motionEnabled && GateSettings.enabled
+        let show=gate.observe(event,session:GateSession.current,enabled:enabled)
+        if event==GateLatch.lock{
+            GatePlayback.shared.stop()
+            // Warm the pipeline while locked. No window is created here.
+            if gate.armed{GatePlayback.shared.prepare()}
+        }else if show && sleepReasons.isEmpty{
+            GatePlayback.shared.play(on:screens,prepared:true)
+        }else{
+            GatePlayback.shared.stop()
+        }
+    }
     @objc private func screenActivity(_ note:Notification) {
         switch note.name {
         case NSWorkspace.didWakeNotification:sleepReasons.remove(NSWorkspace.willSleepNotification)
@@ -436,6 +469,12 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard Thread.isMainThread else{DispatchQueue.main.async{[weak self] in self?.motion()};return}
         guard let world=world,let win=mainWindow else{return}
         let info=ProcessInfo.processInfo,reduce=quiet
+        if paused || reduce || !motionEnabled || !sleepReasons.isEmpty{
+            MainActor.assumeIsolated{
+                if GatePlayback.shared.playing{GatePlayback.shared.stop()}
+            }
+            if paused || reduce || !motionEnabled{gate=GateLatch()}
+        }
         if reduce && !world.reduce{world.hover(-1)}
         world.reduce=reduce
         world.motionState=DesktopMotion.state(enabled:motionEnabled,reduced:reduce,
@@ -447,7 +486,14 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let id=note.object as? String,UUID(uuidString:id) != nil else{return}
         // A status probe may arrive before the cross-process change notification.
         syncMotion(note)
-        guard let report=world?.motionReport,let data=try? JSONEncoder().encode(report) else{return}
+        guard var report=world?.motionReport else{return}
+        if canUpdateBackdrop && Thread.isMainThread {
+            report.unlockGate=GateSettings.enabled
+            if report.unlockGate==true{
+                report.gateFrames=MainActor.assumeIsolated{GatePlayback.shared.presentedFrames}
+            }
+        }
+        guard let data=try? JSONEncoder().encode(report) else{return}
         DistributedNotificationCenter.default().postNotificationName(DesktopMotion.response,object:id,
             userInfo:["report":data],deliverImmediately:true)
     }
@@ -888,6 +934,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     func applicationWillTerminate(_ notification:Notification){
         paused=true;present=false
+        GatePlayback.shared.stop()
         syncHeader()
         cabinet?.close();mainWindow?.orderOut(nil)
         rails.forEach{$0.hide()}

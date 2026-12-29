@@ -15,12 +15,13 @@ private let symbol=["desktop":"macwindow","finder":"folder","terminal":"terminal
 struct Item:Decodable,Identifiable {
     let key,name,status,detail:String
     let image,folder,designFile:String?
-    let userSaver,start:Bool?
+    let userSaver,nativeLock,start:Bool?
     let gallery:[String]?
     let size:Int
     var id:String{key}
     var label:String{
         if key=="chrome" && status=="same" {return folder==nil ? "素材匹配":"已生成"}
+        if nativeLock==true && status=="same" {return "已选用"}
         if userSaver==true && status=="same" {return "已安装"}
         return ["ready":"可导入","same":"已就位","blocked":"不可用","manual":"需设置"][status] ?? status
     }
@@ -30,7 +31,7 @@ struct Plan:Decodable{
     let name,version,id,digest,author,license:String
     let rows:[Item]
 }
-struct Recent:Decodable,Identifiable{let id,name,state:String;let keys:[String];let admin:Bool;let chromeKey,saverKey:String?}
+struct Recent:Decodable,Identifiable{let id,name,state:String;let keys:[String];let admin:Bool;let chromeKey,saverKey:String?;let nativeLock:Bool?}
 struct ResultInfo:Decodable{
     let message,error:String?
     let folders,preserved:[String]?
@@ -152,7 +153,7 @@ private func fresh() throws ->URL{
             do{
                 let tmp=try fresh()
                 let p=try await Task.detached{
-                    do{return try JSONDecoder().decode(Plan.self,from:run(["plan",u.path,"--thumbs",tmp.path]))}
+                    do{return try JSONDecoder().decode(Plan.self,from:run(["plan",u.path,"--thumbs",tmp.path]+LockGallery.flags))}
                     catch {try? fs.removeItem(at:tmp);throw error}
                 }.value
                 clearCache();cache=tmp;current=u;plan=p
@@ -179,21 +180,23 @@ private func fresh() throws ->URL{
     func apply(){
         guard let p=plan,let file=current,!selected.isEmpty,selected.isSubset(of:ready) else{return}
         let keys=p.rows.filter{selected.contains($0.key)}.map{$0.key}
-        let elevated=p.rows.contains{$0.key=="lock" && keys.contains("lock") && $0.userSaver != true}
+        let native=keys.contains("lock") && p.rows.contains{$0.key=="lock" && $0.nativeLock == true}
+        let elevated = !native && p.rows.contains{$0.key=="lock" && keys.contains("lock") && $0.userSaver != true}
         var text=p.rows.filter{keys.contains($0.key)}.map{$0.name}.joined(separator:"、")
         if keys.contains("desktop") && p.rows.contains(where:{$0.key=="desktop" && $0.start==true}){
             text+="\n\n将启动景匣桌面，运行时默认隐藏系统 Dock。可在景匣首页停止并恢复。"
         }
         if elevated{text+="\n\n会备份并替换共享航拍「红杉国家公园日出」，影响本机使用它的账户。请只在系统终端的 Password 提示处授权。"}
-        if keys.contains("lock") && !elevated{text+="\n\n只为当前账户安装屏保，保留现有选择。可在系统设置中切换。"}
+        if native{text+="\n\n将为当前账户设置动态系统墙纸，锁屏时播放。保留独立屏保、空闲计时和密码设置。可以撤销。"}
+        else if keys.contains("lock") && !elevated{text+="\n\n只为当前账户安装屏保，保留现有选择。可在系统设置中切换。"}
         if keys.contains("chrome"){text+="\n\n将生成 Chrome 文件。导入后可用安装助手逐项加载。"}
         guard confirm("导入「"+p.name+"」的 "+String(keys.count)+" 项？",text,"导入") else{return}
-        execute(["apply",file.path,"--expect",p.digest,"--only"]+keys,admin:elevated)
+        execute(["apply",file.path,"--expect",p.digest]+(native ? ["--native-lock"]:[])+["--only"]+keys,admin:elevated)
     }
     func undo(){
         guard let latest=history.first else{return}
         let admin=latest.admin
-        var text=latest.keys.compactMap{$0=="lock" && !admin ? "动态屏保":kindNames[$0]}.joined(separator:"、")
+        var text=latest.keys.compactMap{$0=="lock" && !admin ? (latest.nativeLock==true ? "锁屏动画":"动态屏保"):kindNames[$0]}.joined(separator:"、")
         if admin{text+="\n恢复共享航拍时可能需要在系统终端授权。"}
         if latest.keys.contains("chrome"){text+="\n如果已加载 Chrome 组件，请先在浏览器移除。撤销会收回本地目录。"}
         guard confirm("撤销最近一次「"+latest.name+"」导入？",text,"撤销") else{return}

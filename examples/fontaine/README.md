@@ -24,7 +24,15 @@ mkdir -p .build
 bash examples/fontaine/build.sh Local/Fontaine .build/fontaine
 ```
 
-需要安装时，在景匣中打开生成的 `Fontaine.scenepack`，勾选所需组件。景匣自带桌面和 Dock。Chrome 导出后按[浏览器步骤](../../docs/chrome.md)启用。原生航拍组件只支持已配置对应航拍的 macOS 15。景匣 1.3 可在 macOS 27 安装单段日景屏保。如需分时切换，可选用[独立屏幕保护程序](screensaver/README.md)，不会更改登录验证。
+需要安装时，在景匣中打开生成的 `Fontaine.scenepack`，勾选所需组件。景匣自带桌面和 Dock。Chrome 导出后按[浏览器步骤](../../docs/chrome.md)启用。在 macOS 27 上，用景匣 1.4 勾选「锁屏动画」，按锁屏键就能看到包里的视频。此项会同时更换当前账户的系统墙纸。
+
+白昼、黄昏、夜晚三段都有时，从「自动化与锁屏 → 更换 → 选择视频」一次加入三段，点缩略图选定按锁屏键时看的那一段。也可以用下面的命令把三段加入图库，先用夜晚。
+
+```sh
+scenepack wallpaper add --clip 白昼 login/day.mp4 --clip 黄昏 login/dusk.mp4 --clip 夜晚 login/night.mp4 --pick 3
+```
+
+想在解锁后看门打开，先点「解锁开门」旁的「预览」。喜欢再开开关。想让空闲屏保随时间变化，可选用[独立屏幕保护程序](screensaver/README.md)。这些设置都保留系统验证。
 
 ## 在景匣里调枫丹
 

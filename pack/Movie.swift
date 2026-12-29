@@ -21,15 +21,16 @@ private struct SilentMovie:NSViewRepresentable {
 }
 struct MoviePreview:View{
     let name:String,key:String
+    var aerial=false
     private struct Clip:Decodable{let movie:String}
     @Environment(\.dismiss) private var dismiss
     @ViewState private var player:AVQueuePlayer?
     @ViewState private var loop:AVPlayerLooper?
-    @ViewState private var message="正在检查屏保文件…"
+    @ViewState private var message="正在检查视频文件…"
     var body:some View{
         VStack(spacing:16){
             HStack{
-                Text(name+"  ·  屏保预览").font(.title3).bold().lineLimit(1)
+                Text(name+(aerial ? "  ·  锁屏视频预览":"  ·  屏保预览")).font(.title3).bold().lineLimit(1)
                 Spacer()
                 if let player {
                     TimelineView(.periodic(from:.now,by:1)){_ in
@@ -49,14 +50,15 @@ struct MoviePreview:View{
                 if let player{SilentMovie(player:player)}
                 else{Text(message).foregroundStyle(.secondary).padding()}
             }.frame(width:704,height:396).clipShape(RoundedRectangle(cornerRadius:14))
-            Text("这里只播放主题包里的无声视频。Mac 不会锁定，开机验证保持不变。").foregroundStyle(.secondary)
+            Text("仅预览这段无声视频。不会锁定 Mac，也不会更换墙纸或屏保。").foregroundStyle(.secondary)
         }.padding(22).background(ink).preferredColorScheme(.dark)
         .task{
             do{
-                let id=key
-                let clip=try await Task.detached{try JSONDecoder().decode(Clip.self,from:run(["saver-preview",id]))}.value
-                let asset=AVURLAsset(url:URL(fileURLWithPath:clip.movie))
-                guard try await asset.load(.isPlayable) else{throw Failure("无法播放这段屏保视频。")}
+                let request=aerial ? ["wallpaper","preview",key]:["saver-preview",key]
+                let clip=try await Task.detached{try JSONDecoder().decode(Clip.self,from:run(request))}.value
+                let asset=AVURLAsset(url:URL(fileURLWithPath:clip.movie),options:[
+                    AVURLAssetReferenceRestrictionsKey:AVAssetReferenceRestrictions.forbidAll.rawValue])
+                guard try await asset.load(.isPlayable) else{throw Failure("无法播放这段视频。")}
                 try Task.checkCancellation()
                 let queue=AVQueuePlayer()
                 queue.isMuted=true
