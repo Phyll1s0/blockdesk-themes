@@ -10,7 +10,7 @@
 
 | 组件 | 当前能做什么 | 限制 |
 |---|---|---|
-| 桌面与 Dock | 景匣自带桌面和 Dock，支持热点、日夜和六项动效设置 | 运行时默认隐藏系统 Dock，停止桌面后恢复 |
+| 桌面与 Dock | 景匣自带桌面和 Dock。每套桌面分别保存动效、热点、五种颜色和 Dock 样式 | 运行时默认隐藏系统 Dock，停止桌面后恢复 |
 | 访达 | 随系统外观切换两张背景，单图自动调整 | 切换仅在当前登录期间生效，不注入 Finder 或加入开机启动 |
 | 终端 | 为默认和启动配置派生新样式，保留字体和 shell | 在新窗口查看，必要时正常重开终端，已有会话保持原样 |
 | Chrome | 生成标签栏主题、新标签页、Google 样式三个本地目录 | 点击[「安装到 Chrome」](../docs/chrome.md)拖入文件夹，或授权后让助手在扩展页代填目录。安装后默认自动隐藏已确认的同款新标签页底栏，可取消勾选。开发者模式、最终选择、网站权限和移除操作由用户决定 |
@@ -19,6 +19,14 @@
 
 无需管理员权限即可用普通组件。只有真正写入共享航拍缓存时，终端会通过系统 sudo 请求一次授权。景匣不接收或保存密码。以后恢复航拍是另一次独立操作。系统隐私权限或 Chrome 许可可能另有提示。
 
+## 先编辑，再导入
+
+打开含桌面的包，选「桌面与 Dock → 编辑这套桌面」。编辑器使用已校验的桌面副本。保存只写本机偏好，导入时按原桌面内容的 SHA-256 取回。仅切换主题不会丢失编辑记录。两处同时修改时，较早打开的窗口会提示重新打开。已安装的主题也可以从首页「编辑桌面」进入。
+
+点「导出桌面包」会生成带有 `appearance` 的新包，只有桌面组件。它保留日夜图、热点、五色、动效、Dock 材质和大小。要保留原包中的其他组件，请把原包和桌面包解到不同目录，将新版 `desktop/scene.json` 复制到原包的解包目录，再执行 `build` 和 `check`。完整步骤见[主题格式](../skills/scene-pack/references/format.md)。
+
+「自动化与锁屏」是应用设置。macOS 27 支持核对「显示用户名和照片」。点隐藏或恢复后需确认，获得系统设置控制权限后才尝试点击这个开关。遇到系统验证、找不到开关或名称不明确时停下。景匣不处理验证窗口，不改登录方式，不把该选项写入主题包。
+
 ## 创作与开发
 
 从源码根目录执行下列命令。需要 macOS 14 或更新版本、Xcode 命令行工具及 Python 3.9+。本机版是 Apple Silicon 本地签名构建，未做 Apple 公证。其他机器建议从源码编译。在仓库根目录执行 `bash install.sh --with-skill` 安装景匣、命令和创作 Skill。桌面组件随应用构建。
@@ -26,6 +34,7 @@
 ```sh
 bash pack/build.sh /tmp/scene-release
 python3 -B -m unittest discover -s tests -p 'scene_*.py'
+BLOCKDESK_ENGINE="/tmp/scene-release/景匣.app/Contents/Helpers/SceneDesktop.app/Contents/MacOS/Workshop" bash tests/studio.sh
 python3 -B tests/chrome_export.py
 swiftc pack/ChromeState.swift tests/chrome_status.swift -o /tmp/scene-release/chrome-status
 /tmp/scene-release/chrome-status

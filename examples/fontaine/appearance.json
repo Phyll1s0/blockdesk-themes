@@ -1,0 +1,12 @@
+{
+  "enabled": true,
+  "dockSize": 0,
+  "tuning": {
+    "look": "auto",
+    "style": "bubbles",
+    "density": 1.35,
+    "speed": 0.85,
+    "ripple": true,
+    "glow": true
+  }
+}

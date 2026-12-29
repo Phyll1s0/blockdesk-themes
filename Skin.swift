@@ -11,12 +11,14 @@ struct Skin {
         var errorDescription:String?{reason}
     }
     let name:String,scene:String
-    let base:Int,surface:Int,accent:Int,signal:Int,ink:Int
+    var base:Int,surface:Int,accent:Int,signal:Int,ink:Int
     let customImage:NSImage?
-    let targets:[LakePoint]?
+    var targets:[LakePoint]?
     let source:Data
     var tape=false
     var nightImage:NSImage? = nil
+    var appearance=SceneAppearance()
+    var localLight=false
     static let sixth:Skin? = {
         guard let u=Bundle.main.url(forResource:"Sixth",withExtension:"blockskin") else{return nil}
         return try? Skin.read(u)
@@ -34,12 +36,12 @@ struct Skin {
     private static let limit=16*1024*1024
     static func read(_ url:URL)throws -> Skin{
         let attr=try url.resourceValues(forKeys:[.isRegularFileKey,.fileSizeKey])
-        guard attr.isRegularFile==true,(attr.fileSize ?? limit+1) <= limit else{throw Invalid("主题需为不超过 16 MiB 的普通文件")}
+        guard (try? url.resourceValues(forKeys:[.isSymbolicLinkKey]).isSymbolicLink) != true,attr.isRegularFile==true,(attr.fileSize ?? limit+1) <= limit else{throw Invalid("主题需为不超过 16 MiB 的普通文件")}
         return try parse(Data(contentsOf:url))
     }
     static func parse(_ data:Data)throws -> Skin {
         guard data.count<=limit,let json=try JSONSerialization.jsonObject(with:data) as? [String:Any],
-              Set(json.keys).isSubset(of:["format","name","scene","palette","png","nightPng","hotspots","material"]),
+              Set(json.keys).isSubset(of:["format","name","scene","palette","png","nightPng","hotspots","material","appearance"]),
               json["material"] == nil || json["material"] as? String == "alloy" || json["material"] as? String == "tape",
               json["format"] as? String == "blockdesk.skin/1",
               let name=json["name"] as? String, !name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,name.count<=36,
@@ -95,7 +97,14 @@ struct Skin {
                 nightImage=night
             }
         }else if json["png"] != nil || json["nightPng"] != nil {throw Invalid("自带底图请使用 embedded 模式")}
-        return try Skin(name:name,scene:scene,base:color("base"),surface:color("surface"),accent:color("accent"),signal:color("signal"),ink:color("ink"),customImage:image,targets:zones,source:data,tape:json["material"] as? String == "tape",nightImage:nightImage)
+        let appearance:SceneAppearance
+        if let raw=json["appearance"] {
+            guard let value=try? SceneRevision.decode(SceneAppearance.self,JSONSerialization.data(withJSONObject:raw,options:.fragmentsAllowed)),value.valid else{
+                throw Invalid("桌面参数无效，请检查外观、动效和 Dock 大小。")
+            }
+            appearance=value
+        }else{appearance=SceneAppearance()}
+        return try Skin(name:name,scene:scene,base:color("base"),surface:color("surface"),accent:color("accent"),signal:color("signal"),ink:color("ink"),customImage:image,targets:zones,source:data,tape:json["material"] as? String == "tape",nightImage:nightImage,appearance:appearance)
     }
 }
 
@@ -105,9 +114,10 @@ enum SkinStore {
     private static let root=FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0]
         .appendingPathComponent("Blockdesk Workshop/Skins",isDirectory:true)
     private static func file(_ key:String)->URL{root.appendingPathComponent(key+".blockskin")}
+    static var hasSelection:Bool{FileManager.default.fileExists(atPath:file("Active").path)}
     static func get(_ key:String="Active")->Skin?{
         let url=file(key)
-        guard FileManager.default.fileExists(atPath:url.path) else{return nil}
+        guard FileManager.default.fileExists(atPath:url.path),(try? url.resourceValues(forKeys:[.isSymbolicLinkKey]).isSymbolicLink)==false else{return nil}
         if let n=try? url.resourceValues(forKeys:[.fileSizeKey]).fileSize,n<=5,let data=try? Data(contentsOf:url){
             if data==Data("tape".utf8){return Skin.sixth}
             if data==Skin.orbit.source{return .orbit}

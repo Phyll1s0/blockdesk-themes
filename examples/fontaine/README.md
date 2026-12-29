@@ -17,18 +17,28 @@
 
 有可用的无音轨日景视频时，可以先用 `swift pack/encode.swift Local/Fontaine/login/day.mp4 Local/Fontaine/login/sky.mov 1` 生成锁屏素材。没有 `login/sky.mov` 时自动构建四组件包。
 
-在仓库根目录执行以下命令。请用新的输出目录。脚本优先用已安装的 scene-pack 工具，缺少工具时用仓库源码。构建、检查和预览均不会导入。
+在仓库根目录执行以下命令。请用新的输出目录。脚本默认用仓库中的打包工具。若要测试已安装的 1.3 版 Skill，可先设置 `SCENE_PACK_SKILL="$HOME/.codex/skills/scene-pack"`。构建、检查和预览均不会导入。
 
 ```sh
 mkdir -p .build
 bash examples/fontaine/build.sh Local/Fontaine .build/fontaine
 ```
 
-需要安装时，在景匣中打开生成的 `Fontaine.scenepack`，勾选所需组件。景匣自带桌面和 Dock。Chrome 导出后按[浏览器步骤](../../docs/chrome.md)启用。原生航拍组件只支持已配置对应航拍的 macOS 15。景匣 1.2 可在 macOS 27 安装单段日景屏保。如需分时切换，可选用[独立屏幕保护程序](screensaver/README.md)，不会更改登录验证。
+需要安装时，在景匣中打开生成的 `Fontaine.scenepack`，勾选所需组件。景匣自带桌面和 Dock。Chrome 导出后按[浏览器步骤](../../docs/chrome.md)启用。原生航拍组件只支持已配置对应航拍的 macOS 15。景匣 1.3 可在 macOS 27 安装单段日景屏保。如需分时切换，可选用[独立屏幕保护程序](screensaver/README.md)，不会更改登录验证。
+
+## 在景匣里调枫丹
+
+打开生成的包，在「桌面与 Dock」下点「编辑这套桌面」。如果已经在用枫丹，在首页点「编辑桌面」即可。
+
+- **动效** 从[枫丹的气泡参数](appearance.json)开始。密度 135%，速度 85%，跟随系统日夜。可和[海湾的星光](../../demo/harbor/appearance.json)对比。
+- **热点** 拖动钟楼、提灯或桌上的书，拉动四角调范围。切到「本机裁切」，再点「测试点击」。点提灯只预览日夜，点书本只显示访达动作。原始坐标在 [zones.json](zones.json)。
+- **外观** 拿蓝色面板和金色灯光作对照，换 Dock 风格，检查顶栏的文字对比度。
+
+点「保存到此主题」，导入时就会用你设的这套参数。如果正在使用这套桌面，点「保存并应用」。导出只打包桌面，记得为新文件另取名字。
 
 ## 本地演示
 
-在本机打开 `Preview.html`，点「自动导览」即可演示。约 38 秒内依次展示分时天空、桌面热点、昼夜访达、终端、Chrome、相册和两张桌面实景。导览后停留在可交互的桌面。随时点「退出导览」或按 Esc 即可接手当前画面。
+在本机打开 `Preview.html`，点「自动导览」即可演示。约 38 秒内依次展示分时天空、桌面热点、昼夜访达、终端、Chrome、相册和两张桌面实景。加上三张编辑器截图后约 47 秒。导览后停留在可交互的桌面。随时点「退出导览」或按 Esc 即可接手当前画面。
 
 演示页始终标注「景匣 · 本地演示」。窗口和文件列表都是示例，页面没有密码框，不收集输入，不读取用户文稿，不执行终端命令，也不会应用主题。向他人展示前，请检查本地截图中是否有账号、通知或其他个人信息。只展示有权使用的素材，不要把本地演示目录提交到公开仓库。
 
@@ -39,6 +49,15 @@ bash examples/fontaine/build.sh Local/Fontaine .build/fontaine
 ```sh
 mkdir -p Local/Fontaine/preview
 cp .build/fontaine/preview/{工坊-1920,夜晚}.png Local/Fontaine/preview/
+python3 -I -B examples/fontaine/preview.py Local/Fontaine
+```
+
+如需一并演示编辑器，在仓库根目录运行下列命令。它用给定底图绘制三个原生界面，另存一份仅含桌面的主题包。不会读取你的账户、桌面图标或个人窗口。输出包需要一个尚未使用的文件名。
+
+```sh
+bash demo/render_app.sh /Applications/景匣.app "" \
+  Local/Fontaine/preview/编辑-{动效,热点,外观}.png \
+  .build/fontaine/Fontaine.blockskin Local/Fontaine/Fontaine-Studio.scenepack
 python3 -I -B examples/fontaine/preview.py Local/Fontaine
 ```
 
@@ -54,5 +73,6 @@ python3 -I -B examples/fontaine/preview.py Local/Fontaine
 | 点击天空画面 | 进入桌面预览 |
 | H | 显示或隐藏桌面热点 |
 | D | 切换昼夜，访达窗口保持打开，同步切换背景和文字配色 |
+| 编辑器 | 三张截图齐全时显示，用左右方向键看动效、热点和外观。要修改设置，请在景匣 App 里操作 |
 | 桌面实景 | 查看本地渲染的昼间或夜间大图 |
 | Esc | 退出导览，或在手动模式返回上一级 |

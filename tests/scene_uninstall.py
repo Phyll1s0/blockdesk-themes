@@ -140,6 +140,20 @@ class Removal(unittest.TestCase):
         self.assertTrue((self.trash / prefs.name).exists())
         self.assertFalse(self.support.exists())
 
+    def test_scoped_design_cleanup(self):
+        self.install()
+        prefs = self.root / 'Library/Preferences/studio.blockdesk.workshop.plist'
+        prefs.parent.mkdir(parents=True)
+        theme='a'*64
+        record=dict(id=theme,revision="stamp",design={"zones":[]})
+        prefs.write_bytes(plistlib.dumps({'SceneDesignV1.'+theme:archive.dump(record)}))
+        self.assertIn(str(prefs),self.cli("uninstall","--dry-run")["planned"])
+        record["id"]='c'*64
+        prefs.write_bytes(plistlib.dumps({'SceneDesignV1.'+theme:archive.dump(record)}))
+        self.assertNotIn(str(prefs),self.cli("uninstall","--dry-run")["planned"])
+        self.assertTrue(self.cli("uninstall","--yes")["preserved"])
+        self.assertTrue(prefs.exists())
+
     def test_protect_unresolved_dock_settings(self):
         self.install()
         prefs = self.root / 'Library/Preferences/studio.blockdesk.workshop.plist'

@@ -65,7 +65,16 @@ for key in changes:
 try:
     result = subprocess.run([desktop, "--motion-status"], stdin=subprocess.DEVNULL,
                             stdout=subprocess.PIPE, check=True, timeout=8)
-    tuning = json.loads(result.stdout)["tuning"]
+    status = json.loads(result.stdout)
+    tuning = status["tuning"]
+    identity = []
+    if "themeID" in status:
+        import re
+        if not (isinstance(status["themeID"], str) and re.fullmatch("[0-9a-f]{64}", status["themeID"])
+                and isinstance(status["revision"], str)
+                and re.fullmatch("default|[0-9a-fA-F-]{36}", status["revision"])):
+            raise ValueError()
+        identity = [status["themeID"] + ":" + status["revision"]]
     if not (isinstance(tuning, dict) and set(tuning) == {*choices, *limits, *switches}
             and all(tuning[k] in allowed for k, allowed in choices.items())
             and all(type(tuning[k]) in (int, float) and lo <= tuning[k] <= hi for k, (lo, hi) in limits.items())
@@ -75,7 +84,7 @@ except (OSError, subprocess.SubprocessError, KeyError, TypeError, ValueError):
     sys.exit("无法读取当前桌面设置，未保存修改。请检查景匣版本。")
 tuning.update(changes)
 try:
-    os.execv(desktop, [desktop, "--tune", json.dumps(tuning, allow_nan=False)])
+    os.execv(desktop, [desktop, "--tune", json.dumps(tuning, allow_nan=False)] + identity)
 except OSError:
     sys.exit("无法启动景匣桌面组件。")
 PY

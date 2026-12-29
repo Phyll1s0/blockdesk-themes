@@ -37,7 +37,7 @@ with (here / "calls.jsonl").open("a") as f:
     print(json.dumps(args), file=f)
 if args == ["--motion-status"]:
     print((here / "status.json").read_text())
-elif len(args) == 2 and args[0] == "--tune":
+elif len(args) in (2, 3) and args[0] == "--tune":
     print(json.dumps(dict(tuning=json.loads(args[1]), enabled=False, running=False)))
 else:
     sys.exit(91)
@@ -61,6 +61,17 @@ else:
         wanted = dict(self.current, look='night', ripple=True)
         self.assertEqual(json.loads(calls[1][1]), wanted)
         self.assertEqual(json.loads(output), dict(tuning=wanted, enabled=False, running=False))
+
+    def test_current_identity_guards_against_a_theme_switch(self):
+        status=json.loads(self.status.read_text())
+        status.update(themeID="a"*64,revision="default")
+        self.status.write_text(json.dumps(status))
+        calls,_=self.run_tune("--density","1.4")
+        self.assertEqual(calls[1][-1],"a"*64+":default")
+        status["themeID"]="../../not-a-theme"
+        self.status.write_text(json.dumps(status))
+        calls,_=self.run_tune("--density","1.4",expected=1)
+        self.assertEqual(calls,[["--motion-status"]])
 
     def test_all_flags_and_bounds(self):
         for density, speed in [(0.25, 2), (2, 0.5), (1.2, 0.9)]:

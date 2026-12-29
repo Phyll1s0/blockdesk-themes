@@ -1,14 +1,5 @@
 import AppKit
 
-struct LakeApp: Equatable {
-    let id: String
-    let title: String
-    let url: URL
-    var isRunning: Bool
-    var pinned: Bool
-    var active: Bool
-}
-
 /// Read the original Dock once to seed the shelf. All user edits belong to this
 /// app alone. A running copy wins over the stored path when an app is moved.
 final class LakeCatalog {

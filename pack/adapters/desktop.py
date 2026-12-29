@@ -66,6 +66,8 @@ def plan(path):
         if (str(exc)=='请检查主题版本、字段、名称、底图和五个颜色值'
                 and 'nightPng' in json.loads(path.read_bytes()) and version < (0,11)):
             return dict(status='blocked',detail='昼夜双图需要桌面组件 0.11.0+。请更新景匣后重新打开主题包。')
+        if version < (0,13) and 'appearance' in json.loads(path.read_bytes()):
+            return dict(status='blocked',detail='这套桌面包含编辑器动效设置，请先升级到景匣 1.3。')
         raise
     same=ACTIVE.exists() and ACTIVE.read_bytes()==token(path)
     if version >= (0,12):
@@ -75,7 +77,7 @@ def plan(path):
         need(running in ('stopped','running'),'无法确认景匣桌面运行状态。')
         if running=='stopped':
             action='主题已保存，将启动景匣桌面。' if same else '将切换主题并启动景匣桌面。'
-            return dict(status='ready',start=True,detail=action+'运行期间默认自动隐藏系统 Dock，沿用动态桌面偏好。撤销时会退出本次启动的桌面并恢复 Dock。')
+            return dict(status='ready',start=True,detail=action+'运行期间默认自动隐藏系统 Dock，自动读取这套主题的设置。撤销时会退出本次启动的桌面并恢复 Dock。')
         if same:return dict(status='same',detail='景匣桌面正在使用此主题。右键桌面空白处可开关「动态桌面」。')
         return dict(status='ready',detail='将刷新桌面、物件和 Dock。右键桌面空白处可开关「动态桌面」。')
     if same:return dict(status='same',detail='已保存此主题。请手动打开旧版桌面组件，或升级景匣以使用动态桌面。')
@@ -131,4 +133,4 @@ def undo(receipt,backup):
             shutil.copyfile(backup/key,tmp); os.replace(tmp,p)
         else:p.unlink(missing_ok=True)
     need(snapshot()==before,'部分桌面配置未还原')
-    return '已恢复工坊桌面和 Dock。'
+    return '已恢复景匣桌面和 Dock。'

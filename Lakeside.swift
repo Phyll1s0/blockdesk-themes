@@ -1,35 +1,6 @@
 import AppKit
 import QuartzCore
 
-// The coordinates belong to this specific scene plate, in top-left image points.
-struct LakePoint {
-    var item: LakeItem
-    var area: NSRect
-    var title: String
-    init(_ key:LakeItem, _ name:String, _ x:CGFloat,_ y:CGFloat,_ w:CGFloat,_ h:CGFloat){
-        item=key;title=name;area=NSRect(x:x,y:y,width:w,height:h)
-    }
-}
-private let woodTargets:[LakePoint]=[
-    LakePoint(.folder,"访达",130,163,150,123),
-    LakePoint(.chest,"打开木箱",114,306,165,98),
-    LakePoint(.mail,"邮件",122,430,156,76),
-    LakePoint(.terminal,"终端",15,495,191,139),
-    LakePoint(.book,"备忘录",208,574,191,56),
-    LakePoint(.light,"系统外观",308,459,84,115),
-    LakePoint(.desktop,"桌面",54,666,161,73),
-    LakePoint(.downloads,"下载",54,744,158,74)
-]
-
-private let spaceTargets=[LakePoint(.compass,"浏览器",48,86,225,180),
-    LakePoint(.chest,"访达",60,293,184,78),
-    LakePoint(.terminal,"终端",48,393,263,130),
-    LakePoint(.book,"备忘录",199,532,199,45),
-    LakePoint(.light,"系统外观",355,395,116,133),
-    LakePoint(.desktop,"桌面",42,611,289,78),
-    LakePoint(.downloads,"下载",42,698,289,91),
-    LakePoint(.mail,"邮件",1340,122,195,83)]
-
 final class LakeWorld:NSView{
     let skin=Skin.current
     let sourceSize:NSSize
@@ -77,12 +48,16 @@ final class LakeWorld:NSView{
     var motionReport:DesktopMotion.Report {
         let nodes=effects.sublayers ?? []
         let value=nodes.first?.presentation().map{String(format:"%.2f,%.2f,%.2f",$0.position.x,$0.position.y,$0.opacity)} ?? "none"
-        return .init(enabled:DesktopMotion.enabled,running:true,state:motionState.rawValue,layers:nodes.count,sample:value,tuning:tuning)
+        return .init(enabled:LiveDesign.value.appearance.enabled,running:true,state:motionState.rawValue,
+                     layers:nodes.count,sample:value,tuning:tuning,themeID:LiveDesign.snapshot.id,
+                     revision:LiveDesign.snapshot.revision,hotspotCount:lakeTargets.count,
+                     dockSize:LiveDesign.value.appearance.dockSize)
     }
+    var localLight=false {didSet{if oldValue != localLight {refreshLightLabel()}}}
     var previewOnly=false
     var lightActionTitle:String{
         if previewOnly && skin.nightImage == nil{return "系统外观（预览中停用）"}
-        if !previewOnly && tuning.look != .auto {
+        if !previewOnly && (localLight || tuning.look != .auto) {
             if skin.nightImage == nil {return night ? "切换为日间浮光":"切换为夜间浮光"}
             return night ? "只将桌面切到白天":"只将桌面切到夜晚"
         }
@@ -303,7 +278,8 @@ final class LakeWorld:NSView{
             effects.addSublayer(v);pulse(v,4.8+Double(i%4)*0.53,Double(i)*1.61,0.88)
         }
         guard tuning.glow else{return}
-        let center=map(.init(x:346,y:539,width:0,height:0)).origin
+        guard let lampArea=light else{return}
+        let center=NSPoint(x:lampArea.midX,y:lampArea.midY-lampArea.height*0.2)
         let lamp=CAGradientLayer();lamp.type = .radial
         lamp.startPoint=CGPoint(x:0.5,y:0.5);lamp.endPoint=CGPoint(x:1,y:1)
         lamp.colors=[lakeColor(0xffc547,0.47).cgColor,lakeColor(0xff9220,0.14).cgColor,lakeColor(0xff9425,0).cgColor]

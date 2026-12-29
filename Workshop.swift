@@ -84,7 +84,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let ws=NSWorkspace.shared
     private var quiet:Bool{ws.accessibilityDisplayShouldReduceMotion}
     private var sleepReasons=Set<Notification.Name>()
-    private var motionEnabled:Bool{DesktopMotion.enabled}
+    private var motionEnabled:Bool{LiveDesign.value.appearance.enabled}
     private let menu=NSMenu()
     private var wallpaper:NSImage
     private var backLevel:NSWindow.Level{NSWindow.Level(rawValue:Int(CGWindowLevelForKey(.desktopIconWindow))+1)}
@@ -178,7 +178,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             cabinet?.close();cabinet=nil
             rails.forEach{$0.hide()};rails.removeAll()
             wallCache.removeAll()
-            Skin.current=new;wallpaper=scene
+            LiveDesign.select(new);wallpaper=scene
             configure()
             NSLog("Lake theme applied (%@)",new.scene)
         }catch{warn(error.localizedDescription)}
@@ -378,7 +378,8 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             desk.tabLit=false
         }
         view.previewOnly = !canUpdateBackdrop
-        view.tune(DesktopMotion.tuning,systemDark:canUpdateBackdrop ? SystemAppearance.isDark : (world?.night ?? false))
+        view.localLight=LiveDesign.value.localLight
+        view.tune(LiveDesign.value.appearance.tuning,systemDark:canUpdateBackdrop ? SystemAppearance.isDark : (world?.night ?? false))
         view.hit={ [weak self] in self?.use($0) }
         view.context={ [weak self] e,v,k in self?.context(e,v,k) }
         view.clickSky={ [weak self] in
@@ -455,13 +456,24 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc private func syncMotion(_ note:Notification) {
         // Take no configuration from a distributed message. Only read our own preferences.
-        prefs.synchronize()
-        let value=DesktopMotion.tuning
+        let previousDesign=LiveDesign.value
+        do{try LiveDesign.reload()}catch{NSLog("Scene settings: %@",error.localizedDescription);return}
+        let design=LiveDesign.value
+        if design.changesRendering(comparedWith:previousDesign){
+            cabinet?.close();cabinet=nil
+            rails.forEach{$0.hide()};rails.removeAll()
+            wallCache.removeAll()
+            configure()
+            return
+        }
+        let value=design.appearance.tuning
+        world?.localLight=design.localLight
         if let view=world, view.tuning != value {
             let previous=view.night
             view.tune(value,systemDark:canUpdateBackdrop ? SystemAppearance.isDark:view.night)
             if previous != view.night {updateHeaders()}
         }
+        if design.appearance.dockSize != previousDesign.appearance.dockSize{refresh(true)}
         motion()
     }
     private func addMotionSwitch(_ menu:NSMenu) {
@@ -469,8 +481,8 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         let suffix=motionEnabled && state != .playing ? "（"+state.rawValue+"）" : ""
         let item=pick("动态桌面"+suffix,in:menu){[weak self] in
             guard let self=self else{return}
-            DesktopMotion.setEnabled(!self.motionEnabled)
-            self.motion()
+            do{try LiveDesign.update{$0.appearance.enabled.toggle()};self.motion()}
+            catch{self.warn(error.localizedDescription)}
         }
         item.state=motionEnabled ? .on:.off
         item.toolTip="点空白处可荡起涟漪。桌面不可见、低电量或开启「减少动态效果」时自动暂停。"
@@ -602,11 +614,11 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             else{warn("预览模式不会更改系统外观。")}
             return
         }
-        if world.tuning.look != .auto {
+        if world.tuning.look != .auto || world.localLight {
             var next=world.tuning
             next.look=world.night ? .day:.night
             do {
-                try DesktopMotion.setTuning(next)
+                try LiveDesign.update{$0.appearance.tuning=next}
                 world.tune(next,systemDark:SystemAppearance.isDark)
                 updateHeaders()
             } catch {warn(error.localizedDescription)}
@@ -822,13 +834,13 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         let sub=NSMenu()
         let scale=DockScale.current()
         let match=pick("跟随 Mac 程序坞大小",in:sub){[weak self] in
-            self?.prefs.removeObject(forKey:"DockSize");self?.refresh(true)
+            self?.setThemeDockSize(0)
         }
         match.state=scale.followsSystem ? .on:.off
         match.toolTip="使用系统程序坞的图标尺寸，保留景匣桌面的主题、排序和触底显示。"
         sub.addItem(.separator())
         for (name,v) in zip(["小","标准","大","特大"],DockScale.presets){
-            let i=pick(name,in:sub){[weak self] in self?.prefs.set(v,forKey:"DockSize");self?.refresh(true)}
+            let i=pick(name,in:sub){[weak self] in self?.setThemeDockSize(v)}
             if !scale.followsSystem && CGFloat(v)==scale.points{i.state = .on}
         }
         sub.addItem(.separator())
@@ -862,6 +874,10 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.addItem(.separator())
         if !paused{pick("暂停景匣桌面并还原系统 Dock",in:m){[weak self] in self?.pause()}}
         pick("退出景匣桌面并还原系统 Dock",in:m){NSApp.terminate(nil)}
+    }
+    private func setThemeDockSize(_ size:Int){
+        do{try LiveDesign.update{$0.appearance.dockSize=size};refresh(true)}
+        catch{warn(error.localizedDescription)}
     }
     private func toggleLogin(){
         let service=SMAppService.mainApp

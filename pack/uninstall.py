@@ -9,6 +9,7 @@ if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import hashlib
+import json
 import plistlib
 import re
 import secrets
@@ -364,8 +365,17 @@ def _auxiliary(report, preview=False):
                     # Never move pending recovery data, even after a successful exit.
                     if preview:
                         allowed.add('WorkshopDockRestoreV2')
-                need(isinstance(data, dict) and all(k in allowed or
-                     k.startswith(('NS', 'Apple', 'com.apple.')) for k in data), '未知偏好设置')
+                def known_setting(key, value):
+                    if key in allowed or key.startswith(('NS', 'Apple', 'com.apple.')):
+                        return True
+                    if path != desktop or not re.fullmatch(r'SceneDesignV1\.[a-f0-9]{64}', key):
+                        return False
+                    if not isinstance(value, bytes) or len(value) > 16384:
+                        return False
+                    record = json.loads(value)
+                    return (isinstance(record, dict) and set(record) == {'id', 'revision', 'design'}
+                            and record.get('id') == key.split('.')[-1] and isinstance(record['design'], dict))
+                need(isinstance(data, dict) and all(known_setting(k,v) for k,v in data.items()), '未知偏好设置')
             else:
                 entries.extend(_walk(path))
                 known = {'Cache.db', 'Cache.db-shm', 'Cache.db-wal', 'fsCachedData',

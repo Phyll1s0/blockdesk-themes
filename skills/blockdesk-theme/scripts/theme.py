@@ -31,7 +31,7 @@ def validate_image(img):
     return w,h
 
 def validate(data):
-    require(isinstance(data, dict) and set(data) <= {"format","name","scene","palette","png","nightPng","hotspots","material"},
+    require(isinstance(data, dict) and set(data) <= {"format","name","scene","palette","png","nightPng","hotspots","material","appearance"},
             "Unknown theme fields")
     require(data.get("format") == "blockdesk.skin/1", "Unsupported format")
     require(data.get("material","alloy") in ("alloy","tape"),"Expected alloy or tape")
@@ -52,6 +52,17 @@ def validate(data):
             require(night!=day,"Day and night PNGs must be different")
     else:
         require("png" not in data and "nightPng" not in data,"Only embedded scenes include a PNG")
+    if "appearance" in data:
+        appearance=data["appearance"]
+        require(isinstance(appearance,dict) and set(appearance)=={"enabled","dockSize","tuning"} and
+                type(appearance["enabled"]) is bool and type(appearance["dockSize"]) is int and
+                appearance["dockSize"] in (0,42,52,62,72),"Invalid desktop appearance")
+        t=appearance["tuning"]
+        require(isinstance(t,dict) and set(t)=={"look","style","density","speed","ripple","glow"}
+                and t["look"] in ("auto","day","night") and t["style"] in ("mixed","stars","bubbles")
+                and type(t["density"]) in (int,float) and .25<=t["density"]<=2
+                and type(t["speed"]) in (int,float) and .5<=t["speed"]<=2
+                and type(t["ripple"]) is bool and type(t["glow"]) is bool,"Invalid motion settings")
     if "hotspots" in data:
         zones=data["hotspots"]
         require(isinstance(zones,list) and 1<=len(zones)<=16,"Provide 1 to 16 hotspots")
@@ -99,6 +110,7 @@ def main():
     new.add_argument("--png",type=Path)
     new.add_argument("--night-png",type=Path,help="Optional second PNG of the same size, toggled by a light hotspot")
     new.add_argument("--zones",type=Path)
+    new.add_argument("--appearance",type=Path,help="ScenePack 1.3 motion and Dock defaults (JSON)")
     for cmd in ["check","preview","apply"]:
         a=sub.add_parser(cmd)
         a.add_argument("file",type=Path)
@@ -126,6 +138,8 @@ def main():
                 data[key]=base64.b64encode(path.read_bytes()).decode("ascii")
         if args.zones:
             data["hotspots"]=load(args.zones)
+        if args.appearance:
+            data["appearance"]=load(args.appearance)
         encoded=(json.dumps(data,ensure_ascii=False,indent=2)+"\n").encode()
         require(len(encoded)<=LIMIT,"Theme exceeds 16 MiB")
         check(data)

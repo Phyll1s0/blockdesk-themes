@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import stat
 import struct
@@ -249,6 +250,55 @@ class ScenePack(unittest.TestCase):
         self.assertEqual(self.cli("apply", package, "--only", "lock")["changed"], [])
         self.assertNotIn(("apply", "lock"), self.events)
         self.cli("undo", result["transaction"])
+
+    def test_example_appearance_presets_and_invalid_cli_settings(self):
+        root = Path(__file__).resolve().parents[1]
+        tool = root / 'skills/blockdesk-theme/scripts/theme.py'
+        main = runpy.run_path(str(tool))['main']
+
+        def create(dst, name, preset):
+            with patch.object(sys, 'argv', [str(tool), 'new', str(dst), '--name', name,
+                                            '--appearance', str(preset)]), patch.object(sys, 'stdout', io.StringIO()):
+                main()
+
+        for folder, style in [('examples/fontaine', 'bubbles'), ('demo/harbor', 'stars')]:
+            dst = self.root / (style + '.blockskin')
+            preset = root / folder / 'appearance.json'
+            create(dst, style, preset)
+            data = archive.skin(dst)['appearance']
+            self.assertEqual(data, json.loads(preset.read_bytes()))
+            self.assertEqual(data['tuning']['style'], style)
+        bad = self.root / 'bad.json'
+        bad.write_bytes(archive.dump(dict(data, login=True)))
+        dst = self.root / 'bad.blockskin'
+        with self.assertRaises(ValueError):
+            create(dst, 'Bad', bad)
+        self.assertFalse(dst.exists())
+
+    def test_editable_verified_source_and_portable_defaults(self):
+        appearance=dict(enabled=True, dockSize=52, tuning=dict(look="auto",style="bubbles",speed=0.85,
+                        density=1.35,glow=True,ripple=True))
+        scene = dict(format="blockdesk.skin/1", name="Orbit", scene="orbit",
+                     palette=dict(zip(archive.COLORS, ("#020509","#152230","#45FEFB","#B5C1FF","#F9FBFE"))),
+                     appearance=appearance)
+        source=self.root / "design.blockskin"
+        source.write_bytes(archive.dump(scene))
+        packfile=self.root / 'editor.scenepack'
+        self.cli("create",packfile,"--name","Design","--id","edit","--desktop",source)
+        row=self.cli("plan",packfile,"--thumbs",self.root/'preview')["rows"][0]
+        self.assertEqual(Path(row["designFile"]).read_bytes(),source.read_bytes())
+        self.assertNotIn("designFile",self.cli("plan",packfile)["rows"][0])
+        self.assertFalse(self.state.exists())
+        for key,value in (("enabled","yes"),("dockSize",True),("dockSize",53),("dockSize",0.0),
+                          ("localLight",True),("login",True),("tuning",{}),
+                          ("tuning",dict(appearance["tuning"],style="other")),
+                          ("tuning",dict(appearance["tuning"],speed=False)),
+                          ("tuning",dict(appearance["tuning"],glow=1)),
+                          ("tuning",dict(appearance["tuning"],density=0.24)),
+                          ("tuning",dict(appearance["tuning"],ripple="on"))):
+            with self.subTest(key=key,value=value):
+                source.write_bytes(archive.dump(dict(scene,appearance=dict(appearance,**{key:value}))))
+                with self.assertRaises(ValueError): archive.skin(source)
 
     def test_desktop_skin_and_chrome_share_palette_only(self):
         palette = dict(zip(archive.COLORS, ("#020509", "#152230", "#45FEFB", "#B5C1FF", "#F9FBFE")))

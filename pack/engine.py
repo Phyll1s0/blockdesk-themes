@@ -51,6 +51,9 @@ def plan(m,root,keys,thumbs=None):
             image=None
             if k=='desktop':
                 obj=skin(path)
+                scene=thumbs/'verified.blockskin'
+                with scene.open('xb') as f:f.write(path.read_bytes())
+                row['designFile']=str(scene)
                 if obj.get('png'):image=base64.b64decode(obj['png'])
             else:image=path.read_bytes()
             if image:

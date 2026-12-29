@@ -3,11 +3,14 @@ import AppKit
 /// The rail is decorative only. LakeShelf owns hit testing, state and animation.
 /// All coordinates are in AppKit points, with the origin at bottom left.
 struct OrbitRail {
-    private let base = Skin.current.base
-    private let surface = Skin.current.surface
-    private let accent = Skin.current.accent
-    private let signal = Skin.current.signal
-    private let ink = Skin.current.ink
+    private let base,surface,accent,signal,ink:Int
+    init(skin:Skin = .current){
+        base=skin.base
+        surface=skin.surface
+        accent=skin.accent
+        signal=skin.signal
+        ink=skin.ink
+    }
 
     private func path(_ points: [CGFloat], closed: Bool = true) -> NSBezierPath {
         let p = NSBezierPath()

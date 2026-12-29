@@ -24,6 +24,10 @@ if not (folder / 'art/finder-dark.png').is_file():
     html = html.replace('art/finder-dark.png', 'art/finder.png')
 zones = json.loads((here / 'zones.json').read_text(encoding='utf-8'))
 html = html.replace('__ZONES__', json.dumps(zones).replace('<', r'\u003c'))
+editor = ['动效', '热点', '外观']
+if not all((folder / 'preview' / f'编辑-{tab}.png').is_file() for tab in editor):
+    editor = []
+html = html.replace('__EDITOR__', json.dumps(editor))
 dest = folder / 'Preview.html'
 with tempfile.TemporaryDirectory(dir=folder) as tmp:
     staging = Path(tmp) / dest.name

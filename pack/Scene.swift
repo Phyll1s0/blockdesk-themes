@@ -14,7 +14,7 @@ private let kindNames=["desktop":"桌面与 Dock","finder":"访达","terminal":"
 private let symbol=["desktop":"macwindow","finder":"folder","terminal":"terminal","chrome":"globe","lock":"lock.display"]
 struct Item:Decodable,Identifiable {
     let key,name,status,detail:String
-    let image,folder:String?
+    let image,folder,designFile:String?
     let userSaver,start:Bool?
     let gallery:[String]?
     let size:Int
@@ -71,7 +71,18 @@ private func fresh() throws ->URL{
     @Published var note=""
     @Published var error=""
     @Published var history:[Recent]=[]
+    @Published var editor:DesktopArt?
     @Published var assistant:ChromeExport?
+    func editPreview(_ path:String) {
+        guard let cache,busy.isEmpty,editor==nil,assistant==nil,
+              path==cache.appendingPathComponent("verified.blockskin").path else{return}
+        busy="正在打开编辑器"
+        Task{
+            defer{busy=""}
+            do{editor=try await Task.detached{try DesktopArt(file:URL(fileURLWithPath:path))}.value}
+            catch{self.error=error.localizedDescription}
+        }
+    }
     var chrome:ChromeExport? {
         if let plan {
             guard let folder=plan.rows.first(where:{$0.key=="chrome"})?.folder else{return nil}
@@ -86,7 +97,7 @@ private func fresh() throws ->URL{
     var total:Int{plan?.rows.reduce(0){$0+$1.size} ?? 0}
     var ready:Set<String>{Set(plan?.rows.filter{$0.status=="ready"}.map{$0.key} ?? [])}
     func home(){
-        guard busy.isEmpty,assistant==nil,NSApp.mainWindow?.attachedSheet==nil else{return}
+        guard busy.isEmpty,assistant==nil,editor==nil,NSApp.mainWindow?.attachedSheet==nil else{return}
         clearCache();current=nil;plan=nil;selected=[];note=""
     }
     func sample(_ initial:String?=nil){
@@ -96,7 +107,7 @@ private func fresh() throws ->URL{
         load(pack,initial:initial)
     }
     func uninstall(themesOnly:Bool=false){
-        guard busy.isEmpty,assistant==nil,NSApp.mainWindow?.attachedSheet==nil else{return}
+        guard busy.isEmpty,assistant==nil,editor==nil,NSApp.mainWindow?.attachedSheet==nil else{return}
         let flags=themesOnly ? ["--themes-only"]:[]
         busy="正在核对安装记录"
         Task{
@@ -125,7 +136,7 @@ private func fresh() throws ->URL{
         }
     }
     func choose(){
-        guard busy.isEmpty,assistant==nil,NSApp.mainWindow?.attachedSheet==nil else{return}
+        guard busy.isEmpty,assistant==nil,editor==nil,NSApp.mainWindow?.attachedSheet==nil else{return}
         let pane=NSOpenPanel()
         pane.title="选择景匣主题包"
         pane.allowedContentTypes=[UTType(filenameExtension:"scenepack") ?? .data]
@@ -133,7 +144,7 @@ private func fresh() throws ->URL{
         if pane.runModal() == .OK,let u=pane.url{load(u)}
     }
     func load(_ u:URL,keep:Bool=false,initial:String?=nil){
-        guard busy.isEmpty,assistant==nil,NSApp.mainWindow?.attachedSheet==nil else{return}
+        guard busy.isEmpty,assistant==nil,editor==nil,NSApp.mainWindow?.attachedSheet==nil else{return}
         guard u.pathExtension.lowercased()=="scenepack",u.isFileURL else{error="请选择本地 .scenepack 文件。";return}
         busy="正在核对素材和本机状态";error=""
         if !keep {note=""}
@@ -273,6 +284,9 @@ struct Preview:View{
                     Spacer();Text(weight(row.size)).foregroundStyle(.secondary).monospacedDigit()
                 }
                 Text(row.detail).font(.system(size:13)).lineSpacing(3).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true).frame(minHeight:55,alignment:.topLeading)
+                if let design=row.designFile, row.key=="desktop"{
+                    Button{m.editPreview(design)}label:{Label("编辑这套桌面",systemImage:"slider.horizontal.3")}.buttonStyle(.link)
+                }
                 if row.userSaver==true && row.folder != nil{
                     Button("打开墙纸设置，选择屏保"){
                         NSWorkspace.shared.open(URL(string:"x-apple.systempreferences:com.apple.Wallpaper-Settings.extension")!)
@@ -349,6 +363,7 @@ struct Content:View{
                 HStack(spacing:14){ProgressView().controlSize(.small);Text(m.busy)}.padding(26).background(.ultraThickMaterial,in:RoundedRectangle(cornerRadius:18))
             }
         }.frame(width:920,height:600).environment(\.colorScheme,.dark).tint(accent)
+        .sheet(item:$m.editor){DesktopInspector(art:$0)}
         .sheet(item:$m.assistant){ChromeAssistant(theme:$0)}
         .onDrop(of:[UTType.fileURL],isTargeted:$over){ providers in
             guard let first=providers.first else{return false}
@@ -392,7 +407,7 @@ struct Content:View{
         return true
     }
     func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply {
-        m.busy.isEmpty ? .terminateNow:.terminateCancel
+        m.busy.isEmpty && m.editor==nil ? .terminateNow:.terminateCancel
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool{true}
     func applicationWillTerminate(_ n:Notification){m.clearCache()}

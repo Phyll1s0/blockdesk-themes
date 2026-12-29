@@ -16,6 +16,40 @@ if mode=="--login-state" {
     print(service == .enabled ? "enabled":service == .requiresApproval ? "requiresApproval":service == .notFound ? "notFound":"notRegistered")
     exit(0)
 }
+// A verified source may be edited before import. The helper only returns
+// bounded visual data and never copies or replaces the original .blockskin.
+func loadSelection()throws->Skin{
+    if let skin=SkinStore.get(){return skin}
+    guard !SkinStore.hasSelection else{throw Skin.Invalid("当前桌面文件已损坏，请重新导入。")}
+    return .lake
+}
+if ["--design-read","--design-write"].contains(mode){
+    guard args.count==3, geteuid() != 0 else{fail("请指定要编辑的桌面。")}
+    do {
+        let store=SceneProfiles.standard
+        let active=try loadSelection()
+        let skin=args[2]=="active" ? active:try Skin.read(URL(fileURLWithPath:args[2]))
+        let revision:SceneRevision
+        if mode=="--design-read"{
+            revision=try store.load(skin,legacy:skin.source==active.source)
+        }else{
+            let data=FileHandle.standardInput.readData(ofLength:16385)
+            let request=try SceneRevision.decode(SceneRevision.self,data)
+            guard request.id==SceneRevision.key(for:skin) else{throw Skin.Invalid("桌面已经切换，请重新打开编辑器。")}
+            let original=try store.load(skin,legacy:skin.source==active.source)
+            guard original.revision==request.revision else{throw Skin.Invalid("此主题最近已被修改，请重新打开编辑器。")}
+            try store.migrate(active)
+            let migrated=try store.load(skin)
+            guard migrated.revision==original.revision || (original.revision=="default" && migrated.design==original.design) else{
+                throw Skin.Invalid("设置刚刚变化，原有改动未被覆盖。")
+            }
+            revision=try store.update(skin,expected:migrated){$0=request.design}
+            DesktopMotion.notify()
+        }
+        print(String(decoding:try JSONEncoder().encode(revision),as:UTF8.self))
+    } catch{fail(error.localizedDescription)}
+    exit(0)
+}
 // Administrative entry points only address the normal, same-session Workshop app.
 // Its pipe-owned --dock-guard is never stopped independently.
 if ["--host-state","--ensure-desktop","--quit-and-restore","--motion-status","--motion-on","--motion-off","--tune"].contains(mode) {
@@ -77,13 +111,34 @@ if ["--host-state","--ensure-desktop","--quit-and-restore","--motion-status","--
         guard !DockSession.restorePending else{fail("系统 Dock 还原尚未完成。")}
         print("stopped")
     default:
-        if mode == "--tune" {
-            guard args.count == 3 else{fail("请提供一份完整的桌面设置 JSON。")}
-            do { try DesktopMotion.setTuning(.parse(Data(args[2].utf8))) }
-            catch { fail(error.localizedDescription) }
-        } else if mode != "--motion-status" { DesktopMotion.setEnabled(mode=="--motion-on") }
-        var answer=DesktopMotion.Report(enabled:DesktopMotion.enabled,running:!hosts.isEmpty,
-                                        state:hosts.isEmpty ? "未运行":"等待响应",tuning:DesktopMotion.tuning)
+        let local:SceneRevision
+        do{
+            let base=try loadSelection()
+            let store=SceneProfiles.standard
+            if mode=="--motion-status" {
+                local=try store.load(base,legacy:true)
+            }else{
+                guard !elsewhere else{fail("检测到其他桌面版本，请先停止它。")}
+                try store.migrate(base)
+                let current=try store.load(base)
+                if mode=="--tune" {
+                    guard args.count==3 || args.count==4 else{fail("请提供一份完整的桌面设置 JSON。")}
+                    if args.count==4 && args[3] != current.id+":"+current.revision {
+                        fail("主题或动效已变化，请重新执行调节命令。")
+                    }
+                    let tuning=try DesktopMotion.Tuning.parse(Data(args[2].utf8))
+                    local=try store.update(base,expected:current){$0.appearance.tuning=tuning}
+                }else{
+                    if args.count==3 && args[2] != current.id {fail("主题已变化，请重试。")}
+                    local=try store.update(base,expected:current){$0.appearance.enabled=mode=="--motion-on"}
+                }
+                DesktopMotion.notify()
+            }
+        }catch{fail(error.localizedDescription)}
+        var answer=DesktopMotion.Report(enabled:local.design.appearance.enabled,running:!hosts.isEmpty,
+                                        state:hosts.isEmpty ? "未运行":"等待响应",tuning:local.design.appearance.tuning,
+                                        themeID:local.id,revision:local.revision,hotspotCount:local.design.zones.count,
+                                        dockSize:local.design.appearance.dockSize)
         if elsewhere {
             answer.state="其他版本运行中"
         } else if !hosts.isEmpty {
@@ -92,7 +147,8 @@ if ["--host-state","--ensure-desktop","--quit-and-restore","--motion-status","--
             let observer=center.addObserver(forName:DesktopMotion.response,object:probe,queue:.main){ note in
                 if let data=note.userInfo?["report"] as? Data,data.count<=1024,
                    let decoded=try? JSONDecoder().decode(DesktopMotion.Report.self,from:data),
-                   decoded.tuning.valid, DesktopMotion(rawValue:decoded.state) != nil {
+                   decoded.tuning.valid, decoded.themeID==local.id, decoded.revision==local.revision,
+                   DesktopMotion(rawValue:decoded.state) != nil {
                     result=decoded
                 }
             }
@@ -124,10 +180,12 @@ if ["--theme","--check-skin","--apply-skin","--preview","--undo-theme"].contains
         _ = try skin.picture()
         if preview {Skin.current=skin}
         else if mode=="--check-skin"{print("OK",skin.name);exit(0)}
-        else{try SkinStore.choose(skin);print("Selected",skin.name);exit(0)}
+        else{try SceneProfiles.standard.migrate(SkinStore.get() ?? .lake);try SkinStore.choose(skin);print("Selected",skin.name);exit(0)}
     }catch{fail(error.localizedDescription)}
 }else if mode != "--verify" && mode != "--icons"{
-    Skin.current=SkinStore.get() ?? .lake
+    if mode=="--status" || mode.isEmpty || mode=="--desktop" || mode.hasPrefix("--no-system-change") || mode=="--enable-login" {
+        LiveDesign.select(SkinStore.get() ?? .lake)
+    }else{Skin.current=SkinStore.get() ?? .lake}
 }
 if mode=="--finder-folders"{
     guard args.count==3,["on","off"].contains(args[2]) else{fail("使用 --finder-folders on 或 off")}

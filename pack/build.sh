@@ -26,7 +26,7 @@ function copyEngine(){
 }
 copyEngine "$code"
 bash ../demo/sample.sh "$tmp/Tidal-Radio.scenepack"
-cp "$tmp/Tidal-Radio.scenepack" "$res/"
+cp "$tmp/Tidal-Radio.scenepack" "$tmp/Tidal-Radio.blockskin" "$res/"
 cp -X ../demo/art/desktop.png "$res/Harbor.png"
 cp -X ../demo/art/finder-day.png "$res/Daylight.png"
 cp -X ../demo/art/chrome.png "$res/Browser.png"
@@ -38,7 +38,7 @@ swift Icon.swift "$tmp/Scene.iconset"
 iconutil -c icns "$tmp/Scene.iconset" -o "$res/Scene.icns"
 target="$(uname -m)-apple-macosx14.0"
 cp Scene.swift "$tmp/main.swift"
-swiftc -target "$target" -swift-version 5 "$tmp/main.swift" Landing.swift Tuning.swift ../DesktopMotion.swift Chrome*.swift -o "$bin/Scene" & sp=$!
+swiftc -target "$target" -swift-version 5 "$tmp/main.swift" Landing.swift Tuning.swift Studio*.swift Movie.swift Automation.swift ../{DesktopMotion,SceneDesign,Skin,DockDrawing,OrbitRail,TapeRail,HeaderArt}.swift Chrome*.swift -o "$bin/Scene" & sp=$!
 swiftc -target "$target" -O -swift-version 5 adapters/finder.swift -o "$code/adapters/finder-host" & fp=$!
 swiftc -target "$target" -O -swift-version 5 adapters/terminal.swift -o "$code/adapters/terminal-helper" & tp=$!
 swiftc -target "$target" -O -swift-version 5 adapters/lockcheck.swift -o "$code/adapters/lock-helper" & lp=$!

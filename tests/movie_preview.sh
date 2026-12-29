@@ -17,12 +17,6 @@ func run(_ args:[String]) throws -> Data{
     precondition(args==["saver-preview","demo"])
     return try JSONEncoder().encode(["movie":CommandLine.arguments[1]])
 }
-struct DesktopArt {let name="Test";let day=NSImage();let night:NSImage?=nil;let light:CGRect?=nil;let colors=Skin()}
-struct DesktopStatus {
-    let running=false,enabled=false,state=""
-    var tuning=DesktopMotion.Tuning()
-    static func command(_ action:String,tuning:DesktopMotion.Tuning)throws -> Self { .init(tuning:tuning) }
-}
 @MainActor func findPlayer(_ view:NSView)->AVPlayer?{
     if let layer=view.layer as? AVPlayerLayer{return layer.player}
     return view.subviews.lazy.compactMap{findPlayer($0)}.first
@@ -37,11 +31,19 @@ MainActor.assumeIsolated {
         win.contentView=host
         host.layoutSubtreeIfNeeded()
         let end=Date().addingTimeInterval(7)
-        while (findPlayer(host)?.currentTime().seconds ?? 0)<0.35 && Date()<end{
+        // currentTime() may be invalid (NaN) while the first item loads.
+        // A negative "< 0.35" check would leave the loop immediately.
+        while Date()<end{
+            if let t=findPlayer(host)?.currentTime().seconds,t.isFinite,t>=0.35{break}
             RunLoop.current.run(until:Date().addingTimeInterval(0.05))
         }
         guard let player=findPlayer(host),player.isMuted,!player.allowsExternalPlayback,
-              player.currentTime().seconds>=0.35 else {print("FAIL playback");exit(1)}
+              player.currentTime().seconds.isFinite,player.currentTime().seconds>=0.35 else {
+            let p=findPlayer(host)
+            print("FAIL playback, player status",p?.status.rawValue as Any,
+                  "time",p?.currentTime().seconds as Any,"item status",p?.currentItem?.status.rawValue as Any)
+            exit(1)
+        }
         win.contentView=nil
         win.close()
         RunLoop.current.run(until:Date().addingTimeInterval(0.3))
@@ -50,5 +52,5 @@ MainActor.assumeIsolated {
     print("PASS · screen saver preview plays muted, closes and reopens")
 }
 SWIFT
-swiftc -swift-version 5 "$tmp/main.swift" pack/Tuning.swift DesktopMotion.swift -o "$tmp/player"
+swiftc -swift-version 5 "$tmp/main.swift" pack/Movie.swift -o "$tmp/player"
 "$tmp/player" "$movie"

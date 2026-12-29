@@ -16,7 +16,7 @@ struct DockScale {
     }
     static func current()->DockScale{
         let value=CFPreferencesCopyAppValue("tilesize" as CFString,"com.apple.dock" as CFString) as? NSNumber
-        return DockScale(manual:UserDefaults.standard.integer(forKey:"DockSize"),system:value?.doubleValue)
+        return DockScale(manual:LiveDesign.value.appearance.dockSize,system:value?.doubleValue)
     }
     static func available(_ width:CGFloat,system:Bool)->CGFloat{
         // Preserve all shortcuts at normal scale on the built-in 1470 pt display.

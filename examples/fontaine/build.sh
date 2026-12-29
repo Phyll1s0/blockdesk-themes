@@ -12,8 +12,8 @@ art="$1/art"
 out="$2"
 theme="$root/skills/blockdesk-theme/scripts/theme.py"
 pack="$root/pack/pack.py"
-if [[ -d "${SCENE_PACK_SKILL:-$HOME/.codex/skills/scene-pack}/scripts/compat" ]]; then
-    skill="${SCENE_PACK_SKILL:-$HOME/.codex/skills/scene-pack}"
+if [[ -n "${SCENE_PACK_SKILL:-}" ]]; then
+    skill="$SCENE_PACK_SKILL"
     theme="$skill/scripts/compat/scripts/theme.py"
     pack="$skill/scripts/pack.py"
 fi
@@ -22,7 +22,8 @@ skin="$out/Fontaine.blockskin"
 archive="$out/Fontaine.scenepack"
 python3 -B "$theme" new "$skin" --name '原神 · 枫丹幕间' --material alloy \
     --colors 08162E 172F55 7DDEFA F4C684 F2F6FF \
-    --png "$art/day.png" --night-png "$art/night.png" --zones "$here/zones.json"
+    --png "$art/day.png" --night-png "$art/night.png" --zones "$here/zones.json" \
+    --appearance "$here/appearance.json"
 python3 -B "$theme" check "$skin"
 if [[ -x /Applications/景匣.app/Contents/Helpers/SceneDesktop.app/Contents/MacOS/Workshop || -x /Applications/湖畔工坊.app/Contents/MacOS/Workshop ]]; then
     python3 -B "$theme" preview "$skin" "$out/preview"
@@ -30,7 +31,7 @@ fi
 lock=()
 if [[ -f "$art/finder-dark.png" ]]; then lock+=(--finder-dark "$art/finder-dark.png"); fi
 if [[ -f "$1/login/sky.mov" ]]; then lock+=(--lock "$1/login/sky.mov"); fi
-python3 -B "$pack" create "$archive" --name '原神 · 枫丹幕间' --id genshin-fontaine --license local-only \
+python3 -B "$pack" create "$archive" --name '原神 · 枫丹幕间' --id genshin-fontaine --version 1.3.0 --license local-only \
     --desktop "$skin" --finder "$art/finder.png" --terminal "$art/terminal.png" \
     --fg '#E0EFFF' --bg '#061329' --cursor '#82E5FA' --chrome "$art/chrome.png" ${lock[@]+"${lock[@]}"}
 python3 -B "$pack" check "$archive"

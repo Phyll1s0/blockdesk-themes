@@ -5,16 +5,9 @@ enum DesktopMotion: String {
     case playing = "播放中", disabled = "已关闭", reduced = "系统减少动态效果"
     case power = "低电量模式", heat = "设备过热", asleep = "屏幕休眠"
     case covered = "桌面不可见", paused = "桌面已暂停"
-    static let preference = "DisableDesktopMotion"
-    private static let tuningKey = "DesktopMotionTuning"
     static let request = Notification.Name("studio.blockdesk.workshop.motion-request")
     static let response = Notification.Name("studio.blockdesk.workshop.motion-response")
     static let changed = Notification.Name("studio.blockdesk.workshop.motion-changed")
-    static var enabled:Bool { !UserDefaults.standard.bool(forKey:preference) }
-    static func setEnabled(_ value:Bool) {
-        UserDefaults.standard.set(!value,forKey:preference)
-        notify()
-    }
     struct Tuning: Codable, Equatable {
         enum Look: String, Codable, CaseIterable { case auto, day, night }
         enum Style: String, Codable, CaseIterable { case mixed, stars, bubbles }
@@ -47,18 +40,7 @@ enum DesktopMotion: String {
             return value
         }
     }
-    static var tuning: Tuning {
-        guard let data = UserDefaults.standard.data(forKey:tuningKey),
-              let value = try? Tuning.parse(data) else { return Tuning() }
-        return value
-    }
-    static func setTuning(_ value: Tuning) throws {
-        guard value.valid else { throw Tuning.Invalid() }
-        UserDefaults.standard.set(try JSONEncoder().encode(value),forKey:tuningKey)
-        notify()
-    }
-    private static func notify() {
-        UserDefaults.standard.synchronize()
+    static func notify() {
         DistributedNotificationCenter.default().postNotificationName(changed,object:nil,userInfo:nil,deliverImmediately:true)
     }
     struct Report:Codable {
@@ -68,6 +50,10 @@ enum DesktopMotion: String {
         var layers=0
         var sample="none"
         var tuning=Tuning()
+        var themeID=""
+        var revision="default"
+        var hotspotCount=0
+        var dockSize=0
     }
 
     static func state(enabled: Bool, reduced: Bool, power: Bool, thermal: ProcessInfo.ThermalState,

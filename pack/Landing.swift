@@ -2,84 +2,6 @@ import AppKit
 import SwiftUI
 import Combine
 
-// Never expose a path supplied by a theme as a process to launch.
-struct DesktopStatus: Decodable {
-    let running, enabled: Bool
-    let state: String
-    let tuning: DesktopMotion.Tuning
-    static let empty = Self(running:false, enabled:true, state:"正在查看", tuning:.init())
-    static func command(_ action:String?=nil,tuning:DesktopMotion.Tuning?=nil) throws -> Self {
-        let host=Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/SceneDesktop.app/Contents/MacOS/Workshop")
-        func invoke(_ flag:String) throws -> Data {
-            let task=Process(), pipe=Pipe()
-            task.executableURL=host
-            task.arguments=[flag]
-            if flag=="--tune",let tuning{
-                task.arguments=[flag,String(decoding:try JSONEncoder().encode(tuning),as:UTF8.self)]
-            }
-            task.standardOutput=pipe
-            task.standardError=FileHandle.nullDevice
-            try task.run()
-            let result=pipe.fileHandleForReading.readDataToEndOfFile()
-            task.waitUntilExit()
-            guard task.terminationStatus == 0 else{
-                throw Failure("桌面操作未完成，请检查是否仍在运行旧版本，或有尚未关闭的对话框。")
-            }
-            return result
-        }
-        if let action { _ = try invoke(action) }
-        var result=try JSONDecoder().decode(Self.self,from:invoke("--motion-status"))
-        // A fresh desktop can still be creating its windows when launch returns.
-        for _ in 0..<2 where result.state=="等待响应" && !Task.isCancelled {
-            result=try JSONDecoder().decode(Self.self,from:invoke("--motion-status"))
-        }
-        return result
-    }
-}
-
-struct DesktopArt {
-    let name:String
-    let day:NSImage
-    let night:NSImage?
-    var installed:Bool = true
-    var colors=Skin()
-    var light:CGRect?=CGRect(x:0.292,y:0.274,width:0.054,height:0.096)
-    static var sample:Self {
-        Self(name:"潮汐电台",day:NSImage(named:"Daylight")!,night:NSImage(named:"Harbor"),installed:false)
-    }
-    static func read() -> Self {
-        struct Zone:Decodable{let action:String;let rect:[CGFloat]}
-        struct Art:Decodable{
-            let name:String;let png,nightPng:Data?
-            let palette:[String:String]?
-            let hotspots:[Zone]?
-        }
-        let url=FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
-            "Library/Application Support/Blockdesk Workshop/Skins/Active.blockskin")
-        let res=Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/SceneDesktop.app/Contents/Resources")
-        guard let attrs=try? url.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey]),
-              attrs.isRegularFile==true,attrs.isSymbolicLink==false,(attrs.fileSize ?? Int.max)<=16*1024*1024,
-              var raw=try? Data(contentsOf:url) else{return .sample}
-        if raw==Data("tape".utf8),let skin=try? Data(contentsOf:res.appendingPathComponent("Sixth.blockskin")) {raw=skin}
-        if raw==Data("lake".utf8) || raw==Data("orbit".utf8){
-            let lake=raw==Data("lake".utf8)
-            if let image=NSImage(contentsOf:res.appendingPathComponent(lake ? "Workshop.png":"Orbit.png")){
-                return Self(name:lake ? "湖畔小屋":"轨道空间站",day:image,night:nil)
-            }
-        }
-        guard let a=try? JSONDecoder().decode(Art.self,from:raw),
-              let image=a.png.flatMap({NSImage(data:$0)}) ?? NSImage(contentsOf:res.appendingPathComponent("Orbit.png"))
-        else{return .sample}
-        let rect=a.hotspots?.first{$0.action=="light"}?.rect
-        let lamp=rect.flatMap{r -> CGRect? in
-            guard r.count==4,r.allSatisfy({(0...1).contains($0)}) else{return nil}
-            return CGRect(x:r[0],y:r[1],width:r[2],height:r[3])
-        }
-        return Self(name:a.name,day:image,night:a.nightPng.flatMap{NSImage(data:$0)},
-                    colors:Skin(palette:a.palette),light:lamp)
-    }
-}
-
 private struct SceneTile: View {
     let title,caption,icon:String
     let image:NSImage
@@ -113,7 +35,7 @@ struct Landing:View {
     @ViewState private var probe:Task<Void,Never>?
     @ViewState private var modified=false
     @ViewState private var chromePicture:NSImage?
-    @ViewState private var inspector=false
+    @ViewState private var automation=false
     @ViewState private var movie=false
     private var saver:Recent?{m.history.first{$0.saverKey != nil}}
 
@@ -121,18 +43,23 @@ struct Landing:View {
         guard m.busy.isEmpty else{return}
         if action=="--ensure-desktop" && !m.confirm("启动景匣桌面？","运行时默认隐藏系统 Dock。点「停止桌面」即可恢复。","启动"){return}
         if action != nil {m.busy="正在更新桌面"}
+        let previousID=status.themeID
         probe?.cancel()
         probe=Task { @MainActor in
             do{
-                let next=try await Task.detached{try DesktopStatus.command(action)}.value
+                let next=try await Task.detached{try DesktopStatus.command(action,themeID:previousID)}.value
                 guard !Task.isCancelled else{return}
-                status=next
                 if action==nil {
-                    art=await Task.detached{DesktopArt.read()}.value
-                    if !modified && art.installed {
+                    let latest=try await Task.detached{try DesktopArt.read()}.value
+                    guard !Task.isCancelled else{return}
+                    if art?.id != latest.id {modified=false}
+                    art=latest
+                    if !modified && latest.installed {
                         night=next.tuning.look == .auto ? NSApp.effectiveAppearance.bestMatch(from:[.darkAqua,.aqua]) == .darkAqua : next.tuning.look == .night
                     }
                 }
+                // Never enable the sample's controls with the active desktop's status.
+                status=next
             }catch{
                 if !Task.isCancelled{m.error=error.localizedDescription}
             }
@@ -177,7 +104,7 @@ struct Landing:View {
             }.help("也可以将 .scenepack 文件拖进窗口")
         }
     }
-    private var actions:some View{
+    private func actions(_ art:DesktopArt)->some View{
         HStack(spacing:17){
             VStack(alignment:.leading,spacing:9){
                 HStack(spacing:7){
@@ -188,8 +115,8 @@ struct Landing:View {
                 Text(art.name).font(.system(size:33,weight:.semibold)).lineLimit(1).minimumScaleFactor(0.52)
             }.shadow(color:.black.opacity(0.36),radius:7)
             Spacer(minLength:5)
-            Button{inspector=true}label:{
-                Label("调节桌面",systemImage:"slider.horizontal.3")
+            Button{m.editor=art}label:{
+                Label("编辑桌面",systemImage:"slider.horizontal.3")
                     .font(.system(size:14,weight:.semibold)).padding(.horizontal,17).frame(height:38)
                     .background(status.running ? accent:Color.white.opacity(0.15),in:Capsule())
                     .foregroundStyle(status.running ? ink:Color.white)
@@ -215,17 +142,18 @@ struct Landing:View {
     }
     private var hero:some View {
         ZStack{
-            Image(nsImage:art.day).resizable().scaledToFill().frame(width:920,height:385).clipped()
-            if let picture=art.night{
+            if let art{Image(nsImage:art.day).resizable().scaledToFill().frame(width:920,height:385).clipped()}
+            if let picture=art?.night{
                 Image(nsImage:picture).resizable().scaledToFill().frame(width:920,height:385).clipped().opacity(night ? 1:0)
             }
             LinearGradient(stops:[.init(color:.black.opacity(0.52),location:0),.init(color:.clear,location:0.36),
                                   .init(color:.clear,location:0.48),.init(color:ink,location:1)],startPoint:.top,endPoint:.bottom)
             VStack(alignment:.trailing,spacing:16){
                 header
-                if art.night != nil{phase}
+                if art?.night != nil{phase}
                 Spacer()
-                actions
+                if let art{actions(art)}
+                else{Text("打开主题包来预览自己的桌面。")}
             }.padding(.horizontal,34).padding(.top,37).padding(.bottom,29)
         }.frame(width:920,height:385)
     }
@@ -234,13 +162,13 @@ struct Landing:View {
             hero
             HStack(spacing:15){
                 Button{m.sample()}label:{
-                    SceneTile(title:"潮汐电台",caption:"预览内置主题",icon:"water.waves",image:NSImage(named:"Harbor")!)
+                    SceneTile(title:"潮汐电台",caption:"预览内置主题",icon:"water.waves",image:NSImage(named:"Harbor") ?? NSImage())
                 }
                 Button{m.sample("finder")}label:{
-                    SceneTile(title:"访达日夜对照",caption:"看看文件名在亮暗背景上的效果",icon:"folder",image:NSImage(named:"Daylight")!)
+                    SceneTile(title:"访达日夜对照",caption:"看看文件名在亮暗背景上的效果",icon:"folder",image:NSImage(named:"Daylight") ?? NSImage())
                 }
                 Button{if let chrome=m.chrome{m.assistant=chrome}else{m.sample("chrome")}}label:{
-                    SceneTile(title:"Chrome 外观",caption:m.chrome?.name ?? "预览标签页和工具栏",icon:"globe",image:chromePicture ?? NSImage(named:"Browser")!)
+                    SceneTile(title:"Chrome 外观",caption:m.chrome?.name ?? "预览标签页和工具栏",icon:"globe",image:chromePicture ?? NSImage(named:"Browser") ?? NSImage())
                 }
             }
             HStack(spacing:21){
@@ -249,14 +177,16 @@ struct Landing:View {
                     Button("还原所有主题…"){m.uninstall(themesOnly:true)}
                 }else{Text("将 .scenepack 主题包拖到这里，先预览再导入。")}
                 Spacer()
+                Button{automation=true}label:{Label("自动化与锁屏",systemImage:"lock.display")}
                 Text("景匣 "+(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""))
                     .foregroundStyle(.tertiary)
                 Button("卸载景匣…"){m.uninstall()}
             }.font(.system(size:12)).foregroundStyle(.secondary).padding(.horizontal,36).frame(height:90)
         }.background(ink).buttonStyle(.plain)
-            .sheet(isPresented:$inspector,onDismiss:{modified=false;update()}){
-                DesktopInspector(art:art,status:status)
-            }
+            .sheet(isPresented:$automation){AutomationPanel()}
+            .onChange(of:m.editor?.id){_,id in if id==nil{modified=false;update()}}
+            .onReceive(DistributedNotificationCenter.default().publisher(for:Skin.changed)
+                .debounce(for:.milliseconds(250),scheduler:RunLoop.main)){_ in update()}
             .sheet(isPresented:$movie){
                 if let recent=saver,let key=recent.saverKey{MoviePreview(name:recent.name,key:key)}
             }

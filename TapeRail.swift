@@ -3,11 +3,14 @@ import AppKit
 /// A charcoal cassette deck with fluorescent paper labels. Draw directly into
 /// the shelf's y-up coordinate system, 100 units per cell, at any display scale.
 struct TapeRail {
-    private let base = Skin.current.base
-    private let face = Skin.current.surface
-    private let lime = Skin.current.accent
-    private let red = Skin.current.signal
-    private let paper = Skin.current.ink
+    private let base,face,lime,red,paper:Int
+    init(skin:Skin = .current){
+        base=skin.base
+        face=skin.surface
+        lime=skin.accent
+        red=skin.signal
+        paper=skin.ink
+    }
     private let black = 0x070709
 
     private func canvas(_ r:NSRect, _ u:CGFloat, _ draw:(CGContext)->Void) {

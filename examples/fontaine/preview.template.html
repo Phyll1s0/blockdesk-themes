@@ -77,8 +77,12 @@ li small{float:right;color:var(--muted)}
 #photos button:hover{opacity:.81}
 #stage{z-index:5;display:grid;place-items:center;background:#051124}
 #stage img{width:100%;height:100%;position:absolute;object-fit:contain}
-#stage button{position:fixed;right:2.3vw;top:clamp(12px,3vh,34px)}
+#stage .back{position:fixed;right:2.3vw;top:clamp(12px,3vh,34px)}
 #stage button:hover{opacity:1}
+#stage.editing{background:radial-gradient(ellipse at 55% 55%,#244463,#061121)}
+#stage.editing img{width:94vw;height:calc(100dvh - 165px);top:85px}
+#pages{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);gap:3px}
+.touring #pages{display:none}
 @media(max-width:860px){
   .brand span,nav svg{display:none}.brand small{border:0;padding:0}
   .brand{gap:5px}.brand svg{width:19px}
@@ -92,7 +96,9 @@ li small{float:right;color:var(--muted)}
   .brand,#tour{height:38px;padding-inline:10px}
   .bar,#chapter{left:0;right:0;width:max-content;max-width:100vw;top:calc(max(12px,3vh,env(safe-area-inset-top)) + 46px);margin:auto}
   #chapter{height:37px;min-width:0}
-  #stage button{top:auto;bottom:6%;left:50%;right:auto;transform:translateX(-50%)}
+  #stage .back{top:auto;bottom:4%;left:50%;right:auto;transform:translateX(-50%)}
+  #stage.editing img{top:95px;height:calc(100dvh - 233px)}
+  #pages{bottom:calc(4% + 46px)}
   #shade{padding-top:40px}article{width:min(94vw,calc((100dvh - 230px) * 1.68))}
   aside div{padding:.45em .6em}li{padding:.65em 0}ul{padding:0 .85em}
   #terminal{font-size:2cqw}
@@ -145,7 +151,7 @@ li small{float:right;color:var(--muted)}
     <div class="tools">
       <button id="back">天空岛</button>
       <button id="hint" aria-pressed="false">热点</button><button id="change">切到夜晚</button>
-      <button id="native">桌面实景</button>
+      <button id="native">桌面实景</button><button id="studio" hidden>编辑器</button>
     </div>
   </div>
   <nav aria-label="组件预览">
@@ -173,12 +179,17 @@ li small{float:right;color:var(--muted)}
     </article>
   </section>
 </main>
-<section id="stage" class="fill" hidden><img alt="全景预览"><button class="control">返回　Esc</button></section>
+<section id="stage" class="fill" hidden>
+  <img alt="全景预览"><button class="control back">返回　Esc</button>
+  <div id="pages" class="tools" role="group" aria-label="景匣编辑器截图" hidden></div>
+</section>
 <script>
 const $=s=>document.querySelector(s), all=s=>document.querySelectorAll(s);
 const gate=$('#entry'), desk=$('#desk'), vid=$('video'), shade=$('#shade'), map=$('#map'), art=$('#art'), stage=$('#stage');
 const names={folder:'访达',compass:'Chrome',terminal:'终端',clock:'时钟',camera:'照片',light:'昼夜切换'};
 const zones=__ZONES__;
+const editor=__EDITOR__;
+let page=-1;
 const tour=$('#tour'), help=$('#mediaHelp'), play=$('#play');
 const period=h=>h<6||h>=19?'night':h>=16?'dusk':'day';
 let night=false, currentSky, playRequest=0;
@@ -245,12 +256,36 @@ function setNight(value){
   $('#folder img').src=night?'art/finder-dark.png':'art/finder.png';
   $('#change').textContent=night?'切到白天':'切到夜晚';
 }
-function zoom(url){
+function zoom(url,tab=-1){
+  page=tab;
+  stage.classList.toggle('editing',tab>=0);
+  $('#pages').hidden=tab<0;
+  $('#stage img').alt=tab<0?'全景预览':'景匣编辑器截图 · '+editor[tab];
   $('#stage img').src=url;
   stage.hidden=false;desk.inert=true;
-  if(!touring)$('#stage button').focus();
+  if(!touring && tab<0)$('#stage .back').focus();
 }
-function unzoom(){stage.hidden=true;desk.inert=false}
+function unzoom(){
+  stage.hidden=true;desk.inert=false;
+  if(page>=0&&!touring&&!desk.hidden)$('#studio').focus();
+  page=-1;
+}
+function studioView(index){
+  if(!editor.length)return;
+  const tab=(index+editor.length)%editor.length;
+  zoom('preview/编辑-'+editor[tab]+'.png',tab);
+  all('#pages button').forEach((b,i)=>{
+    b.setAttribute('aria-pressed',i===tab);
+    if(i===tab&&!touring)b.focus();
+  });
+}
+editor.forEach((label,i)=>{
+  const b=document.createElement('button');
+  b.textContent=label;b.onclick=()=>studioView(i);
+  $('#pages').append(b);
+});
+$('#studio').hidden=!editor.length;
+$('#studio').onclick=()=>studioView(0);
 function nativeView(){zoom('preview/'+(night?'夜晚':'工坊-1920')+'.png')}
 function hints(enabled){
   show('home');
@@ -274,7 +309,7 @@ $('#change').onclick=()=>setNight(!night);
 $('#native').onclick=nativeView;
 $('#close').onclick=()=>show('home');
 shade.onclick=e=>{if(e.target===shade)show('home')};
-stage.onclick=unzoom;
+stage.onclick=e=>{if(!e.target.closest('#pages'))unzoom()};
 addEventListener('resize',fit);art.onload=fit;
 
 // The tour uses the same local views as manual navigation. A manual choice
@@ -289,6 +324,7 @@ const chapters=[
   ['终端 · 水下晶蝶',3,()=>show('terminal')],
   ['Chrome · 歌剧院',4,()=>show('compass')],
   ['相册 · 主题素材',3,()=>show('camera')],
+  ...editor.map((label,i)=>['景匣编辑器 · '+label,3,()=>{show('home');studioView(i)}]),
   ['月色 · 夜间桌面',4,()=>{show('home');nativeView()}],
   ['午后 · 日间桌面',4,()=>{setNight(false);nativeView()}]
 ];
@@ -338,7 +374,13 @@ document.addEventListener('visibilitychange',()=>last=0);
 document.addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
   if(touring&&e.key==='Escape'){stopTour();return}
-  if(!stage.hidden){if(e.key==='Escape')unzoom();return}
+  if(!stage.hidden){
+    if(e.key==='Escape')unzoom();
+    else if(page>=0&&['ArrowLeft','ArrowRight'].includes(e.key)){
+      stopTour();studioView(page+(e.key==='ArrowLeft'?-1:1));
+    }
+    return;
+  }
   if(!gate.hidden){
     if(e.key==='Enter'&&e.target.tagName!=='BUTTON'){stopTour();toDesk()}
     if(/^[0-3]$/.test(e.key)){stopTour();sky(['title','day','dusk','night'][+e.key])}
