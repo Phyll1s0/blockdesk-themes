@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Run with python3 tests/chrome.py. No Chrome profile or macOS host required."""
+import base64
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOL = ROOT / "skills/blockdesk-theme/scripts/theme.py"
+SKIN = ROOT / "Sixth.blockskin"
+
+
+def digest(path):
+    data = path.read_bytes()
+    if not data.startswith(b"\x89PNG\r\n\x1a\n") or not data.endswith(b"IEND\xaeB`\x82"):
+        raise AssertionError(f"Incomplete PNG: {path.name}")
+    return hashlib.sha256(data).digest()
+
+
+class ChromeExport(unittest.TestCase):
+    def export(self, *options):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        out = Path(scratch.name) / "pack"
+        subprocess.run([sys.executable, "-B", TOOL, "chrome", SKIN, out, *options],
+                       cwd=scratch.name, check=True)
+        return out
+
+    def test_components(self):
+        out = self.export()
+        colors = json.loads(SKIN.read_text(encoding="utf-8"))["palette"]
+        manifests = {}
+        for name in ("theme", "newtab", "google-site"):
+            folder = out / name
+            data = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+            manifests[name] = data
+            self.assertEqual(data["manifest_version"], 3)
+            for key in ("permissions", "host_permissions", "optional_permissions",
+                        "optional_host_permissions", "background", "chrome_settings_overrides"):
+                self.assertNotIn(key, data)
+            if name != "google-site":
+                self.assertNotIn("content_scripts", data)
+            if name != "theme":
+                css = (folder / "palette.css").read_text(encoding="utf-8")
+                for token, color in colors.items():
+                    self.assertIn(f"--{token}: {color};", css)
+
+        theme = manifests["theme"]["theme"]
+        self.assertEqual(theme["colors"]["frame"], list(bytes.fromhex(colors["base"][1:])))
+        backdrop = digest(out / "theme" / theme["images"]["theme_ntp_background"])
+
+        tab = manifests["newtab"]
+        self.assertEqual(tab["chrome_url_overrides"], {"newtab": "index.html"})
+        policy = tab["content_security_policy"]["extension_pages"]
+        self.assertIn("connect-src 'none'", policy)
+        self.assertIn("script-src 'self'", policy)
+        page = out / "newtab"
+        html = (page / "index.html").read_text(encoding="utf-8")
+        self.assertIn('data-gallery="on"', html)
+        self.assertNotIn("@@", html)
+        self.assertIn('action="https://www.google.com/search"', html)
+        self.assertEqual(set(re.findall(r'<(?:link|script)\b[^>]*(?:src|href)="([^"]+)"', html)),
+                         {"palette.css", "style.css", "tab.js"})
+        self.assertTrue((page / "tab.js").is_file())
+        css = (page / "style.css").read_text(encoding="utf-8")
+        images = set(re.findall(r'url\([\'"]?([^\'")]+)[\'"]?\)', css))
+        self.assertEqual(images, {p.name for p in page.glob("*.png")})
+        self.assertGreaterEqual(len(images), 5)
+        self.assertEqual(len({digest(page / file) for file in images}), len(images))
+
+        site = manifests["google-site"]
+        folder = out / "google-site"
+        self.assertFalse(list(folder.rglob("*.js")))
+        self.assertEqual(site["web_accessible_resources"], [
+            {"resources": ["scene.png"], "matches": ["https://www.google.com/*"]}])
+        self.assertNotEqual(digest(folder / "scene.png"), backdrop)
+        rules = site["content_scripts"]
+        self.assertEqual(len(rules), 2)
+        for path, style in [("/", "home.css"), ("/search", "results.css")]:
+            url = "https://www.google.com" + path
+            rule, = [r for r in rules if url in r["matches"]]
+            self.assertEqual(set(rule["matches"]), {url, url + "?*"})
+            self.assertFalse(rule.get("all_frames"))
+            self.assertNotIn("js", rule)
+            self.assertEqual(rule["css"], ["palette.css", "site.css", style])
+            for file in rule["css"]:
+                css = (folder / file).read_text(encoding="utf-8")
+                self.assertNotRegex(css, r"@import|https?://")
+                if file == "home.css":
+                    self.assertIn("chrome-extension://__MSG_@@extension_id__/scene.png", css)
+                else:
+                    self.assertNotIn("url(", css)
+
+    def test_single_image(self):
+        out = self.export("--gallery", "single")
+        png = base64.b64decode(json.loads(SKIN.read_text(encoding="utf-8"))["png"])
+        for name in ("theme", "newtab", "google-site"):
+            folder = out / name
+            self.assertEqual(list(folder.glob("*.png")), [folder / "scene.png"])
+            self.assertEqual(digest(folder / "scene.png"), hashlib.sha256(png).digest())
+        page = out / "newtab"
+        self.assertIn('data-gallery="off"', (page / "index.html").read_text(encoding="utf-8"))
+        self.assertIn("dataset.gallery === 'on'", (page / "tab.js").read_text(encoding="utf-8"))
+        css = (page / "style.css").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"url\(([^)]+)\)",css), ["scene.png"])
+        self.assertRegex(css, r"\[data-gallery=off\]\s+#next\s*\{\s*display:\s*none")
+        self.assertRegex(css, r"\.street\s*\{[^}]*url\(scene\.png\)")
+
+
+if __name__ == "__main__":
+    unittest.main()

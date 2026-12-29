@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Blockdesk",
+  "version": "0.9.0",
+  "description": "本地主题新标签页。搜索框会将提交的关键词直接发给 Google。",
+  "chrome_url_overrides": { "newtab": "index.html" },
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; script-src 'self'; object-src 'none'; connect-src 'none'; base-uri 'none'; form-action https://www.google.com"
+  }
+}

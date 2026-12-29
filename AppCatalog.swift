@@ -23,7 +23,7 @@ final class LakeCatalog {
     private let workspace = NSWorkspace.shared
     private var pins: [Pin] = []
     private static let names = [
-        "com.openai.codex":"ChatGPT", "com.google.Chrome":"Chrome",
+        "com.openai.chat":"ChatGPT", "com.google.Chrome":"Chrome",
         "com.todesk.business.client":"ToDesk 企业主控", "com.tencent.WeWorkMac":"企业微信",
         "com.microsoft.VSCode":"VS Code", "com.apple.finder":"访达", "com.tencent.xinWeChat":"微信",
         "com.apple.Terminal":"终端", "com.apple.Notes":"备忘录", "com.apple.mail":"邮件",

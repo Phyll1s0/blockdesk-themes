@@ -1,4 +1,4 @@
 interface:
   display_name: "Blockdesk 换肤工坊"
-  short_description: "按自然语言设计桌面主题，预览、切换和还原工坊的场景、Dock 与文件柜"
+  short_description: "设计、预览与切换 Mac 桌面主题，搭配访达工作台图标并导出 Chrome 外观"
   default_prompt: "用 $blockdesk-theme 设计一套深蓝钛金属的轨道舱桌面，先预览再应用。"

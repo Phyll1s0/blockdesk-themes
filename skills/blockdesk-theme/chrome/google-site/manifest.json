@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "Blockdesk · Google 搜索外观",
+  "version": "0.9.0",
+  "description": "用本地主题装饰 Google 首页和搜索栏。仅注入样式，不收集搜索词。",
+  "content_scripts": [
+    {
+      "matches": ["https://www.google.com/", "https://www.google.com/?*"],
+      "all_frames": false,
+      "run_at": "document_start",
+      "css": ["palette.css", "site.css", "home.css"]
+    },
+    {
+      "matches": ["https://www.google.com/search", "https://www.google.com/search?*"],
+      "all_frames": false,
+      "run_at": "document_start",
+      "css": ["palette.css", "site.css", "results.css"]
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["scene.png"],
+      "matches": ["https://www.google.com/*"]
+    }
+  ]
+}

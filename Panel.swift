@@ -64,13 +64,13 @@ final class WorkRail {
         floatingHint.setFrame(NSRect(x:round(x),y:panel.frame.maxY+1,width:width,height:52),display:true)
         bubble.needsDisplay=true;floatingHint.orderFrontRegardless()
     }
-    func refresh(_ list:[LakeApp], screen:NSScreen, size:CGFloat, active:Bool, cabinet:Bool, force:Bool=false){
+    func refresh(_ list:[LakeApp], screen:NSScreen, size:CGFloat, active:Bool, cabinet:Bool, force:Bool=false,system:Bool=false){
         display=screen
         home=active
         let f=screen.frame
-        let available=min(f.width-28,max(730,round(f.width*0.88)))
+        let available=DockScale.available(f.width,system:system)
         shelf.reduce=NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        shelf.configure(list,available:available,requested:size,folded:false)
+        shelf.configure(list,available:available,requested:size,folded:false,system:system)
         shelf.atHome=active;shelf.folderOpen=cabinet
         let w=shelf.frame.width,h=shelf.frame.height
         // If the native Dock has been brought back manually, avoid covering it.

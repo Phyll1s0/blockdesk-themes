@@ -15,7 +15,10 @@ tool=skills/blockdesk-theme/scripts/theme.py
 python3 "$tool" new "$temp/test.blockskin" --name "Starlight" --png Orbit.png --zones examples/zones.json
 python3 "$tool" check "$temp/test.blockskin"
 python3 "$tool" check examples/ember.blockskin
+python3 "$tool" check Sixth.blockskin
+python3 "$tool" preview Sixth.blockskin "$temp/video"
 python3 "$tool" preview "$temp/test.blockskin" "$temp/scene"
+test -s "$temp/scene/主题顶栏.png" && test -s "$temp/video/刘海屏顶栏.png"
 test -s "$temp/scene/储物柜.png" && test -s "$temp/scene/工坊-1920.png"
 "$BLOCKDESK_ENGINE" --verify "$temp/lake"
 python3 - "$temp" <<'PY'

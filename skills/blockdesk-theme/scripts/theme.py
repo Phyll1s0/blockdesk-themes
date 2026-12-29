@@ -12,7 +12,7 @@ import sys
 
 COLORS = ("base", "surface", "accent", "signal", "ink")
 DEFAULT = ["071421", "142B41", "52E9FF", "A397FF", "E3FAFF"]
-ACTIONS = set("compass mail folder book camera clock gear terminal chest desktop applications light downloads".split())
+ACTIONS = set("compass mail folder book camera clock gear terminal chest desktop applications light downloads arcade phone radio assistant".split())
 LIMIT = 16 * 1024 * 1024
 
 def require(ok, message):
@@ -25,9 +25,10 @@ def load(p):
     return json.loads(p.read_text(encoding="utf-8"))
 
 def validate(data):
-    require(isinstance(data, dict) and set(data) <= {"format","name","scene","palette","png","hotspots"},
+    require(isinstance(data, dict) and set(data) <= {"format","name","scene","palette","png","hotspots","material"},
             "Unknown theme fields")
     require(data.get("format") == "blockdesk.skin/1", "Unsupported format")
+    require(data.get("material","alloy") in ("alloy","tape"),"Expected alloy or tape")
     name = data.get("name")
     require(isinstance(name,str) and name.strip() and len(name)<=36 and name.isprintable(), "Invalid name")
     palette = data.get("palette")
@@ -81,6 +82,7 @@ def main():
     new.add_argument("out",type=Path)
     new.add_argument("--name",required=True)
     new.add_argument("--colors",nargs=5,default=DEFAULT,metavar="HEX")
+    new.add_argument("--material",choices=["alloy","tape"],default="alloy")
     new.add_argument("--png",type=Path)
     new.add_argument("--zones",type=Path)
     for cmd in ["check","preview","apply"]:
@@ -88,12 +90,18 @@ def main():
         a.add_argument("file",type=Path)
         if cmd=="preview":
             a.add_argument("out",type=Path)
-    sub.add_parser("switch").add_argument("style",choices=["lake","orbit"])
+    chrome=sub.add_parser("chrome",help="Export an unpacked theme, new tab and optional Google styles")
+    chrome.add_argument("file",type=Path)
+    chrome.add_argument("out",type=Path)
+    chrome.add_argument("--orbit-png",type=Path)
+    chrome.add_argument("--gallery",choices=["auto","studio","single"],default="auto")
+    sub.add_parser("switch").add_argument("style",choices=["lake","orbit","tape"])
     sub.add_parser("undo")
     args=p.parse_args()
     if args.cmd=="new":
         data={"format":"blockdesk.skin/1","name":args.name,"scene":"orbit",
               "palette":{k:"#"+v.removeprefix("#").upper() for k,v in zip(COLORS,args.colors)}}
+        if args.material=="tape": data["material"]="tape"
         if args.png:
             require(args.png.is_file() and args.png.stat().st_size<12*1024*1024,"Use a PNG under 12 MiB")
             data.update(scene="embedded",png=base64.b64encode(args.png.read_bytes()).decode("ascii"))
@@ -104,6 +112,12 @@ def main():
         require(len(encoded)<=LIMIT,"Theme exceeds 16 MiB")
         with args.out.open("xb") as f:
             f.write(encoded)
+        return
+    if args.cmd=="chrome":
+        from chrome_pack import export_chrome
+        skin=load(args.file)
+        check(skin)
+        export_chrome(skin,args.out,args.orbit_png,args.gallery)
         return
     if hasattr(args,"file"):
         check(load(args.file))

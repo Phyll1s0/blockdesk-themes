@@ -1,0 +1,36 @@
+/* Only the outside of Google's own search control. Leave the text field,
+   suggestions, microphone, camera and focus indicators in their native theme. */
+@media (forced-colors: none) {
+  :is(form#tsf, #searchform form[role="search"]) .RNNXgb {
+    --bd-key: var(--accent);
+    --bd-print: var(--signal);
+    --bd-offset: 4px;
+    box-shadow:
+      0 0 0 1px var(--base),
+      0 0 0 3px var(--bd-key),
+      0 0 0 5px var(--base),
+      var(--bd-offset) var(--bd-offset) 0 3px var(--bd-print),
+      var(--bd-offset) var(--bd-offset) 0 5px var(--base) !important;
+  }
+
+  :is(form#tsf, #searchform form[role="search"]) .RNNXgb:focus-within {
+    --bd-key: var(--signal);
+    --bd-print: var(--accent);
+  }
+
+  /* Compact layouts sometimes omit the desktop shell. Mark just the form
+     edge without changing the width of the control or its hit targets. */
+  :is(form#tsf, #searchform form[role="search"]):not(:has(.RNNXgb)) {
+    box-shadow: inset 0 -2px var(--accent), inset 0 -4px var(--base) !important;
+  }
+}
+
+@media (forced-colors: none) and (max-width: 640px) {
+  :is(form#tsf, #searchform form[role="search"]) .RNNXgb {
+    --bd-offset: 2px;
+    box-shadow:
+      0 0 0 1px var(--base),
+      0 0 0 3px var(--bd-key),
+      2px 2px 0 3px var(--bd-print) !important;
+  }
+}

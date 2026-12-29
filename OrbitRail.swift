@@ -164,8 +164,7 @@ struct OrbitRail {
             case .program:
                 // Retain the application's own silhouette and transparent edges.
                 // Let the glass catch light as it lifts from its socket.
-                let size:CGFloat = 110
-                let box = NSRect(x:50-size/2,y:50-size/2,width:size,height:size)
+                let box = NSRect(x:0,y:0,width:100,height:100)
                 lakeShadow(5*u,-2*u,lakeColor(base,0.9)) {
                     icon?.draw(in:box,from:.zero,operation:.sourceOver,fraction:1,
                                respectFlipped:false,hints:[.interpolation:NSImageInterpolation.high.rawValue])

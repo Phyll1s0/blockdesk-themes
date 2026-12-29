@@ -35,6 +35,23 @@ final class LakeWorld:NSView{
     let sourceSize:NSSize
     let lakeTargets:[LakePoint]
     let picture:NSImage
+    let tab=ThemeTab(frame:.zero)
+    var tabLit=false{didSet{if tabLit != oldValue{setNeedsDisplay(tab.frame.insetBy(dx:-5,dy:-3))}}}
+    var menuHeight:CGFloat=25{didSet{
+        tab.frame=MenuTrim.rect(bounds,menuHeight)
+        needsDisplay=true
+    }}
+    var headerHeight:CGFloat=0{didSet{
+        if oldValue != headerHeight{
+            tab.isHidden=headerHeight>0;tabLit=false;needsDisplay=true
+        }
+    }}
+    var backgroundOnly=false
+    func desktopBacking()throws ->Data{
+        backgroundOnly=true
+        defer{backgroundOnly=false}
+        return try artData(size:bounds.size){self.draw(self.bounds)}
+    }
     var hit:((LakeItem)->Void)?
     var context:((NSEvent,NSView,LakeItem?)->Void)?
     var clickSky:(()->Void)?
@@ -67,6 +84,8 @@ final class LakeWorld:NSView{
             }
         }else{lakeTargets=skin.modern ? spaceTargets:woodTargets}
         super.init(frame:.init(origin:.zero,size:size))
+        tab.frame=MenuTrim.rect(bounds,menuHeight)
+        addSubview(tab)
         wantsLayer=true;layer?.masksToBounds=true;layer?.addSublayer(effects)
         layer?.addSublayer(focus)
         focus.isHidden=true
@@ -282,11 +301,20 @@ final class LakeWorld:NSView{
             let r=map(.init(x:346,y:539,width:0,height:0))
             warmth.draw(fromCenter:r.origin,radius:0,toCenter:r.origin,radius:360*scale,options:[])
         }
+        let foregroundBar=headerHeight>0 && !backgroundOnly
+        MenuTrim.draw(bounds,top:foregroundBar ? headerHeight:menuHeight,skin:skin,
+                      backing:backgroundOnly || foregroundBar,highlight:tabLit)
+        if backgroundOnly{return}
         for (idx,t) in lakeTargets.enumerated() where idx==hovered || showHints {
             let r=map(t.area)
             let label=t.item == .light && night ? "恢复照明":t.title
             if !bounds.intersects(r){continue}
-            let cy = t.item == .book ? r.midY-35 : r.maxY+25
+            let cy:CGFloat
+            if skin.tape{
+                cy = r.midY
+            }else{
+                cy = t.item == .book ? r.midY-35 : r.maxY+25
+            }
             lakeHint(label,center:.init(x:min(bounds.maxX-86,max(86,r.midX)),y:max(78,min(cy,bounds.maxY-60))),size:14)
         }
     }

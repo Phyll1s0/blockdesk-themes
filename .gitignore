@@ -6,3 +6,5 @@ __pycache__/
 /*.blockskin
 *.zip
 *.log
+
+!/Sixth.blockskin

@@ -4,8 +4,8 @@
 <key>CFBundleName</key><string>湖畔工坊</string>
 <key>CFBundleDisplayName</key><string>湖畔工坊</string>
 <key>CFBundleIdentifier</key><string>studio.blockdesk.workshop</string>
-<key>CFBundleVersion</key><string>6</string>
-<key>CFBundleShortVersionString</key><string>0.5.1</string>
+<key>CFBundleVersion</key><string>11</string>
+<key>CFBundleShortVersionString</key><string>0.9.0</string>
 <key>CFBundleExecutable</key><string>Workshop</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>Chest.icns</string>

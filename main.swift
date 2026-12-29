@@ -22,7 +22,8 @@ if ["--theme","--check-skin","--apply-skin","--preview","--undo-theme"].contains
             skin=prev
         }else{
             guard args.count==(preview ? 4:3) else{throw Skin.Invalid("请提供主题，预览时还需指定新的输出目录")}
-            if args[2]=="lake" || args[2]=="orbit"{skin=args[2]=="lake" ? .lake:.orbit}
+            if args[2]=="tape",let t=Skin.sixth{skin=t}
+            else if args[2]=="lake" || args[2]=="orbit"{skin=args[2]=="lake" ? .lake:.orbit}
             else{skin=try Skin.read(URL(fileURLWithPath:args[2]))}
         }
         _ = try skin.picture()
@@ -34,7 +35,7 @@ if ["--theme","--check-skin","--apply-skin","--preview","--undo-theme"].contains
     Skin.current=SkinStore.get() ?? .lake
 }
 guard let picture=try? Skin.current.picture() else{fail("缺少工坊底图")}
-func writeArt(_ file:URL, size:NSSize, paint:()->Void)throws {
+func artData(size:NSSize, paint:()->Void)throws ->Data{
     let w=Int(size.width),h=Int(size.height)
     guard let b=NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:w,pixelsHigh:h,bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0),
           let gc=NSGraphicsContext(bitmapImageRep:b) else{throw CocoaError(.fileWriteUnknown)}
@@ -43,7 +44,10 @@ func writeArt(_ file:URL, size:NSSize, paint:()->Void)throws {
     gc.cgContext.clear(CGRect(origin:.zero,size:size));paint()
     gc.flushGraphics();NSGraphicsContext.restoreGraphicsState()
     guard let data=b.representation(using:.png,properties:[:]) else{throw CocoaError(.fileWriteUnknown)}
-    try data.write(to:file,options:.withoutOverwriting)
+    return data
+}
+func writeArt(_ file:URL, size:NSSize, paint:()->Void)throws {
+    try artData(size:size,paint:paint).write(to:file,options:.withoutOverwriting)
 }
 // All testing/export modes are offline, independent of the running desktop.
 if args.count==3 && args[1]=="--icons" {
@@ -58,15 +62,59 @@ if args.count==3 && args[1]=="--icons" {
     exit(0)
 }
 if preview || (args.count==3 && args[1]=="--verify") {
+    verifyMenuDispatch()
+    precondition(DockScale(manual:0,system:nil).points==64)
+    precondition(DockScale(manual:0,system:55.2).points==55)
+    precondition(DockScale(manual:52,system:64).points==52)
+    precondition(DockScale(manual:0,system:140).points==128)
+    precondition(DockScale(manual:0,system:8).points==16)
+    let demoStatus=LiveStatus(battery:82,charging:true,pluggedIn:true,wifi:true,online:true,viaWifi:true,volume:55,canAdjustVolume:true)
+    for w:CGFloat in [640,768,900,1024,1152,1280,1470,1920,2560]{
+        for gap:ClosedRange<CGFloat>? in [nil,(w/2-97)...(w/2+97)]{
+            let bar=WorkshopHeader(size:NSSize(width:w,height:38),gap:gap,data:demoStatus)
+            bar.checkButtons()
+            bar.update(LiveStatus(),night:true)
+            bar.checkButtons()
+        }
+    }
+    print("PASS · header actions, screen edges, battery hotplug and notch exclusion")
     let output=URL(fileURLWithPath:args.last!,isDirectory:true)
     guard !fm.fileExists(atPath:output.path) else{fail("请选择新的预览目录")}
     try fm.createDirectory(at:output,withIntermediateDirectories:false)
+    let skin=Skin.current
+    let badge=NativeMark.badge(skin)
+    precondition(!badge.isTemplate && badge.size.width>=20 && badge.size.width<40)
+    precondition(NativeEdge.layout(frame:.init(x:0,y:0,width:1470,height:956),visible:.init(x:0,y:0,width:1470,height:924),cutout:32)==nil)
+    precondition(NativeEdge.layout(frame:.init(x:0,y:0,width:1920,height:1080),visible:.init(x:0,y:0,width:1920,height:1080),cutout:0)==nil)
+    try writeArt(output.appendingPathComponent("系统栏标记.png"),size:NSSize(width:1000,height:56)){
+        NSGraphicsContext.current?.cgContext.scaleBy(x:2,y:2)
+        lakeColor(skin.tape ? 0x101113:skin.base).setFill();NSRect(x:0,y:0,width:500,height:28).fill()
+        NativeMark.drawEdge(.init(x:0,y:0,width:500,height:3),skin)
+        badge.draw(in:.init(x:round(250-badge.size.width/2),y:6,width:badge.size.width,height:badge.size.height))
+    }
     let test=output.appendingPathComponent("试用工作台",isDirectory:true)
     for part in ["笔记","项目","影像","声音"]{try fm.createDirectory(at:test.appendingPathComponent(part),withIntermediateDirectories:true)}
     let case1=LakeCabinet(root:test,onClosed:{})
     try case1.renderPreview(test,to:output.appendingPathComponent("储物柜.png"))
     for size in [NSSize(width:1920,height:1080),NSSize(width:1470,height:956),NSSize(width:1280,height:720)]{
         let desktop=LakeWorld(size:size,picture:picture)
+        desktop.menuHeight = size.width==1470 ? 38:25
+        precondition(desktop.tab.frame.maxY<=size.height-desktop.menuHeight)
+        precondition(desktop.tab.isAccessibilityElement() && desktop.accessibilityChildren()?.count==desktop.lakeTargets.count+1)
+        precondition(desktop.hitTest(NSPoint(x:desktop.tab.frame.midX,y:desktop.tab.frame.midY))===desktop.tab)
+        if size.width==1470{
+            let background=try desktop.desktopBacking()
+            precondition(!background.isEmpty && !desktop.backgroundOnly)
+        }
+        let notch=size.width==1470
+        let header=WorkshopHeader(size:.init(width:size.width,height:notch ? 38:36),gap:notch ? 646...825:nil,data:demoStatus)
+        desktop.headerHeight=header.bounds.height
+        precondition(desktop.tab.isHidden && desktop.accessibilityChildren()?.count==desktop.lakeTargets.count)
+        header.checkButtons()
+        if size.width == 1920 || notch{
+            let file=output.appendingPathComponent(notch ? "刘海屏顶栏.png":"主题顶栏.png")
+            try writeArt(file,size:header.bounds.size){header.draw(header.bounds)}
+        }
         let tools=LakeShelf(frame:.zero)
         // Previews use a fixed demonstration set. Never include the user's pins or activity.
         let demo=["com.apple.finder","com.apple.Safari","com.apple.mail","com.apple.Notes","com.apple.Terminal","com.apple.systempreferences","com.apple.Photos","com.apple.clock"]
@@ -74,7 +122,9 @@ if preview || (args.count==3 && args[1]=="--verify") {
             let u=NSWorkspace.shared.urlForApplication(withBundleIdentifier:id) ?? Bundle.main.bundleURL
             return LakeApp(id:id,title:id,url:u,isRunning:[0,2].contains(i),pinned:true,active:false)
         }
-        tools.configure(list,available:floor(size.width*0.88),requested:52,folded:false)
+        tools.configure(list,available:DockScale.available(size.width,system:true),requested:64,folded:false,system:true)
+        precondition(tools.cell==64 && tools.frame.height+6==85)
+        if Skin.current.modern{precondition(tools.artSide(tools.tools[0])==64)}
         precondition(tools.bounds.width<=size.width*0.88)
         precondition(tools.tools.prefix(4).map{$0.id}.prefix(min(4,list.count)).elementsEqual(list.prefix(4).map{$0.id}))
         for i in tools.tools.indices {
@@ -84,7 +134,7 @@ if preview || (args.count==3 && args[1]=="--verify") {
         for target in desktop.lakeTargets {
             let pt=NSPoint(x:desktop.plate.minX+target.area.midX*desktop.scale,y:desktop.plate.maxY-target.area.midY*desktop.scale)
             guard desktop.target(at:pt)==target.item else{fail("热点中心存在冲突 "+target.title)}
-            if !desktop.bounds.contains(pt) || pt.y < 75 || pt.y > size.height-48{
+            if !desktop.bounds.contains(pt) || pt.y < tools.frame.height+6 || pt.y > size.height-48{
                 print("WARN",Int(size.width),"检查裁切或遮挡",target.title)
             }
         }
@@ -92,6 +142,11 @@ if preview || (args.count==3 && args[1]=="--verify") {
         func compose(_ name:String) throws{
             try writeArt(output.appendingPathComponent(name+".png"),size:size){
                 desktop.draw(desktop.bounds)
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current?.cgContext.translateBy(x:0,y:size.height-header.bounds.height)
+                header.update(demoStatus,night:desktop.night)
+                header.draw(header.bounds)
+                NSGraphicsContext.restoreGraphicsState()
                 NSGraphicsContext.saveGraphicsState()
                 NSGraphicsContext.current?.cgContext.translateBy(x:round((size.width-tools.bounds.width)/2),y:6)
                 tools.draw(tools.bounds)
@@ -128,7 +183,7 @@ if preview || (args.count==3 && args[1]=="--verify") {
         tools.configure(list,available:size.width*0.88,requested:52,folded:true)
         precondition(tools.tools == [.unfold] && tools.bounds.width < 50)
     }
-    for key in LakeItem.belt+[.terminal]{
+    for key in (Skin.current.tape ? [.arcade,.phone,.assistant,.radio] : LakeItem.belt+[.terminal]){
         let location=key.bundleID.flatMap{NSWorkspace.shared.urlForApplication(withBundleIdentifier:$0)}
         print(key.name,key == .folder || location != nil ? "OK":"Missing")
     }
@@ -140,12 +195,20 @@ if args.contains("--status"){
     print("Workshop instances",running.count,"active",running.first?.isActive ?? false)
     for screen in NSScreen.screens{print("Screen",screen.frame,"visible",screen.visibleFrame)}
     let service=SMAppService.mainApp.status
-    print("Theme",Skin.current.name)
+    print("Theme",Skin.current.name,"material",Skin.current.tape ? "tape":Skin.current.modern ? "alloy":"timber")
+    print("Workshop menu",UserDefaults.standard.bool(forKey:"UseNativeMenu") ? "native":"themed", "presentation",app.currentSystemPresentationOptions.rawValue)
+    let walls=MenuBackdrop()
+    let dockSize=DockScale.current()
+    print("Dock size",dockSize.followsSystem ? "macOS":"manual",Int(dockSize.points),"pt")
+    print("Native menu style",UserDefaults.standard.bool(forKey:"PlainSystemMenu") ? "plain":"themed",NativeMark.caption(Skin.current))
+    print("Wallpaper matching",UserDefaults.standard.bool(forKey:"MatchMenuBackdrop"))
+    for (i,screen) in NSScreen.screens.enumerated(){
+        print("Display",i+1,"matching wallpaper",walls.owns(screen),"restore journal",walls.hasRecord(screen))
+    }
     print("Login",service == .enabled ? "enabled":service == .requiresApproval ? "requiresApproval":service == .notFound ? "notFound":"notRegistered")
     print(DockSession.describe())
     let list=LakeCatalog().list()
     print("Apps",list.count,"running",list.filter{$0.isRunning}.count,"pinned",list.filter{$0.pinned}.count)
-    for a in list.prefix(4){print(a.title, a.id, a.url.path, a.isRunning ? "running":"available",a.active ? "front":"")}
     let ids=Set(running.map{$0.processIdentifier})
     if let windows=CGWindowListCopyWindowInfo(.optionAll,kCGNullWindowID) as? [[String:Any]]{
         for window in windows where window[kCGWindowIsOnscreen as String] as? Bool == true && ids.contains(window[kCGWindowOwnerPID as String] as? Int32 ?? -1){

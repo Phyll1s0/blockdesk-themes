@@ -1,86 +1,99 @@
 # Blockdesk Themes
 
-**用一句话设计 Mac 的交互桌面。** 这套开源工具包括 [Codex Skill](skills/blockdesk-theme/SKILL.md)、[主题制作脚本](skills/blockdesk-theme/scripts/theme.py)、[单文件格式](skills/blockdesk-theme/references/format.md) 和可自行编译的 Swift / AppKit 桌面「湖畔工坊」。
+**设计一套主题，在 Mac 桌面和 Chrome 里一起用。** 把想要的场景和交互告诉 Codex，Skill 会将设计保存为一个 `.blockskin` 文件。用同一份文件，你可以预览交互桌面，也可以导出 Chrome 扩展包。
 
-> 用 $blockdesk-theme 帮我做一个深空观测站。暗色钛金属，冰蓝轮廓，少量紫光。点星图进浏览器，点设备箱打开文件夹。先给我看看桌面和储物柜。
+[下载 v0.9.0](https://github.com/Phyll1s0/blockdesk-themes/releases/tag/v0.9.0) · [主题格式](skills/blockdesk-theme/references/format.md) · [Chrome 安装与卸载](docs/chrome.md) · [五幅场景与提示词](docs/art-directions.md)
 
-![轨道空间站，底部为示例程序坞](docs/orbit.png)
+![六分街录像店的 Mac 桌面，带主题顶栏和 Dock](docs/sixth.png)
 
-| 湖畔工坊 | 轨道空间站 |
+| Mac 储物柜 | Chrome |
 | --- | --- |
-| ![湖畔](docs/cabin.png) | ![轨道文件柜](docs/archive.png) |
+| ![文件夹变成不同标签的录像带](docs/cabinet.png) | ![Chrome 五个新标签页场景](docs/scenes.png) |
 
-## 从 Skill 开始
+## 从哪里开始
 
-克隆项目，把整个 `skills/blockdesk-theme` 放入 Codex 的技能目录，新会话中使用 `$blockdesk-theme`。如果已经装过，先确认本地改动再更新。
+| 想做什么 | 下载与用法 |
+| --- | --- |
+| 直接试用 Chrome 版 | 解压 [Blockdesk-Sixth-Chrome.zip](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v0.9.0/Blockdesk-Sixth-Chrome.zip)，按[安装指南](docs/chrome.md)选择需要的组件。无需编译 Mac 程序。 |
+| 让 Codex 设计新主题 | 解压 [blockdesk-theme-skill.zip](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v0.9.0/blockdesk-theme-skill.zip)，将含 `SKILL.md` 的整个 `blockdesk-theme` 文件夹放进 `~/.codex/skills/`。如果自定义了 `CODEX_HOME`，请放进其 `skills/` 目录。 |
+| 研究一个完整主题 | [Sixth.blockskin](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v0.9.0/Sixth.blockskin) 内含录像店插画、配色和 10 个[可点击区域](examples/sixth-zones.json)。 |
+| 在 Mac 上使用交互桌面 | 下载 [v0.9.0 源码](https://github.com/Phyll1s0/blockdesk-themes/archive/refs/tags/v0.9.0.zip)，自行编译「湖畔工坊」0.9。此版本未提供经 Apple 公证的可执行文件。 |
+
+安装 [Skill](skills/blockdesk-theme/SKILL.md) 后，在新的 Codex 会话里试试这句话。
+
+> 用 $blockdesk-theme 设计一家雨夜唱片店。橱窗有蓝色霓虹灯，唱片封套用亮橙色。在 Mac 上点收音机打开音乐，点抽屉查看下载。先给我看桌面和储物柜预览，再导出同款 Chrome 新标签页。
+
+## 制作和导出主题
+
+Skill 和命令行共用一套[主题工具链（harness）](skills/blockdesk-theme/scripts/theme.py)，可以反复修改、校验、预览和导出。以下命令使用 Python 3.9+，在源码根目录执行。输出文件和目录请用新名称。
 
 ```sh
-git clone https://github.com/Phyll1s0/blockdesk-themes.git
-cd blockdesk-themes
-skills_dir="${CODEX_HOME:-$HOME/.codex}/skills"
-mkdir -p "$skills_dir"
-test -e "$skills_dir/blockdesk-theme" || cp -R skills/blockdesk-theme "$skills_dir/"
+python3 skills/blockdesk-theme/scripts/theme.py check Sixth.blockskin
+python3 skills/blockdesk-theme/scripts/theme.py chrome Sixth.blockskin sixth-chrome
 ```
 
-用 Python 3.9+ 就可以制作和检查主题文件。无需网络服务或 API 密钥。原生预览和应用需要下面的 macOS 主程序。Skill 将需求翻译成配色、场景与物件动作，脚本负责打包、校验和调用本机渲染器。
+输出目录包含三个独立组件。`theme/` 改变浏览器外观，`newtab/` 替换新标签页，`google-site/` 为 Google 页面添加样式。可以单独安装。导出不会自动修改浏览器，安装前请查看[各组件的权限和适用范围](docs/chrome.md)。
 
-## 在本机预览
+想自己设计场景，可以从下面的星港示例开始。把 `Orbit.png` 换成自己的横向 PNG 时，也要按新图重新标注[点击区域](examples/zones.json)。
 
-需要 macOS 14 或更新版本以及 Xcode 命令行工具。构建脚本使用本机架构和临时签名。没有可供直接分发的公证二进制包。构建和预览使用新目录。
+```sh
+python3 skills/blockdesk-theme/scripts/theme.py new station.blockskin \
+  --name 星港 --png Orbit.png --zones examples/zones.json \
+  --colors 081325 102F41 6CFFE1 B494FF ECFFFF
+```
+
+`.blockskin` 是[有固定字段的 JSON](skills/blockdesk-theme/references/format.md)。Mac 上的点击动作只能从预设列表选择，主题不能执行自定义脚本。分享前请确认你有权分发所用图片，并检查图片元数据中是否含有私人信息。
+
+## 在 Mac 上预览和试用
+
+需要 macOS 14 或更高版本和 Xcode 命令行工具。构建使用本机架构和临时签名。预览以示例应用和文件夹渲染三种屏幕尺寸，保留当前桌面设置。
 
 ```sh
 bash build.sh
 export BLOCKDESK_ENGINE="$PWD/.build/湖畔工坊.app/Contents/MacOS/Workshop"
-tool=skills/blockdesk-theme/scripts/theme.py
-python3 "$tool" new aurora.blockskin --name 极光 --colors 081325 102F41 6CFFE1 B494FF ECFFFF
-python3 "$tool" check aurora.blockskin
-python3 "$tool" preview aurora.blockskin .build/aurora
-open .build/aurora
+python3 skills/blockdesk-theme/scripts/theme.py preview Sixth.blockskin .build/sixth-preview
+open .build/sixth-preview
 ```
 
-预览使用固定的示例图标和测试文件夹。检查三个分辨率的画面、光照、物件提示、文件柜和 Dock。没有启动登录项或改变程序坞设置。可以直接试用 [轨道空间站](examples/orbit.blockskin)、[紫夜星轨](examples/violet.blockskin) 或 [熔金观测台](examples/ember.blockskin)。
-
-## 换一整个场景
-
-需要更大的变化时，用你有权分享的 PNG 替换场景，再为图上物件标出可点的矩形。示例坐标与仓库中的 Orbit.png 对齐。换底图后需依据新图片重新定位。最终的 .blockskin 可独立传递，内含图片和交互配置。公开之前请确认图片及其元数据不含私人信息。
+首次试用可在同一终端运行以下命令。第一条会记住录像店主题，第二条以保留系统 Dock、墙纸和登录项设置的方式启动。若工坊已在运行，请先退出。
 
 ```sh
-python3 "$tool" new station.blockskin --name 星港 --png Orbit.png --zones examples/zones.json
-python3 "$tool" preview station.blockskin .build/station
+python3 skills/blockdesk-theme/scripts/theme.py switch tape
+open .build/湖畔工坊.app --args --desktop --no-system-change
 ```
 
-[格式说明](skills/blockdesk-theme/references/format.md) 介绍坐标、可用动作和尺寸限制。v1 自定义主题复用合金控件的结构，可调整五种颜色、场景、点击位置和对应动作。原版木质控件保留在内置湖畔主题中。想改变控件形状和动画，可从 [OrbitRail.swift](OrbitRail.swift) 和 [Cabinet.swift](Cabinet.swift) 扩展。主题文件不能运行代码。
+按 **⌃⌥L** 进入或离开场景，按 **H** 显示可点击的物件。点台灯切换照明，点录像带打开储物柜。第三方应用入口需要对应软件已安装。
 
-## 在日常桌面使用
-
-可以先运行 `open .build/湖畔工坊.app --args --desktop --no-system-change`，本次启动会保留系统 Dock 设置。退出后，将应用复制到「应用程序」再打开，便于登录项保持稳定。首次启动不会自行开启登录项。小屋菜单提供登录开关。
-
-正常运行时，两块屏幕的工坊 Dock 在切换到其他应用后自动收起。指针贴近相应屏幕底边时浮出，离开后收回。不会安装全局键盘记录器。系统 Dock 保持运行。工坊会临时设置当前用户的 `autohide` 和 `autohide-delay`，将原生 Dock 的触底延时设为 86400 秒，应用及还原时系统程序坞会短暂重启。该延时是系统偏好的变通办法，特殊手势、系统升级、受管理的配置或独占全屏可能改变结果。可从「Dock 与显示器」取消此设置。
-
-| 操作 | 入口 |
+| 日常操作 | 用法 |
 | --- | --- |
-| 切换桌面、导入主题或上一步 | 菜单栏小屋 → 桌面风格 |
-| 进入或离开场景 | ⌃⌥L，也可点右侧木箱或飞船 |
-| 临时呼出或收起 Dock | ⌃⌥D |
-| 启动或切换前四格 | ⌃⌥1 到 ⌃⌥4，跟随本机排列 |
-| 固定和排序 | 拖入 .app、右键固定或拖动图标 |
-| 查看交互位置 | 进入场景后按 H |
-| 打开储物柜 | 点文件夹，或在场景里按空格。单击文件夹进入，双击文件打开，⌘F 过滤，Esc 关闭 |
+| 切换或导入主题 | 点工坊顶栏的主题名，或点系统菜单栏的主题标记 → 桌面风格 |
+| 在其他应用里呼出 Dock | 把指针移到屏幕底边，或按 ⌃⌥D |
+| 切换常用应用 | ⌃⌥1 至 ⌃⌥4 对应前四格。拖入 `.app` 可固定，拖动图标可排序。 |
+| 浏览文件 | 在场景里按空格。单击进入文件夹，双击打开文件，⌘F 搜索当前目录。 |
+| 撤销上次主题切换 | 选「上一个风格」，或运行 `python3 skills/blockdesk-theme/scripts/theme.py undo` |
 
-主屏场景覆盖桌面图标，文件仍由 Finder 管理。初始列表读取本机程序坞和已运行的普通应用，编辑只保存在工坊。第三方应用内部、访达本身、锁屏和开机验证界面保持原样。储物柜使用普通文件夹访问权限。
+主屏场景会覆盖桌面图标，文件仍由访达管理。工坊从系统 Dock 和运行中的应用建立列表，固定和排序只保存在工坊。切到其他应用时，系统菜单栏保留该应用的菜单。独占全屏下，主题 Dock 或菜单栏装饰可能不可见。
 
-桌面风格也可由命令行切换。运行中的工坊会刷新场景、Dock 和储物柜，未运行时会记住选择。导入文件前会检查格式。工坊保留最后导入的主题和上一个选择，原始主题文件请单独保存。
+## 在访达里使用工作台
+
+在菜单栏的工坊标记中打开「工作台」。开启「默认用访达打开」，点工作台就会使用访达的原生窗口、字体、排序和搜索。按住 Option 点击可临时改用另一种视图。目录不存在时默认打开桌面。需要示例目录时，可自行运行以下命令。
 
 ```sh
-python3 "$tool" apply aurora.blockskin
-python3 "$tool" undo
-python3 "$tool" switch orbit
-python3 "$tool" switch lake
+mkdir -p "$HOME/Desktop/方境 · 工作台"/{项目,笔记,声音,影像}
 ```
 
-## 撤销与测试
+「文件夹图标跟随主题」是独立选项，仅适用于上述五个目录。程序使用 macOS 的文件图标接口，跳过符号链接和无法确认来源的自定义图标。原图标记录在本机的 `~/Library/Application Support/Blockdesk Workshop/FinderIcons.plist`。图标在退出后保留，卸载前关闭选项可恢复仍由工坊管理的图标。访达的工具栏和侧栏仍由系统绘制。
 
-- 小屋 → 暂停工坊并还原系统 Dock，或退出。卸载前先取消登录项。原程序坞固定列表不会被重写。
-- [还原助手](DockSession.swift) 在主进程退出后按键恢复原值，保留检测到的手动修改。在系统同时中断两个进程的情况下，下次重新运行再正常退出以完成恢复。紧急情况下可用 ⌥⌘D 切换系统 Dock，也可以到系统设置手动调整。
-- `bash tests/check.sh` 验证双屏触底、模拟偏好恢复、异常退出、主题打包、格式拒绝和预览。测试不会改系统 Dock。单独的 [窗口测试](tests/rail.swift) 会短暂显示示例面板。
-- [场景创作记录](ART.md) 提供两张底图的制作说明。MIT 许可涵盖项目中可授权的代码、文档和素材。软件商标及预览中的系统和第三方应用图标归各自所有者。主程序从本机加载应用图标。
+## 正常使用与恢复
+
+退出试用后，可将 `.build/湖畔工坊.app` 复制到「应用程序」再打开。**正常启动默认临时隐藏系统 Dock**。墙纸同步和登录启动需要另行开启。
+
+- **系统 Dock**　工坊临时开启 `autohide`，将 `autohide-delay` 设为 86400 秒。应用和恢复设置时系统 Dock 可能短暂重启。可在「Dock 与显示器」关闭自动隐藏，或从菜单栏选择「暂停工坊并还原系统 Dock」。若工坊和[还原助手](DockSession.swift)同时异常退出，重新打开工坊再正常退出。急需系统 Dock 时可按 ⌥⌘D。
+- **墙纸**　「系统墙纸跟随主题」作用于当前连接的显示器，支持单张本地 PNG 或 JPEG。请保留原图。关闭同步、暂停或正常退出时，工坊会尝试恢复原图并保留手动更换的墙纸。若已断开显示器或切换桌面空间，请接回原屏、回到原空间再尝试恢复。
+- **登录**　「登录时进入工坊」在用户登录后启动。若同时开启墙纸同步，注销或关机时可能保留主题墙纸。锁屏和开机验证由 macOS 控制。卸载前请关闭墙纸同步和登录项，再正常退出。
+
+## 开发与许可
+
+在 Mac 登录会话中运行 `bash tests/check.sh` 检查主题打包、渲染、Dock 触发与模拟恢复。`bash tests/header.sh` 测试顶栏布局和按钮。用 `bash tests/finder.sh` 在临时目录中测试访达图标和恢复，用 `python3 tests/chrome.py` 检查浏览器导出。
+
+[MIT 许可](LICENSE)适用于项目中可授权的代码、文档和素材。[场景创作记录](ART.md)收录桌面插画的制作说明。[新标签页画廊](docs/art-directions.md)包含五幅原创场景和提示词。「六分街 · 录像店」受《绝区零》的都市录像店风格启发，使用原创插画，与游戏官方无关联。商标和预览中的应用图标归各自权利人所有。

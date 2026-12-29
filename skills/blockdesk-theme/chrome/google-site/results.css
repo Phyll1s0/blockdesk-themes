@@ -1,0 +1,10 @@
+/* A two-tone inlay at the search header. No result cards, sponsored
+   entries, links, account controls or page backgrounds are restyled. */
+@media (forced-colors: none) {
+  #searchform:has(form#tsf, form[role="search"]) {
+    box-shadow:
+      inset 0 2px var(--accent),
+      inset 0 3px var(--base),
+      inset 0 5px var(--signal) !important;
+  }
+}

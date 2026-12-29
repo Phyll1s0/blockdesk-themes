@@ -15,6 +15,11 @@ struct Skin {
     let customImage:NSImage?
     let targets:[LakePoint]?
     let source:Data
+    var tape=false
+    static let sixth:Skin? = {
+        guard let u=Bundle.main.url(forResource:"Sixth",withExtension:"blockskin") else{return nil}
+        return try? Skin.read(u)
+    }()
     var modern:Bool{scene != "lake"}
     static let lake=Skin(name:"湖畔工坊",scene:"lake",base:0x241408,surface:0x52301c,accent:0xffda95,signal:0x75fad0,ink:0xfff9df,customImage:nil,targets:nil,source:Data("lake".utf8))
     static let orbit=Skin(name:"轨道空间站",scene:"orbit",base:0x071421,surface:0x142B41,accent:0x52E9FF,signal:0xA397FF,ink:0xE3FAFF,customImage:nil,targets:nil,source:Data("orbit".utf8))
@@ -33,7 +38,8 @@ struct Skin {
     }
     static func parse(_ data:Data)throws -> Skin {
         guard data.count<=limit,let json=try JSONSerialization.jsonObject(with:data) as? [String:Any],
-              Set(json.keys).isSubset(of:["format","name","scene","palette","png","hotspots"]),
+              Set(json.keys).isSubset(of:["format","name","scene","palette","png","hotspots","material"]),
+              json["material"] == nil || json["material"] as? String == "alloy" || json["material"] as? String == "tape",
               json["format"] as? String == "blockdesk.skin/1",
               let name=json["name"] as? String, !name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,name.count<=36,
               name.rangeOfCharacter(from:.controlCharacters)==nil,
@@ -75,7 +81,7 @@ struct Skin {
                   let decoded=CGImageSourceCreateImageAtIndex(src,0,nil) else{throw Invalid("自定义场景需要热点和一张尺寸合适的横向 PNG")}
             image=NSImage(cgImage:decoded,size:NSSize(width:w,height:h))
         }else if json["png"] != nil {throw Invalid("自带底图请使用 embedded 模式")}
-        return try Skin(name:name,scene:scene,base:color("base"),surface:color("surface"),accent:color("accent"),signal:color("signal"),ink:color("ink"),customImage:image,targets:zones,source:data)
+        return try Skin(name:name,scene:scene,base:color("base"),surface:color("surface"),accent:color("accent"),signal:color("signal"),ink:color("ink"),customImage:image,targets:zones,source:data,tape:json["material"] as? String == "tape")
     }
 }
 
@@ -89,6 +95,7 @@ enum SkinStore {
         let url=file(key)
         guard FileManager.default.fileExists(atPath:url.path) else{return nil}
         if let n=try? url.resourceValues(forKeys:[.fileSizeKey]).fileSize,n<=5,let data=try? Data(contentsOf:url){
+            if data==Data("tape".utf8){return Skin.sixth}
             if data==Skin.orbit.source{return .orbit}
             if data==Skin.lake.source{return .lake}
         }
@@ -99,9 +106,13 @@ enum SkinStore {
         let old=get() ?? .lake
         try FileManager.default.createDirectory(at:root,withIntermediateDirectories:true)
         if old.source != skin.source {
-            try old.source.write(to:file("Previous"),options:.atomic)
-            if skin.source.count>5 {try skin.source.write(to:file("Custom"),options:.atomic)}
-            try skin.source.write(to:file("Active"),options:.atomic)
+            func token(_ s:Skin)->Data{
+                s.tape && s.source==Skin.sixth?.source ? Data("tape".utf8) : s.source
+            }
+            try token(old).write(to:file("Previous"),options:.atomic)
+            let data=token(skin)
+            if data.count>5 {try data.write(to:file("Custom"),options:.atomic)}
+            try data.write(to:file("Active"),options:.atomic)
         }
         DistributedNotificationCenter.default().postNotificationName(Skin.changed,object:nil,userInfo:nil,deliverImmediately:true)
     }

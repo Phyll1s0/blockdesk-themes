@@ -1,7 +1,7 @@
 import AppKit
 
 enum LakeItem: String, CaseIterable {
-    case compass, mail, folder, book, camera, clock, gear, terminal, chest, desktop, applications, light, downloads
+    case compass, mail, folder, book, camera, clock, gear, terminal, chest, desktop, applications, light, downloads, arcade, phone, radio, assistant
     static let belt:[LakeItem] = [.compass,.mail,.folder,.book,.camera,.clock,.gear]
     var name:String {
         switch self {
@@ -18,6 +18,10 @@ enum LakeItem: String, CaseIterable {
         case .applications: return "应用程序"
         case .light: return "灯光"
         case .downloads: return "下载"
+        case .arcade: return "云·绝区零"
+        case .phone: return "企业微信"
+        case .radio: return "音乐"
+        case .assistant: return "ChatGPT"
         }
     }
     var bundleID:String? {
@@ -31,6 +35,15 @@ enum LakeItem: String, CaseIterable {
         case .clock: return "com.apple.clock"
         case .gear: return "com.apple.systempreferences"
         case .terminal: return "com.apple.Terminal"
+        case .arcade: return "com.miHoYo.cloudgames.Nap"
+        case .phone: return "com.tencent.WeWorkMac"
+        case .radio: return "com.apple.Music"
+        case .assistant:
+            let ws=NSWorkspace.shared
+            if ws.urlForApplication(withBundleIdentifier:"com.openai.chat") != nil{return "com.openai.chat"}
+            if let u=ws.urlForApplication(withBundleIdentifier:"com.openai.codex"),
+               u.deletingPathExtension().lastPathComponent.lowercased()=="chatgpt"{return "com.openai.codex"}
+            return "com.openai.chat"
         default: return nil
         }
     }
@@ -63,11 +76,29 @@ func lakeShadow(_ blur:CGFloat,_ dy:CGFloat,_ color:NSColor,_ job:()->Void) {
     NSGraphicsContext.restoreGraphicsState()
 }
 
+// Both graphic rails share the existing slots, animation clock, and hit regions.
+// Choose the renderer at construction time so icon caches remain theme-local.
+private protocol ThemedRail {
+    func hint(_ label:String,center:NSPoint,size:CGFloat)
+    func art(_ tool:DockPiece,icon:NSImage?,in r:NSRect,phase:CGFloat)
+    func bezel(_ r:NSRect,cell:CGFloat)
+    func bay(_ r:NSRect,phase:CGFloat,active:Bool,divider:Bool)
+    func indicator(_ r:NSRect,active:Bool)
+}
+extension OrbitRail: ThemedRail {}
+extension TapeRail: ThemedRail {}
+
+private func themedRail() -> ThemedRail? {
+    if Skin.current.tape {return TapeRail()}
+    if Skin.current.modern {return OrbitRail()}
+    return nil
+}
+
 func lakeHint(_ label:String, center:NSPoint, opacity:CGFloat = 1, size:CGFloat = 14) {
     guard opacity > 0.01, let cg=NSGraphicsContext.current?.cgContext else{return}
     cg.saveGState();defer{cg.restoreGState()};cg.setAlpha(opacity)
-    if Skin.current.modern {
-        OrbitRail().hint(label,center:center,size:size)
+    if let rail=themedRail() {
+        rail.hint(label,center:center,size:size)
         return
     }
     let text=NSAttributedString(string:label,attributes:[.foregroundColor:lakeColor(0xfff3cc),
@@ -98,7 +129,9 @@ enum DockPiece:Equatable {
         switch self{
         case .program(let app):return app.title
         case .cabinet:return "工作台"
-        case .home:return Skin.current.modern ? "回到飞船":"湖畔桌面"
+        case .home:
+            if Skin.current.tape {return "回到录像店"}
+            return Skin.current.modern ? "回到飞船":"湖畔桌面"
         case .all:return "全部应用与设置"
         case .fold:return "收起工具栏"
         case .unfold:return "展开工具栏"
@@ -124,7 +157,7 @@ enum DockPiece:Equatable {
 }
 
 final class LakeShelf:NSView {
-    private let orbit = Skin.current.modern ? OrbitRail() : nil
+    private let renderer = themedRail()
     private(set) var tools=[DockPiece]()
     private(set) var cell:CGFloat=54
     var choose:((DockPiece)->Void)?
@@ -146,7 +179,16 @@ final class LakeShelf:NSView {
     var secondHand=Date(){didSet{atRest["com.apple.clock"]=nil}}
     private var atRest=[String:NSImage]()
     private var icons=[String:NSImage]()
-    var margin:CGFloat {ceil(cell*0.098)}
+    private var systemSize=false
+    var margin:CGFloat {systemSize ? max(2,(cell*0.094).rounded()):ceil(cell*0.098)}
+    func artSide(_ item:DockPiece)->CGFloat{
+        // The system app icon already includes its transparent margins. Use
+        // its entire native canvas. Workshop props use their own silhouette.
+        if renderer != nil,case .program=item{
+            return systemSize ? cell:cell*0.823*(Skin.current.tape ? 1.08:1.10)
+        }
+        return cell*0.823
+    }
     var bar:NSRect {bounds.insetBy(dx:1.5,dy:1.5)}
     func slot(_ i:Int)->NSRect{
         NSRect(x:bar.minX+margin+CGFloat(i)*cell,y:bar.minY+margin,width:cell,height:cell)
@@ -154,30 +196,32 @@ final class LakeShelf:NSView {
     override init(frame:NSRect){
         super.init(frame:frame)
         setAccessibilityElement(true);setAccessibilityRole(.group)
-        setAccessibilityLabel(orbit == nil ? "湖畔常驻 Dock":"轨道常驻 Dock")
+        setAccessibilityLabel(Skin.current.tape ? "录像店常驻 Dock" : (renderer == nil ? "湖畔常驻 Dock":"轨道常驻 Dock"))
         registerForDraggedTypes([.fileURL]);wantsLayer=true
     }
     required init?(coder:NSCoder){fatalError()}
     deinit{timer?.invalidate()}
     // Keep the four primary shortcuts contiguous. Collapse overflow into the applications menu.
-    func configure(_ list:[LakeApp], available:CGFloat, requested:CGFloat, folded:Bool) {
-        let limit=max(5,Int((available-22)/requested)-4)
+    func configure(_ list:[LakeApp], available:CGFloat, requested:CGFloat, folded:Bool,system:Bool=false) {
+        let native=system && !folded
+        let bezel:CGFloat=native ? 2*max(2,(requested*0.094).rounded())+3:22
+        let limit=max(5,Int((available-bezel)/requested)-4)
         var pieces=list.prefix(limit).map{DockPiece.program($0)}
         pieces.insert(.cabinet,at:min(4,pieces.count))
         pieces += [.home,.all,.fold]
         if folded {pieces=[.unfold]}
-        let width=folded ? CGFloat(36) : min(requested,floor((available-22)/CGFloat(pieces.count)))
-        let changed=cell != width || tools.map(\.id) != pieces.map(\.id)
+        let width=folded ? CGFloat(36) : min(requested,floor((available-bezel)/CGFloat(pieces.count)))
+        let changed=systemSize != native || cell != width || tools.map(\.id) != pieces.map(\.id)
         guard pieces != tools || changed else{return}
         if changed{
             selected = -1;down = -1;moved=false;hint?(-1)
             pose = .init(repeating:0,count:pieces.count);depression=pose
-            if cell != width{atRest.removeAll()}
+            if cell != width || systemSize != native{atRest.removeAll()}
             let valid=Set(pieces.map(\.id))
             atRest=atRest.filter{valid.contains($0.key)}
             icons=icons.filter{valid.contains($0.key)}
         }
-        tools=pieces;cell=width
+        tools=pieces;cell=width;systemSize=native
         for piece in pieces {
             if case .program(let app)=piece,icons[app.id]==nil && piece.artifact==nil {
                 let img=NSWorkspace.shared.icon(forFile:app.url.path)
@@ -208,8 +252,8 @@ final class LakeShelf:NSView {
         needsDisplay=true
     }
     func art(_ tool:DockPiece,_ rect:NSRect,_ phase:CGFloat){
-        if let orbit {
-            orbit.art(tool,icon:icons[tool.id],in:rect,phase:phase)
+        if let renderer {
+            renderer.art(tool,icon:icons[tool.id],in:rect,phase:phase)
         } else if let shape=tool.artifact{
             drawArtifact(shape,in:rect,phase:phase,time:secondHand)
         } else if let image=icons[tool.id]{
@@ -240,8 +284,9 @@ final class LakeShelf:NSView {
     }
     private func idle(_ item:DockPiece)->NSImage{
         if let image=atRest[item.id]{return image}
-        let side=ceil(cell*0.823*2)
-        let w=orbit == nil ? cell*0.823:side/2
+        let base=artSide(item)
+        let side=ceil(base*2)
+        let w=renderer == nil ? base:side/2
         let image=NSImage(size:NSSize(width:w,height:w))
         if let b=NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:Int(side),pixelsHigh:Int(side),bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0),let ctx=NSGraphicsContext(bitmapImageRep:b) {
             NSGraphicsContext.saveGraphicsState();NSGraphicsContext.current=ctx
@@ -390,15 +435,15 @@ final class LakeShelf:NSView {
 
     override func draw(_ dirtyRect:NSRect){
         guard !tools.isEmpty else{return}
-        if let orbit {
-            orbit.bezel(bar,cell:cell)
+        if let renderer {
+            renderer.bezel(bar,cell:cell)
         } else {bezel()}
         let u=cell/100
         for i in tools.indices{
             let tool=tools[i]
             let active=isActive(tool)
-            if let orbit {
-                orbit.bay(slot(i),phase:pose[i],active:active,divider:tool == .home && i>0)
+            if let renderer {
+                renderer.bay(slot(i),phase:pose[i],active:active,divider:tool == .home && i>0)
                 continue
             }
             let r=slot(i),p=lakePath(r.insetBy(dx:0.8*u,dy:0.8*u),7*u)
@@ -415,26 +460,26 @@ final class LakeShelf:NSView {
                 lakeStroke(p,lakeColor(0xffbd20,amount),3.2*u);lakeStroke(p,lakeColor(0xfff8ac,amount),1.65*u)
             }
         }
-        if orbit==nil{corners()}
+        if renderer==nil{corners()}
         NSGraphicsContext.current?.imageInterpolation = .high
         for i in tools.indices {
             let r=slot(i),v=pose[i],pressed=depression[i]
-            let s=cell*(0.823 + (reduce ? 0 : 0.07*v-0.068*pressed))
+            let s=artSide(tools[i])+cell*(reduce ? 0 : 0.07*v-0.068*pressed)
             let y=r.midY+u*(1.5+(reduce ? 0 : 4.7*v-4*pressed))
             let rect=NSRect(x:r.midX-s/2,y:y-s/2,width:s,height:s)
             if v==0 && pressed==0{
                 let image=idle(tools[i])
-                if orbit != nil {
+                if renderer != nil {
                     // Keep cached icon pixels aligned on Retina displays.
                     let x=(rect.minX*2).rounded()/2,y=(rect.minY*2).rounded()/2
                     image.draw(in:NSRect(origin:.init(x:x,y:y),size:image.size))
                 } else {image.draw(in:rect)}
             }
             else{art(tools[i],rect,v)}
-            if let orbit {
+            if let renderer {
                 let tool=tools[i]
                 let active=isActive(tool)
-                if tool.running || active {orbit.indicator(r,active:active)}
+                if tool.running || active {renderer.indicator(r,active:active)}
             } else if tools[i].running || (tools[i] == .cabinet && folderOpen) {
                 let gem=NSBezierPath(roundedRect:NSRect(x:r.midX-7*u,y:r.minY+4.1*u,width:14*u,height:max(1.8,3.6*u)),xRadius:2*u,yRadius:2*u)
                 lakeShadow(5*u,0,lakeColor(0x39fcd3)){lakeColor(0x83ffde).setFill();gem.fill()}
