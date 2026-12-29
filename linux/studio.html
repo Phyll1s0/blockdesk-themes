@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>景匣 · 配色工作室</title>
+<style>
+:root{font-family:system-ui,sans-serif;color-scheme:dark;--base:#101827;--surface:#1b3043;--accent:#76dce8;--signal:#efca83;--ink:#f1f5f9}
+*{box-sizing:border-box}body{margin:0;padding:clamp(12px,3vw,38px);background:#121820;color:#edf4fa}
+main{max-width:1310px;margin:auto}.eyebrow{letter-spacing:.13em;color:#9cf4df;font-size:.78rem;font-weight:700}h1{margin:5px 0 12px;line-height:1.15}h2,h3{margin:0 0 12px;font-size:1rem}
+header p,.note{color:#b9c7d5;font-size:.88rem;line-height:1.5}
+.grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(280px,1fr);gap:18px}
+.card{border:1px solid #40546a;border-radius:16px;background:#1a2430;overflow:hidden;padding:16px}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px}
+button{font:inherit;padding:8px 12px;border:1px solid #6f8297;border-radius:9px;background:#273648;color:#fff;cursor:pointer}
+button[aria-pressed=true]{background:#bcebdd;color:#11281f;border-color:#bcebdd}button:focus-visible,input:focus-visible{outline:3px solid #9cf4df;outline-offset:2px}
+.scene{position:relative;border-radius:12px;overflow:hidden;background:var(--base);isolation:isolate}
+.scene img{display:block;width:100%;height:auto}.zones,.atmosphere{position:absolute;inset:0}.atmosphere{pointer-events:none;overflow:hidden}
+.zone{position:absolute;background:transparent;color:transparent;font-size:.82rem;border:1px solid #ffffff80;padding:0;border-radius:5px}
+.zone:hover,.zone:focus{color:white;background:#101827af;border-color:#fff}.zones.off .zone{visibility:hidden}.greeter{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;background:#0004}.greeter[hidden]{display:none}.greeter-card{color:var(--ink);background:var(--surface);border:1px solid var(--accent);border-radius:16px;padding:clamp(8px,2vw,24px);text-align:center;max-width:75%;box-shadow:0 10px 50px #0005}.greeter-card strong{font-size:clamp(18px,3vw,40px);display:block;color:var(--accent)}.greeter-card span{display:block;font-size:clamp(10px,1.5vw,14px);margin:5px 0}
+.spark{--x:22%;--y:24%;position:absolute;left:var(--x);top:var(--y);width:7px;height:7px;border-radius:100%;background:var(--accent);box-shadow:0 0 18px 6px var(--accent);opacity:0;animation:drift 4.8s infinite alternate ease-in-out}
+.spark:nth-child(2){--x:65%;--y:9%;animation-delay:-1.4s}.spark:nth-child(3){--x:39%;--y:62%;animation-delay:-2.7s}.spark:nth-child(4){--x:88%;--y:54%;animation-delay:-3.4s}
+@keyframes drift{0%{transform:translate(0,0);opacity:.08}100%{transform:translate(15px,-14px);opacity:.65}}
+.atmosphere:not(.active) .spark{animation-play-state:paused;opacity:0}@media(prefers-reduced-motion:reduce){.spark{animation:none!important;opacity:0!important}}
+.preview-apps{margin-top:14px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.preview-window{background:var(--base);color:var(--ink);border:1px solid var(--surface);border-radius:12px;overflow:hidden}
+.titlebar{padding:9px 12px;background:var(--surface);color:var(--ink);font:600 12px system-ui;display:flex;align-items:center;gap:6px}
+.dot{display:inline-block;width:8px;height:8px;background:var(--accent);border-radius:50%}.dot:nth-child(2){background:var(--signal)}
+pre{font:12px/1.6 ui-monospace,monospace;margin:0;padding:10px;white-space:pre-wrap;overflow-wrap:anywhere}.a{color:var(--accent)}.s{color:var(--signal)}
+.roles{display:grid;gap:8px}.role{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px;border:1px solid #40546a;border-radius:9px;font-size:.9rem}
+.role input{width:44px;height:30px;border:0;padding:0;background:transparent;cursor:pointer}.role b{font:12px ui-monospace,monospace}
+.strip{display:flex;gap:4px;flex-wrap:wrap;margin:12px 0}.strip button{width:34px;height:30px;padding:0;border:2px solid #a7b9c8;border-radius:6px}
+.check{padding:10px;border-radius:9px;background:#101820;line-height:1.6;font-size:.85rem;margin-top:14px}
+.check.good{color:#adf3c6}.check.warn{color:#ffc7a2}#status,#download-status{color:#bcebdd;font-size:.86rem;min-height:1.4em}
+label.combo{display:block;font-size:.87rem;margin-top:14px}select{font:inherit;color:#fff;background:#273648;border:1px solid #6f8297;border-radius:8px;padding:5px;width:100%}
+@media(max-width:850px){.grid{grid-template-columns:1fr}.preview-apps{grid-template-columns:1fr}}
+</style></head><body><main>
+<header><div class="eyebrow">SCENEPACK / DESIGN STUDIO</div><h1 id="sceneName"></h1>
+<p>从桌面世界开始设计一套跨应用配色。独立预览，不接触系统、网络或真实应用。</p></header>
+<div class="toolbar"><button id="light" type="button">白天</button><button id="dark" type="button">夜晚</button>
+<button id="hotspots" type="button" aria-pressed="true">热点</button><button id="motion" type="button" aria-pressed="false">环境动效</button><button id="greeter" type="button" aria-pressed="false">登录外观示意</button></div>
+<div class="grid"><section class="card"><h2>场景与应用预览</h2>
+<div class="scene"><img id="art" alt="主题桌面"><div class="atmosphere" id="atmosphere"><span class="spark"></span><span class="spark"></span><span class="spark"></span><span class="spark"></span></div><div class="zones" id="zones"></div><div class="greeter" id="greeterPreview" hidden><div class="greeter-card"><span>登录画面 · 本地视觉示意</span><strong>景匣</strong><span>原生登录控件由系统保留</span><span>此处不接收密码或登录凭据</span></div></div></div>
+<p id="status" aria-live="polite"></p>
+<div class="preview-apps"><div class="preview-window"><div class="titlebar"><i class="dot"></i><i class="dot"></i> KITTY · 色彩示意</div>
+<pre><span class="a">hao@scenepack</span>:~$ scene preview
+<span class="s">✓</span> wallpaper ready
+<span class="s">✓</span> colors synchronized
+$ <span class="a">▍</span></pre></div>
+<div class="preview-window"><div class="titlebar"><i class="dot"></i><i class="dot"></i> VS CODE · 色彩示意</div>
+<pre><span class="a">def</span> open_scene():
+    name = <span class="s">"my world"</span>
+    <span class="a">return</span> name
+<span class="s"># Local, no app injection</span></pre></div></div>
+<p class="note">此处模拟终端和编辑器界面，导出后需自行选择真实应用里的主题。环境动效只在预览页显示。</p>
+</section><aside class="card"><h2>明暗配色 · <span id="modeName"></span></h2><div class="roles" id="roles"></div>
+<label class="combo">将图片主色应用到<select id="target"><option value="accent">点缀 / Accent</option><option value="signal">提示 / Signal</option><option value="base">背景 / Base</option><option value="surface">面板 / Surface</option><option value="ink">文字 / Ink</option></select></label>
+<div class="strip" id="swatches" aria-label="图片提取颜色"></div>
+<div class="check" id="check" aria-live="polite"></div>
+<div class="toolbar"><button id="reset" type="button">重置当前模式</button><button id="download" type="button">下载双配色 JSON</button></div>
+<p id="download-status" aria-live="polite"></p><p class="note">下载后通过 CLI 将色板应用到新主题包，或导出 Kitty / VS Code 的本地配色文件。低对比度草稿仍可保存，但 CLI 会拒绝导出，直到对比度通过。</p>
+</aside></div></main>
+<script type="application/json" id="scene-data">@@DATA@@</script>
+<script>
+"use strict";
+const data=JSON.parse(document.getElementById("scene-data").textContent);
+const roles=["base","surface","accent","signal","ink"];
+const labels={base:"背景 / Base",surface:"面板 / Surface",accent:"点缀 / Accent",signal:"提示 / Signal",ink:"文字 / Ink"};
+const actions={compass:"浏览器",mail:"邮件",folder:"文件管理器",book:"文档",camera:"相机",clock:"时钟",gear:"系统设置",terminal:"终端",chest:"储物柜",desktop:"桌面",applications:"应用程序",light:"昼夜",downloads:"下载",arcade:"游戏",phone:"手机",radio:"音乐",assistant:"助手"};
+let draft=JSON.parse(JSON.stringify(data.draft)), mode="dark", motion=false, visible=true, greeter=false;
+const get=id=>document.getElementById(id);
+const media=window.matchMedia("(prefers-reduced-motion: reduce)");
+function lum(hex){const c=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return c[0]*.2126+c[1]*.7152+c[2]*.0722;}
+function ratio(a,b){const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)}
+function animate(){get("atmosphere").classList.toggle("active",motion&&!document.hidden&&!media.matches);get("motion").setAttribute("aria-pressed",String(motion&&!media.matches));}
+function updateColors(){
+  const p=draft[mode];for(const role of roles){document.documentElement.style.setProperty("--"+role,p[role]);get("color-"+role).value=p[role];get("hex-"+role).textContent=p[role];}
+  const groups=["ink","accent","signal"].map(role=>[role,Math.min(ratio(p[role],p.base),ratio(p[role],p.surface))]);
+  const good=groups.every(x=>x[1]>=4.5);const check=get("check");check.className="check "+(good?"good":"warn");
+  check.textContent=(good?"✓ 对比度通过":"! 需调整对比度")+" · "+groups.map(x=>x[0]+" "+x[1].toFixed(2)+":1").join(" / ")+"（背景/面板最小值）";
+}
+function setMode(next){mode=next;get("art").src=data.images[mode];get("modeName").textContent=mode==="dark"?"夜晚":"白天";
+  for(const key of ["light","dark"])get(key).setAttribute("aria-pressed",String(key===mode));
+  const strip=get("swatches");strip.replaceChildren();
+  for(const swatch of data.swatches[mode]){const b=document.createElement("button");b.type="button";b.style.backgroundColor=swatch.color;b.title=swatch.color+" · "+Math.round(swatch.share*100)+"%";b.setAttribute("aria-label",b.title);
+    b.addEventListener("click",()=>{draft[mode][get("target").value]=swatch.color;updateColors()});strip.appendChild(b)}
+  updateColors();
+}
+get("sceneName").textContent=data.name;
+for(const role of roles){const label=document.createElement("label");label.className="role";
+  const title=document.createElement("span");title.textContent=labels[role];
+  const code=document.createElement("b");code.id="hex-"+role;
+  const input=document.createElement("input");input.id="color-"+role;input.type="color";
+  input.addEventListener("input",()=>{draft[mode][role]=input.value.toUpperCase();updateColors()});
+  label.append(title,code,input);get("roles").appendChild(label)}
+for(const zone of data.hotspots){if(!Object.hasOwn(actions,zone.action))continue;const [x,y,w,h]=zone.rect;
+  const b=document.createElement("button");b.type="button";b.className="zone";b.textContent=actions[zone.action];b.setAttribute("aria-label",actions[zone.action]);
+  for(const [key,value] of Object.entries({left:x,top:y,width:w,height:h}))b.style[key]=(value*100)+"%";
+  b.addEventListener("click",()=>{if(zone.action==="light")setMode(mode==="dark"?"light":"dark");get("status").textContent="热点预览："+actions[zone.action]+"（不会启动应用）"});get("zones").appendChild(b)}
+for(const key of ["light","dark"])get(key).addEventListener("click",()=>setMode(key));
+get("reset").addEventListener("click",()=>{draft[mode]={...data.generated[mode]};updateColors()});
+function updateZones(){get("zones").classList.toggle("off",!visible||greeter);get("hotspots").setAttribute("aria-pressed",String(visible&&!greeter));get("hotspots").disabled=greeter;}
+get("hotspots").addEventListener("click",()=>{visible=!visible;updateZones()});
+get("greeter").addEventListener("click",()=>{greeter=!greeter;get("greeterPreview").hidden=!greeter;get("greeter").setAttribute("aria-pressed",String(greeter));updateZones();get("status").textContent=greeter?"登录外观示意 · 不接收凭据，不修改登录管理器":"桌面热点预览"});
+get("motion").addEventListener("click",()=>{if(media.matches){get("status").textContent="系统启用了减少动态效果。";return}motion=!motion;animate()});
+document.addEventListener("visibilitychange",animate);media.addEventListener("change",animate);
+get("download").addEventListener("click",()=>{const blob=new Blob([JSON.stringify(draft,null,2)+"\n"],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="scenepack-palette.json";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);get("download-status").textContent="已请求下载；请检查浏览器下载位置。"});
+setMode("dark");animate();
+</script></body></html>

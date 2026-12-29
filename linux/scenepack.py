@@ -17,6 +17,9 @@ import engine
 import pack
 import desktop as wallpaper
 from adapters import chrome
+import palette
+import capabilities
+import native_export
 
 
 class Unsupported:
@@ -161,6 +164,12 @@ def restore(argv):
 HELP = """景匣 · ScenePack Linux 预览版（GNOME 42+）
   scenepack demo 文件.scenepack              生成潮汐电台示例包
   scenepack preview 文件.scenepack 预览.html   生成离线热点与昼夜预览
+  scenepack capabilities                   只读检测环境与支持范围
+  scenepack palette 图片/主题包 配色.json   提取双配色
+  scenepack studio 图片/主题包 工作室.html   离线编辑/动态预览
+  scenepack recolor 主题.scenepack 新包.scenepack --palette 配色.json --look dark
+  scenepack export-plasma 主题.scenepack 新目录  导出 Plasma 6 插件和登录背景预览
+  scenepack export-apps 配色.json 新目录       导出 Kitty / VS Code 配色文件
   scenepack plan 文件.scenepack              查看支持情况（不写系统）
   scenepack apply 文件.scenepack --only desktop chrome
   scenepack history                         查看可撤销的导入
@@ -180,7 +189,11 @@ def main():
         return 0
     try:
         command = argv[0]
-        if command == "demo":
+        if command == "capabilities":
+            parser = argparse.ArgumentParser(prog="scenepack capabilities")
+            parser.parse_args(argv[1:])
+            result = capabilities.discover()
+        elif command == "demo":
             parser = argparse.ArgumentParser(prog="scenepack demo")
             parser.add_argument("out", type=Path)
             result = demo(parser.parse_args(argv[1:]).out)
@@ -189,6 +202,39 @@ def main():
             parser.add_argument("file", type=Path); parser.add_argument("out", type=Path)
             args = parser.parse_args(argv[1:])
             result = preview(args.file, args.out)
+        elif command in ("palette", "studio"):
+            parser = argparse.ArgumentParser(prog="scenepack " + command)
+            parser.add_argument("file", type=Path); parser.add_argument("out", type=Path)
+            if command == "studio":
+                parser.add_argument("--palette", type=Path, help="继续编辑已有双配色草稿")
+                parser.add_argument("--compact", action="store_true", help="生成便于分享的小型离线预览")
+            args = parser.parse_args(argv[1:])
+            if command == "palette":
+                archive.need(args.out.suffix.lower() == ".json", "请选择新的 .json 文件。")
+                draft, _ = palette.extract(palette.source(args.file))
+                palette.write_new(args.out, archive.dump(draft))
+                result = dict(path=str(args.out), palette=draft, message="已提取明暗双配色。")
+            else:
+                result = palette.studio(args.file, args.out, args.palette, args.compact)
+        elif command == "recolor":
+            parser = argparse.ArgumentParser(prog="scenepack recolor")
+            parser.add_argument("file", type=Path); parser.add_argument("out", type=Path)
+            parser.add_argument("--palette", type=Path, required=True)
+            parser.add_argument("--look", choices=palette.MODES, required=True)
+            parser.add_argument("--id"); parser.add_argument("--name")
+            args = parser.parse_args(argv[1:])
+            manifest = palette.recolor(args.file, args.out, args.palette, args.look, args.id, args.name)
+            result = dict(path=str(args.out), manifest=manifest, message="已生成新主题包；未覆盖原包或应用主题。")
+        elif command == "export-plasma":
+            parser = argparse.ArgumentParser(prog="scenepack export-plasma")
+            parser.add_argument("file", type=Path); parser.add_argument("out", type=Path)
+            args = parser.parse_args(argv[1:])
+            result = native_export.export(args.file, args.out)
+        elif command == "export-apps":
+            parser = argparse.ArgumentParser(prog="scenepack export-apps")
+            parser.add_argument("palette", type=Path); parser.add_argument("out", type=Path)
+            args = parser.parse_args(argv[1:])
+            result = palette.export_apps(args.palette, args.out)
         elif command in ("plan", "apply", "history", "undo", "restore", "chrome-verify"):
             configure()
             if command == "restore":

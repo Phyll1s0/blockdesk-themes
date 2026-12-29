@@ -1,13 +1,17 @@
 # ScenePack for Linux · 景匣 Linux 预览版
 
-目前是 **GNOME 42+ 静态墙纸与 Chrome 组件的 Linux 初版**，不是完整 macOS 桌面宿主。沿用 `scene.pack/1` ZIP、1.3 桌面 JSON 和原有校验/事务格式，不更改现有 Mac 代码或主题包。
+目前是 **GNOME 42+ 静态墙纸、跨应用配色和 Plasma 6 原生墙纸实验导出的 Linux 预览版**，不是完整 macOS 桌面宿主。沿用 `scene.pack/1` ZIP、1.3 桌面 JSON 和原有校验/事务格式，不更改现有 Mac 代码或主题包。
 
 | 组件 | 现阶段支持 |
 | --- | --- |
 | 桌面 | GNOME 浅/深色静态墙纸、自动随系统设置或按包中的 `look` 固定昼夜、保留原配置并撤销 |
 | Chrome | 原有三个本地组件导出，可在 Chrome 手动加载、检查与撤销导出 |
 | 热点/昼夜 | 本地独立 HTML 预览，只模拟动作，不启动任何应用 |
-| Finder、终端、动态 Dock、动效、锁屏 | 尚不支持，不修改对应 Linux 应用或系统配置 |
+| 色板工作室 | 本地抽取明暗色板、编辑、对比度校验、终端/编辑器与登录外观示意 |
+| Kitty / VS Code | 导出明暗纯配色主题文件，手动加载，不覆盖个人配置 |
+| Plasma 6 | 固定 QML 墙纸插件实验导出，原生实机尚未验证 |
+| 登录画面 | 独立 Qt Quick 背景实验台，不接触认证，不部署 SDDM |
+| Finder、动态 Dock、真实锁屏 | 尚不支持，不修改对应 Linux 应用或系统配置 |
 
 ## 快速开始
 
@@ -35,6 +39,49 @@ Chrome 导入返回导出目录。在 `chrome://extensions/` 打开开发者模�
 
 可选：`bash install.sh --dry-run` 检查安装位置，`bash install.sh` 安装指向当前源码目录的 `~/.local/bin/scenepack` 链接。如果同名工具已存在则拒绝覆盖。安装后保留源码目录；链接被移除不影响已导入主题。Linux 版暂不安装 Mac app 或创作 Skill。
 
+## 配色工作室与实际 demo
+
+直接下载 [Tidal-Radio-Studio.html](demo/Tidal-Radio-Studio.html)（GitHub 文件页面选择 Download raw file，再本地双击；无服务器、帐号或网络依赖）。包含潮汐电台原创素材、切换昼夜、局部热点、配色编辑、实时终端/编辑器示意、环境动效和登录背景示意。最后一项不采集密码、不是实际登录界面。动效默认关闭；页面隐藏或浏览器减少动效时停止。
+
+提取与原生导出需要系统 Python 的 Pillow（Debian/Ubuntu 常见包名为 python3-pil）；既有命令不需要 Pillow。
+
+```sh
+./linux/scenepack capabilities
+./linux/scenepack palette Tidal-Radio.scenepack radio-colors.json
+./linux/scenepack studio Tidal-Radio.scenepack radio-studio.html
+./linux/scenepack studio demo/art/day.png day-studio.html
+# 分享用紧凑 HTML，不改变原包或原图
+./linux/scenepack studio Tidal-Radio.scenepack compact-studio.html --compact
+```
+
+抽取缩采样至最多 128×128 像素，忽略近透明像素，按面积加权进行感知空间聚类，自动为白天/夜晚生成五种 palette 角色，并将文字、点缀、提示色对背景和面板调整至 WCAG 4.5:1。提取是本地确定性算法，不依赖 AI 服务；未做 ICC 色彩管理。手动编辑的低对比度草稿允许保存，但不能导出直到对比度通过。
+
+点击下载双配色 JSON，再应用到新包或导出 app 色板：
+
+```sh
+./linux/scenepack studio Tidal-Radio.scenepack revised.html --palette scenepack-palette.json
+./linux/scenepack recolor Tidal-Radio.scenepack Tidal-Radio-midnight.scenepack --palette scenepack-palette.json --look dark --id tidal-radio-midnight
+./linux/scenepack export-apps scenepack-palette.json app-themes
+```
+
+原 v1 包只容许一套 palette，recolor 把选定明暗模式同步到桌面、终端配色、Chrome，并用原校验器重算摘要；不会覆盖原包、图片、热点或动效参数。新目录中是 Kitty 明暗配置（含 16 ANSI 色）、VS Code 纯数据主题 extension 源码与说明。手动 include Kitty 文件或在 Extension Development Host 试用 VS Code 主题（没有运行时代码或自动安装）；不改真实全局配置。选择原主题/移除 include 即可恢复。现有 Chrome 组件可从 recolor 后的包继续生成。
+
+## Plasma 6 / 登录背景实验
+
+```sh
+./linux/scenepack export-plasma Tidal-Radio.scenepack native-radio
+```
+
+生成的是可检查的固定模板和通过校验的独立本地包，**不是安装操作**：
+
+- native-radio/plasma/：KPackageStructure=Plasma/Wallpaper，WallpaperItem QML 原生入口；按 1.3 桌面日夜图、受限动画参数和热点生成。支持昼夜、静态回退、默认关闭的约 12Hz 轻量粒子、可选择的局部热区。只有 light 模拟真实切换昼夜，其他热点以提示模拟，无应用启动能力。
+- native-radio/greeter-background/ui/Preview.qml：独立 Qt Quick 窗口，用于查看动画背景和昼夜效果；GreeterBackground.qml 是背景组件而非 SDDM login theme。没有入口凭据 UI、认证动作、SDDM metadata、管理员安装或登录管理器配置。
+- native-radio/SHA256.json：导出文件摘要，用于复查。
+
+建议在可回滚的 Plasma 6 Wayland 虚拟机中，先审阅导出目录 README 和 metadata。确认未安装同 ID 插件后，可**由用户**使用该环境自带的 kpackagetool6 --type Plasma/Wallpaper --install <导出目录>/plasma，然后在原生 Desktop & Wallpaper 设置里选择它。默认静态；主动开启 Motion 或 Hotspots 前先试用。恢复时先选回旧壁纸，再按 README 给出的精确 ID 移除插件。不会自动替换既有 wallpaper 或 panel 配置。实验台使用实际环境的 Qt 6 QML runner，先核对 --help。
+
+**实测与限制**：已在隔离的 Qt 6.8.3 / PySide6 软件后端 offscreen 渲染共享 Qt Quick 场景和登录背景实验台，验证了 960×600 日夜真实帧、动效启停、隐藏停止与独立桌面窗口的热点点击/空白点无动作，修复了 QML delegate 作用域和切图瞬间销毁造成的两个 bug。见 [实际 Qt Quick 帧截图](demo/Tidal-Radio-Login-Lab.jpg)。云机没有运行 Plasma 6 或 SDDM，所以真实桌面宿主、桌面图标输入、多屏以及 SDDM greeter test mode 必须在真实 VM 中验证。真实 SDDM 登录、锁屏、PAM、权限配置均未修改，也不提供 root 安装命令。下一阶段原生 renderer/部署与权限边界详细见 [Linux 系统级架构与实施路线](ARCHITECTURE.md)。
+
 ## 恢复设置
 
 如果已经在 Chrome 中加载过景匣组件，请先手动移除扩展或恢复原主题，再撤销本地导出。
@@ -55,8 +102,13 @@ GNOME 版使用当前用户 GSettings（`picture-uri`、`picture-uri-dark`、`pi
 ## 测试
 
 ```sh
-/usr/bin/python3 -I -B -m unittest discover -s tests -p 'test_linux.py'
+/usr/bin/python3 -I -B -m unittest discover -s tests -p 'test_linux*.py'
+node tests/linux_studio.cjs
 python3 -I -B -m unittest discover -s tests -p 'scene_*.py'
 ```
 
 Linux 测试覆盖真实 CLI 的示例包、预览、无桌面时的拒绝、Chrome 导出/核验/撤销、安装链接冲突，以及 Gio 的内存 GSettings 后端中的应用、重复导入、恢复默认值、手动改动及失败回滚、固定昼夜。不依赖真实用户桌面或修改其他账户；实际 GNOME Shell 的视觉效果与持久 dconf 会话仍需实机验证。
+
+工作室测试另覆盖图像采样、可读配色、色板改包与素材不变、应用配置导出、新目录冲突、Plasma 元数据/固定 QML/摘要、greeter 无安装入口与 HTML 转义。Node 使用合成 DOM 执行实际 demo 的事件处理（模式、编辑、重置、色条、登录示意、动效暂停和下载），不是浏览器渲染测试。
+
+可选实际 Qt Quick 渲染回归（在隔离的 PySide6-Essentials 6.8.3 runtime 实测通过）：生成 native-radio/ 后，运行 python3 -B tests/qt_scene_preview.py native-radio（可加 --screenshot 指定新 JPEG 路径）。这个测试使用 offscreen，不启动真实登录管理器。

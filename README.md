@@ -1,6 +1,6 @@
 # 景匣 ScenePack
 
-> Linux 预览版（GNOME 静态墙纸、Chrome 与离线热点预览）：[Linux 使用说明](linux/README.md)。以下是完整 macOS 版本。
+> Linux 预览版（GNOME 静态墙纸、跨应用配色工作室、Plasma 6 实验插件导出）：[Linux 使用说明](linux/README.md) · [离线 demo](linux/demo/Tidal-Radio-Studio.html)。以下是完整 macOS 版本。
 
 [下载景匣 1.3 · Apple 芯片](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.3.0/ScenePack-Mac-arm64.zip) · [创作 Skill](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.3.0/scene-pack.zip) · [潮汐电台主题包](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.3.0/Tidal-Radio.scenepack) · [离线演示](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.3.0/Tidal-Radio.html)
 
