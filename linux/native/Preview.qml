@@ -14,6 +14,7 @@ Window {
         id: background
         anchors.fill: parent
         night: nightSwitch.checked
+        clockDriven: clockSwitch.checked
         motionEnabled: motionSwitch.checked
     }
     Rectangle {
@@ -31,7 +32,9 @@ Window {
             Label { text: "The real system greeter remains responsible for login."; color: "#DCE8F0"; Layout.alignment: Qt.AlignHCenter }
             RowLayout {
                 Layout.alignment: Qt.AlignHCenter
-                Switch { id: nightSwitch; objectName: "nightSwitch"; Accessible.name: "Night"; checked: true }
+                Switch { id: clockSwitch; objectName: "clockSwitch"; Accessible.name: "Auto clock"; checked: false }
+                Label { text: "Clock"; color: "#EFF6FA" }
+                Switch { id: nightSwitch; objectName: "nightSwitch"; Accessible.name: "Night"; checked: true; enabled: !clockSwitch.checked }
                 Label { text: "Night"; color: "#EFF6FA" }
                 Switch { id: motionSwitch; objectName: "motionSwitch"; Accessible.name: "Motion"; checked: false }
                 Label { text: "Motion"; color: "#EFF6FA" }

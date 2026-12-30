@@ -14,6 +14,12 @@ import Foundation
         }
         let theme=entry(.theme,"ENABLED"),tab=entry(.newtab,"DISABLED"),google=entry(.google,"BLOCKLISTED")
         precondition(parse([theme,tab,google]) == [.theme:.enabled,.newtab:.disabled,.google:.blocked])
+        let raw=String(decoding:try JSONSerialization.data(withJSONObject:[google]),as:UTF8.self)
+        let g=ChromePart.google.folder(in:root)
+        precondition(ChromeStatus.extensionState(raw,folder:g) == .blocked)
+        precondition(ChromeStatus.extensionState(raw.replacingOccurrences(of:"BLOCKLISTED",with:"ENABLED"),folder:g) == .enabled)
+        precondition(ChromeStatus.extensionState(raw,folder:root) == .notFound)
+        precondition(ChromeStatus.extensionState("malformed",folder:g) == .unknown)
         precondition(parse([entry(.newtab,"TERMINATED")])?[.newtab] == .stopped)
         precondition(parse([entry(.newtab,"BLOCKED")])?[.newtab] == .blocked)
         precondition(parse([entry(.newtab,"OTHER")])?[.newtab] == .unknown)

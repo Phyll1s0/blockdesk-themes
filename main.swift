@@ -10,6 +10,17 @@ func fail(_ text:String)->Never{
     exit(2)
 }
 let mode=args.dropFirst().first ?? ""
+if ["--gate-state","--gate-off","--gate-on"].contains(mode) {
+    guard args.count==2,geteuid() != 0 else{fail("请使用当前普通账户。")}
+    let desired = mode=="--gate-on"
+    if mode != "--gate-state" && GateSettings.enabled != desired {
+        let domain="studio.scenepack.importer" as CFString
+        CFPreferencesSetAppValue(GateSettings.key as CFString,desired ? kCFBooleanTrue:kCFBooleanFalse,domain)
+        guard CFPreferencesAppSynchronize(domain),GateSettings.enabled==desired else{fail("未能更新解锁动画。")}
+    }
+    print(GateSettings.enabled ? "on":"off")
+    exit(0)
+}
 // Finish before starting AppKit or touching the desktop, Dock, or theme.
 if mode=="--login-state" || mode=="--login-set" {
     do {
@@ -170,6 +181,19 @@ if ["--host-state","--ensure-desktop","--quit-and-restore","--motion-status","--
     }
     exit(0)
 }
+// A mistyped or newer diagnostic command must never fall through to a live
+// desktop. Validate command-only modes before setting up AppKit or Dock.
+let launchOptions:Set<String>=["--desktop","--show-dock","--no-system-change","--match-menu","--enable-login"]
+switch mode {
+case "--icons","--verify":
+    guard args.count==3 else{fail("请提供输出目录。")}
+case "--preview","--theme","--apply-skin","--check-skin","--undo-theme","--finder-folders",
+     "--inspect-dock-menus","--status":break
+default:
+    guard args.dropFirst().allSatisfy({launchOptions.contains($0) || $0.hasPrefix("-psn_")}) else{
+        fail("桌面组件不认识此命令，请检查景匣版本。")
+    }
+}
 let app=NSApplication.shared
 app.setActivationPolicy(.accessory)
 let preview=mode=="--preview"
@@ -238,28 +262,20 @@ if preview || (args.count==3 && args[1]=="--verify") {
     precondition(DockScale(manual:52,system:64).points==52)
     precondition(DockScale(manual:0,system:140).points==128)
     precondition(DockScale(manual:0,system:8).points==16)
-    let demoStatus=LiveStatus(battery:82,charging:true,pluggedIn:true,wifi:true,online:true,viaWifi:true,volume:55,canAdjustVolume:true)
-    for w:CGFloat in [640,768,900,1024,1152,1280,1470,1920,2560]{
-        for gap:ClosedRange<CGFloat>? in [nil,(w/2-97)...(w/2+97)]{
-            let bar=WorkshopHeader(size:NSSize(width:w,height:38),gap:gap,data:demoStatus)
-            bar.checkButtons()
-            bar.update(LiveStatus(),night:true)
-            bar.checkButtons()
-        }
+    for h:CGFloat in [0,25,38,64]{
+        let b=NSRect(x:0,y:0,width:1470,height:956)
+        precondition(HeaderArt.ornamentRect(b,menuHeight:h).maxY==b.maxY-h)
     }
-    print("PASS · header actions, screen edges, battery hotplug and notch exclusion")
+    print("PASS · one native menu, desktop decoration below the safe area")
     let output=URL(fileURLWithPath:args.last!,isDirectory:true)
     guard !fm.fileExists(atPath:output.path) else{fail("请选择新的预览目录")}
     try fm.createDirectory(at:output,withIntermediateDirectories:false)
     let skin=Skin.current
     let badge=NativeMark.badge(skin)
-    precondition(!badge.isTemplate && badge.size.width>=20 && badge.size.width<40)
-    precondition(NativeEdge.layout(frame:.init(x:0,y:0,width:1470,height:956),visible:.init(x:0,y:0,width:1470,height:924),cutout:32)==nil)
-    precondition(NativeEdge.layout(frame:.init(x:0,y:0,width:1920,height:1080),visible:.init(x:0,y:0,width:1920,height:1080),cutout:0)==nil)
+    precondition(!badge.isTemplate && badge.size==NSSize(width:18,height:18))
     try writeArt(output.appendingPathComponent("系统栏标记.png"),size:NSSize(width:1000,height:56)){
         NSGraphicsContext.current?.cgContext.scaleBy(x:2,y:2)
         lakeColor(skin.tape ? 0x101113:skin.base).setFill();NSRect(x:0,y:0,width:500,height:28).fill()
-        NativeMark.drawEdge(.init(x:0,y:0,width:500,height:3),skin)
         badge.draw(in:.init(x:round(250-badge.size.width/2),y:6,width:badge.size.width,height:badge.size.height))
     }
     let test=output.appendingPathComponent("示例目录",isDirectory:true)
@@ -268,22 +284,20 @@ if preview || (args.count==3 && args[1]=="--verify") {
     try case1.renderPreview(test,to:output.appendingPathComponent("储物柜.png"))
     for size in [NSSize(width:1920,height:1080),NSSize(width:1470,height:956),NSSize(width:1280,height:720)]{
         let desktop=LakeWorld(size:size,picture:picture)
+        desktop.localLight=true
         desktop.menuHeight = size.width==1470 ? 38:25
-        precondition(desktop.tab.frame.maxY<=size.height-desktop.menuHeight)
-        precondition(desktop.tab.isAccessibilityElement() && desktop.accessibilityChildren()?.count==desktop.lakeTargets.count+1)
-        precondition(desktop.hitTest(NSPoint(x:desktop.tab.frame.midX,y:desktop.tab.frame.midY))===desktop.tab)
+        precondition(desktop.accessibilityChildren()?.count==desktop.lakeTargets.count)
         if size.width==1470{
             let background=try desktop.desktopBacking()
             precondition(!background.isEmpty && !desktop.backgroundOnly)
         }
         let notch=size.width==1470
-        let header=WorkshopHeader(size:.init(width:size.width,height:notch ? 38:36),gap:notch ? 646...825:nil,data:demoStatus)
-        desktop.headerHeight=header.bounds.height
-        precondition(desktop.tab.isHidden && desktop.accessibilityChildren()?.count==desktop.lakeTargets.count)
-        header.checkButtons()
         if size.width == 1920 || notch{
             let file=output.appendingPathComponent(notch ? "刘海屏顶栏.png":"主题顶栏.png")
-            try writeArt(file,size:header.bounds.size){header.draw(header.bounds)}
+            try writeArt(file,size:NSSize(width:size.width,height:110)){
+                NSGraphicsContext.current?.cgContext.translateBy(x:0,y:110-size.height)
+                desktop.draw(desktop.bounds)
+            }
         }
         let tools=LakeShelf(frame:.zero)
         // Previews use a fixed demonstration set. Never include the user's pins or activity.
@@ -312,11 +326,6 @@ if preview || (args.count==3 && args[1]=="--verify") {
         func compose(_ name:String) throws{
             try writeArt(output.appendingPathComponent(name+".png"),size:size){
                 desktop.draw(desktop.bounds)
-                NSGraphicsContext.saveGraphicsState()
-                NSGraphicsContext.current?.cgContext.translateBy(x:0,y:size.height-header.bounds.height)
-                header.update(demoStatus,night:desktop.night)
-                header.draw(header.bounds)
-                NSGraphicsContext.restoreGraphicsState()
                 NSGraphicsContext.saveGraphicsState()
                 NSGraphicsContext.current?.cgContext.translateBy(x:round((size.width-tools.bounds.width)/2),y:6)
                 tools.draw(tools.bounds)
@@ -372,7 +381,7 @@ if args.contains("--status"){
     print("Workshop instances",running.count,"active",running.first?.isActive ?? false)
     for screen in NSScreen.screens{print("Screen",screen.frame,"visible",screen.visibleFrame)}
     print("Theme",Skin.current.name,"material",Skin.current.tape ? "tape":Skin.current.modern ? "alloy":"timber")
-    print("Workshop menu",UserDefaults.standard.bool(forKey:"UseNativeMenu") ? "native":"themed", "presentation",app.currentSystemPresentationOptions.rawValue)
+    print("Workshop menu native", "presentation",app.currentSystemPresentationOptions.rawValue)
     let walls=MenuBackdrop()
     let dockSize=DockScale.current()
     print("Dock size",dockSize.followsSystem ? "macOS":"manual",Int(dockSize.points),"pt")

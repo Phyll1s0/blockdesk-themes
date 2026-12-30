@@ -103,6 +103,16 @@ struct Style {
         return true
     }
 
+    // Compare every inherited setting, including the user's shell command.
+    // Only keys written by makeProfile may differ between two source styles.
+    func canReuse(_ profile:Row, for base:Row) -> Bool {
+        var written=Set(colors.keys.map{$0+"Color"})
+        written.formUnion(["name","type","BackgroundImagePath",bookmark,"CursorType",
+                           "BackgroundBlur","DisableANSIColor","UseBrightBold"])
+        func inherited(_ row:Row)->Row {row.filter{!written.contains($0.key)}}
+        return same(inherited(profile),inherited(base)) && matches(profile)
+    }
+
     func makeProfile(_ base:Row, name:String, image:URL) throws -> Row {
         var row=base
         row["name"]=name
@@ -116,6 +126,35 @@ struct Style {
         row["UseBrightBold"]=true
         try check(matches(row), "未能验证终端图片链接或颜色。")
         return row
+    }
+}
+
+// A reused profile belongs to an earlier transaction. Undo may switch away
+// from it but only its original transaction can remove it.
+struct TerminalJournal {
+    let id:String
+    let old,selected,hashes:[String:String]
+    let hadProfiles:Bool
+    let owner:String
+    var reused:Bool {owner != id}
+
+    init(_ backup:URL, token:String) throws {
+        let record=try loadPlist(backup.appendingPathComponent("terminal/Restore.plist"))
+        guard let id=record["token"] as? String, UUID(uuidString:id) != nil,
+              token.isEmpty || token == id,
+              let old=record["old"] as? [String:String],Set(old.keys).isSubset(of:Set(selectors)),
+              let hashes=record["added"] as? [String:String],
+              let selected=record["selected"] as? [String:String],
+              let had=record["hadProfiles"] as? Bool,
+              Set(selected.keys)==Set(selectors),Set(selected.values)==Set(hashes.keys)
+        else {throw Failure("终端备份与导入记录不匹配。")}
+        let owner=record["owner"] as? String ?? id
+        let prefix="景匣 · "+String(owner.prefix(8))
+        guard UUID(uuidString:owner) != nil,record["owner"]==nil || record["owner"] is String,
+              hashes.keys.allSatisfy({$0==prefix || $0==prefix+" · 启动"})
+        else {throw Failure("终端备份中的配置名称无效。")}
+        self.id=id;self.owner=owner;self.old=old;self.selected=selected
+        self.hashes=hashes;self.hadProfiles=had
     }
 }
 
@@ -139,7 +178,20 @@ struct Store {
         }
         try check(same(try read(),after),"终端未能保存设置，请检查本机恢复记录。")
     }
-    func prepare(_ style:Style, backup:URL?) throws -> Row {
+    func reusable(_ style:Style,_ candidates:[(URL,String)],ids:[String],profiles:Profiles) throws -> TerminalJournal? {
+        for (folder,token) in candidates {
+            let item=try TerminalJournal(folder,token:token)
+            guard !item.reused,Set(ids).count==item.hashes.count else{continue}
+            let valid=try zip(selectors,ids).allSatisfy { key,id in
+                guard let name=item.selected[key],let profile=profiles[name],let base=profiles[id],
+                      digest(try encode(profile))==item.hashes[name] else{return false}
+                return style.canReuse(profile,for:base)
+            }
+            if valid {return item}
+        }
+        return nil
+    }
+    func prepare(_ style:Style, backup:URL?, candidates:[(URL,String)]=[]) throws -> Row {
         let before=try read()
         let profiles=before[settings] as? Profiles ?? [:]
         try check(before[settings]==nil || before[settings] is Profiles,
@@ -154,18 +206,25 @@ struct Store {
             return ["status":"same", "changed":false, "detail":"终端已在使用这张背景和配色。"]
         }
         guard let backup else {
-            return ["status":"ready","detail":"为默认和启动窗口创建独立配置，保留字体、命令及现有会话。"]
+            return ["status":"ready","detail":"为默认和启动窗口选择或创建独立配置，保留字体、命令及现有会话。"]
         }
+        let previous=try reusable(style,candidates,ids:ids,profiles:profiles)
         let folder=backup.appendingPathComponent("terminal",isDirectory:true)
         try fm.createDirectory(at:backup,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
         try check(!fm.fileExists(atPath:folder.path),"此操作已有终端备份，不能覆盖。")
         try fm.createDirectory(at:folder,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
         let image=folder.appendingPathComponent("Background.png")
-        try style.bytes.write(to:image,options:.withoutOverwriting)
+        if previous==nil {try style.bytes.write(to:image,options:.withoutOverwriting)}
         let token=UUID().uuidString
         var after=before, updated=profiles
         var added=[String:String](), selected=[String:String](), aliases=[String:String]()
         for (key,id) in zip(selectors,ids) {
+            if let old=previous {
+                after[key]=old.selected[key]
+                selected[key]=old.selected[key]
+                added=old.hashes
+                continue
+            }
             if aliases[id]==nil {
                 let name="景匣 · "+String(token.prefix(8))+(aliases.isEmpty ? "" : " · 启动")
                 try check(updated[name]==nil,"终端中已有同名配置，未覆盖。")
@@ -181,29 +240,58 @@ struct Store {
         }
         after[settings]=updated
         // Only selectors and profile fingerprints go in the private journal.
-        let record:Row=["token":token,"old":before.filter{selectors.contains($0.key)},
+        var record:Row=["token":token,"old":before.filter{selectors.contains($0.key)},
                         "selected":selected, "added":added, "hadProfiles":before[settings] != nil]
+        if let previous {record["owner"]=previous.id}
         let journal=folder.appendingPathComponent("Restore.plist")
         try encode(record).write(to:journal,options:.withoutOverwriting)
         try fm.setAttributes([.posixPermissions:0o600],ofItemAtPath:journal.path)
         try check(same(try loadPlist(journal),record),"终端备份校验失败。")
         try save(after,previous:before)
         return ["status":"applied","changed":true,"token":token,
-                "detail":"终端设置已写入。新窗口使用新配置，现有会话保持不变。"]
+                "reused":previous != nil,
+                "detail":previous==nil ? "终端设置已写入。新窗口使用新配置，现有会话保持不变。" :
+                                         "已复用之前的终端配置。新开窗口即可查看。"]
     }
 
+    // Follow only journalled selector changes back to the user's own profiles.
+    // Work from one snapshot. No profile (including its command) is rewritten.
+    func pause(_ journals:[(URL,String)],dryRun:Bool) throws -> Row {
+        let before=try read()
+        let profiles=before[settings] as? Profiles ?? [:]
+        var after=before
+        var blocked=Set<String>()
+        for (backup,token) in journals {
+            let record=try TerminalJournal(backup,token:token)
+            let old=record.old,selected=record.selected,added=record.hashes
+            for k in selectors where !blocked.contains(k) {
+                guard let current=after[k] as? String,current==selected[k] else {continue}
+                if let profile=profiles[current],digest(try encode(profile)) != added[current] {
+                    blocked.insert(k);continue
+                }
+                if let prior=old[k],profiles[prior]==nil {
+                    blocked.insert(k);continue
+                }
+                after[k]=old[k]
+            }
+        }
+        let changed = !same(before,after)
+        if changed && !dryRun {
+            if fixture != nil {try save(after,previous:before)}
+            else {
+                try check(same(try read(),before),"终端设置刚有变化，请重试。")
+                let changes=after.filter{selectors.contains($0.key)}
+                let absent=selectors.filter{after[$0]==nil}
+                CFPreferencesSetMultiple(changes as CFDictionary,absent as CFArray,domain,user,host)
+                try check(same(try read(),after),"终端未能确认原来的配置。")
+            }
+        }
+        return ["status":blocked.isEmpty ? "ok":"attention","changed":changed,
+                "detail":blocked.isEmpty ? "保留所有终端配置与现有窗口。" : "终端配置已编辑或原配置缺失，已保留相关选择。"]
+    }
     func restore(_ backup:URL, token:String) throws -> Row {
-        let journal=backup.appendingPathComponent("terminal/Restore.plist")
-        let record=try loadPlist(journal)
-        guard let id=record["token"] as? String, UUID(uuidString:id) != nil,
-              token.isEmpty || token == id,
-              let old=record["old"] as? [String:String],
-              let added=record["added"] as? [String:String],
-              let selected=record["selected"] as? [String:String],
-              let had=record["hadProfiles"] as? Bool,
-              Set(selected.keys)==Set(selectors), Set(selected.values)==Set(added.keys),
-              added.keys.allSatisfy({$0.hasPrefix("景匣 · "+String(id.prefix(8)))})
-        else {throw Failure("终端备份与此操作不匹配。")}
+        let record=try TerminalJournal(backup,token:token)
+        let old=record.old,selected=record.selected,added=record.hashes,had=record.hadProfiles
         let before=try read()
         var after=before, profiles=before[settings] as? Profiles ?? [:]
         try check(before[settings]==nil || before[settings] is Profiles,"终端设置格式已变化。")
@@ -223,7 +311,7 @@ struct Store {
         for key in selectors {
             if let current=after[key] as? String {removable.remove(current)}
         }
-        for name in removable {profiles[name]=nil}
+        if !record.reused {for name in removable {profiles[name]=nil}}
         after[settings] = had || !profiles.isEmpty ? profiles : nil
         if !same(after,before) {try save(after,previous:before)}
         return ["status":"restored","detail":retained ? "保留已编辑或缺少原配置的终端项目。" : "已恢复终端中仍由本次导入管理的项目。"]
@@ -268,6 +356,47 @@ func selftest(_ image:String,_ parent:String) throws {
     var mismatch=false
     do{_ = try store.restore(one,token:"wrong")}catch{mismatch=true}
     try check(try mismatch && same(after,store.read()),"Invalid receipt accepted")
+    let stack=root.appendingPathComponent("stack")
+    let other=try Style([image,"#ABABAB","#090E1A","#009900"])
+    let latest=try store.prepare(other,backup:stack)
+    let chain=[(stack,latest["token"] as! String),(one,id)]
+    let both=try store.read()
+    let again=root.appendingPathComponent("again")
+    let recycled=try store.prepare(style,backup:again,candidates:chain)
+    let replayed=try store.read()
+    try check(recycled["reused"] as? Bool==true && replayed[selectors[0]] as? String==first &&
+              replayed[selectors[1]] as? String==second && same(replayed[settings] as! Row,both[settings] as! Row) &&
+              !fm.fileExists(atPath:again.appendingPathComponent("terminal/Background.png").path),
+              "Switching A to B to A must reuse unchanged profiles and artwork")
+    let replayToken=recycled["token"] as! String
+    _=try store.pause([(again,replayToken)]+chain,dryRun:false)
+    let home=try store.read()
+    try check(home[selectors[0]] as? String=="A" && home[selectors[1]] as? String=="B","Reused profile pause")
+    try encode(replayed).write(to:prefs,options:.atomic)
+    _=try store.restore(again,token:replayToken)
+    try check(same(try store.read(),both),"Undo removed borrowed profile")
+    var changed=both
+    var modified=both[settings] as! Profiles
+    let defaultName=both[selectors[0]] as! String
+    modified[defaultName]?["CommandString"]="new-synthetic-command"
+    changed[settings]=modified
+    try encode(changed).write(to:prefs,options:.atomic)
+    let variant=root.appendingPathComponent("variant")
+    let fresh=try store.prepare(style,backup:variant,candidates:chain)
+    let held=try store.read()
+    let selectedName=held[selectors[0]] as! String
+    try check(fresh["reused"] as? Bool==false &&
+              (held[settings] as! Profiles)[selectedName]?["CommandString"] as? String=="new-synthetic-command",
+              "Must never reuse a different local shell command")
+    try encode(both).write(to:prefs,options:.atomic)
+    let inspection=try store.pause(chain,dryRun:true)
+    try check(try inspection["changed"] as? Bool==true && same(try store.read(),both),"Preview changed Terminal")
+    _=try store.pause(chain,dryRun:false)
+    let paused=try store.read()
+    try check(paused[selectors[0]] as? String=="A" && paused[selectors[1]] as? String=="B","Nested profile restore")
+    try check(same(paused[settings] as! Row,both[settings] as! Row),"Pause must retain every profile")
+    try check(try store.pause(chain,dryRun:false)["changed"] as? Bool==false,"Pause must be idempotent")
+    try encode(after).write(to:prefs,options:.atomic)
     _ = try store.restore(one,token:id)
     _ = try store.restore(one,token:id)
     try check(same(try store.read(),before),"Round trip failed")
@@ -280,6 +409,8 @@ func selftest(_ image:String,_ parent:String) throws {
     edited[selectors[0]]="B"
     edited[settings]=profiles
     try encode(edited).write(to:prefs)
+    try check(try store.pause([(two,try loadPlist(two.appendingPathComponent("terminal/Restore.plist"))["token"] as! String)],dryRun:false)["status"] as? String=="attention","Changed profile not reported")
+    try check(same(try store.read(),edited),"Changed selectors must survive pause")
     _ = try store.restore(two,token:"")
     let kept=try store.read()
     let keptProfiles=kept[settings] as! Profiles
@@ -288,11 +419,11 @@ func selftest(_ image:String,_ parent:String) throws {
     try encode([:]).write(to:prefs)
     let three=root.appendingPathComponent("third")
     _ = try store.prepare(style,backup:three)
-    let fresh=try store.read()
-    try check((fresh[settings] as? Profiles)?.count==1,"Initialization failed")
+    let initial=try store.read()
+    try check((initial[settings] as? Profiles)?.count==1,"Initialization failed")
     _ = try store.restore(three,token:"")
     try check((try store.read()).isEmpty,"Empty defaults not restored")
-    respond(["status":"passed","detail":"fixture-only plan, import, bookmark, profile preservation, conflict, restore"])
+    respond(["status":"passed","detail":"fixture-only plan, import, bookmark, A/B/A reuse, conflict, pause, restore"])
 }
 
 do {
@@ -300,9 +431,14 @@ do {
     let store=Store(fixture:nil)
     if args.count==3 && args[0]=="selftest" {
         try selftest(args[1],args[2])
-    } else if (args.count==5 && args[0]=="plan") || (args.count==6 && args[0]=="apply") {
+    } else if (args.count==5 && args[0]=="plan") || (args.count>=6 && args.count%2==0 && args[0]=="apply") {
         let style=try Style(Array(args[1...4]))
-        respond(try store.prepare(style,backup:args[0]=="plan" ? nil : URL(fileURLWithPath:args[5],isDirectory:true)))
+        let candidates=stride(from:6,to:args.count,by:2).map{(URL(fileURLWithPath:args[$0],isDirectory:true),args[$0+1])}
+        respond(try store.prepare(style,backup:args[0]=="plan" ? nil : URL(fileURLWithPath:args[5],isDirectory:true),
+                                  candidates:candidates))
+    } else if args.count>=3 && args.count%2==1 && ["pause","inspect-pause"].contains(args[0]) {
+        let journals=stride(from:1,to:args.count,by:2).map{(URL(fileURLWithPath:args[$0],isDirectory:true),args[$0+1])}
+        respond(try store.pause(journals,dryRun:args[0]=="inspect-pause"))
     } else if args.count==3 && args[0]=="undo" {
         respond(try store.restore(URL(fileURLWithPath:args[1],isDirectory:true),token:args[2]))
     } else {

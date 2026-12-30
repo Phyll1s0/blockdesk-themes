@@ -140,6 +140,45 @@ class Removal(unittest.TestCase):
         self.assertTrue((self.trash / prefs.name).exists())
         self.assertFalse(self.support.exists())
 
+    def test_unlock_movies_only_recycle_prepared_copies_on_full_removal(self):
+        self.install()
+        clips = self.support / 'UnlockClips'
+        folder = clips / '00000000-0000-4000-B000-000000000001'
+        clips.mkdir(mode=0o700)
+        folder.mkdir(mode=0o700)
+        original = self.root / 'my-recording.mov'
+        original.write_bytes(b'local movie')
+        clip = folder / (archive.digest(original) + '.mov')
+        clip.write_bytes(original.read_bytes())
+        clip.chmod(0o600)
+        self.assertIn(str(clips), self.cli('uninstall','--dry-run')['planned'])
+        self.assertTrue(self.cli('uninstall','--yes','--themes-only')['complete'])
+        self.assertTrue(clip.exists())
+        self.assertTrue(self.cli('uninstall','--yes')['complete'])
+        self.assertEqual((self.trash / clips.name / folder.name / clip.name).read_bytes(), original.read_bytes())
+        self.assertTrue(original.exists())
+
+    def test_unknown_or_changed_unlock_movies_survive(self):
+        self.install()
+        clips = self.support / 'UnlockClips'
+        folder = clips / '00000000-0000-4000-B000-000000000002'
+        clips.mkdir(mode=0o700)
+        folder.mkdir(mode=0o700)
+        clip = folder / ('0'*64 + '.mov')
+        original = self.root / 'test.mov'
+        original.write_bytes(b'my own file')
+        clip.symlink_to(original)
+        self.assertNotIn(str(clips), self.cli('uninstall','--dry-run')['planned'])
+        clip.unlink()
+        clip.write_bytes(b'edited')
+        clip.chmod(0o600)
+        plan = self.cli('uninstall','--dry-run')
+        self.assertNotIn(str(clips), plan['planned'])
+        self.assertTrue(any('解锁片段已修改' in s for s in plan['preserved']))
+        self.assertTrue(self.cli('uninstall','--yes')['complete'])
+        self.assertEqual(clip.read_bytes(), b'edited')
+        self.assertEqual(original.read_bytes(), b'my own file')
+
     def test_scoped_design_cleanup(self):
         self.install()
         prefs = self.root / 'Library/Preferences/studio.blockdesk.workshop.plist'

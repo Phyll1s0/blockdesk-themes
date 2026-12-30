@@ -11,7 +11,7 @@ ColumnLayout {
     property bool cfg_Hotspots
     Controls.Label { text: "ScenePack · desktop scene" }
     Controls.ComboBox {
-        model: ["Follow system palette", "Day", "Night"]
+        model: ["Follow system palette", "Day", "Night", "Follow local clock (four phases)"]
         currentIndex: root.cfg_Look
         onActivated: function(index) { root.cfg_Look = index }
         Layout.fillWidth: true

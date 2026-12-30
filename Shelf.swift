@@ -1,9 +1,7 @@
 import AppKit
 
 private func themedRail() -> ThemedRail? {
-    if Skin.current.tape {return TapeRail()}
-    if Skin.current.modern {return OrbitRail()}
-    return nil
+    SceneRail.renderer(.current)
 }
 
 func lakeHint(_ label:String, center:NSPoint, opacity:CGFloat = 1, size:CGFloat = 14) {
@@ -91,7 +89,7 @@ final class LakeShelf:NSView {
         }
         tools=pieces;cell=width;systemSize=native
         for piece in pieces {
-            if case .program(let app)=piece,icons[app.id]==nil && piece.artifact==nil {
+            if case .program(let app)=piece,icons[app.id]==nil && (renderer != nil || piece.artifact==nil) {
                 let img=NSWorkspace.shared.icon(forFile:app.url.path)
                 img.size=NSSize(width:128,height:128);icons[app.id]=img
             }

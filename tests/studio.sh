@@ -8,8 +8,8 @@ mkdir -p "$tmp/home/Library/Preferences"
 export CFFIXED_USER_HOME="$tmp/home" HOME="$tmp/home"
 bash demo/sample.sh "$tmp/bay.scenepack" > /dev/null
 swiftc -j 4 -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
-  Scene{Design,Profiles}.swift Skin.swift DesktopMotion.swift DesktopLogin.swift UnlockGate.swift Dock{Scale,Drawing}.swift OrbitRail.swift TapeRail.swift HeaderArt.swift \
-  pack/Studio*.swift pack/{Tuning,Movie,Automation,LockGallery}.swift tests/gate.swift tests/studio.swift -o "$tmp/tests"
+  Scene{Design,Profiles}.swift Skin.swift DesktopMotion.swift DesktopLogin.swift UnlockGate.swift GateClip.swift Dock{Scale,Drawing}.swift OrbitRail.swift TapeRail.swift HeaderArt.swift \
+  pack/Studio{Bars,Canvas,Project}.swift pack/{Tuning,Movie,Automation,LockGallery,GateEditor}.swift tests/gate.swift tests/studio.swift -o "$tmp/tests"
 "$tmp/tests" "$tmp" "$tmp/Tidal-Radio.blockskin" Sixth.blockskin "$@"
 python3 -B pack/pack.py check "$tmp/export.scenepack" >/dev/null
 python3 -B - "$tmp/export.scenepack" <<'PY'

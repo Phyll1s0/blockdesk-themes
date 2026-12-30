@@ -72,6 +72,13 @@ struct DesktopStatus:Decodable {
     let tuning:DesktopMotion.Tuning
     let themeID:String
     let revision:String
+    var barLayers,expectedBarLayers:Int?
+    var headerMode:String?
+    var layerSummary:String{
+        guard let count=barLayers,let total=expectedBarLayers,total>0 else{return ""}
+        if count<total{return "   ·   图案缺失 "+String(total-count)+" 张"}
+        return "   ·   "+String(count)+" 张上下栏图案"
+    }
     static let empty=Self(running:false,enabled:true,state:"正在查看",tuning:.init(),themeID:"",revision:"default")
     static func command(_ action:String?=nil,themeID:String="") throws -> Self {
         if let action{
@@ -92,6 +99,34 @@ struct DesktopArt:Identifiable {
     let skin:Skin
     let day:NSImage
     let source:String
+    // Verified images awaiting import have no persistent journal ID. Keep their
+    // exact bytes in memory for preview/export and out of user preferences.
+    private(set) var previewBytes=[String:Data]()
+    private var previewImages=[String:NSImage]()
+    private(set) var previewBars:SceneBars?
+    var illustrated:Set<String>{Set(previewBytes.keys)}
+    func previewing(_ options:SceneBars?,images:[String:String])throws -> Self{
+        guard SceneLayerStore.accepts(images.keys),options?.art==nil else{throw Failure("图案名称异常。")}
+        var value=self
+        value.previewBars=options?.portable
+        for (slot,path) in images{
+            let url=URL(fileURLWithPath:path)
+            let info=try url.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey])
+            guard info.isRegularFile==true,info.isSymbolicLink==false,(info.fileSize ?? 4194305)<=4194304 else{
+                throw Failure("图案已变动，请重新打开主题。")
+            }
+            let bytes=try Data(contentsOf:url)
+            guard let image=SceneLayerStore.decode(bytes) else{throw Failure("无法读取主题中的上下栏图案。")}
+            value.previewBytes[slot]=bytes;value.previewImages[slot]=image
+        }
+        return value
+    }
+    func previewSkin(_ design:SceneDesign)->Skin{
+        var skin=design.rendering(self.skin)
+        skin.barImages.merge(previewImages){_,new in new}
+        if let previewBars{skin.appearance.bars=(skin.appearance.bars ?? SceneBars()).overlay(previewBars)}
+        return skin
+    }
     var name:String{skin.name}
     var night:NSImage?{skin.nightImage}
     var installed:Bool{source=="active"}
@@ -149,8 +184,10 @@ enum SceneExport {
         let palette=["base":colors.base,"surface":colors.surface,"accent":colors.accent,
                      "signal":colors.signal,"ink":colors.ink].mapValues(SceneColors.hex)
         let zones=design.zones.map{Zone(action:$0.action,rect:[$0.x,$0.y,$0.w,$0.h])}
+        var appearance=design.appearance
+        appearance.bars=appearance.bars?.portable
         let recipe=Recipe(name:art.name,scene:day==nil ? "orbit":"embedded",material:design.tape ? "tape":"alloy",
-                          png:day,nightPng:source?["nightPng"] as? String,appearance:design.appearance,
+                          png:day,nightPng:source?["nightPng"] as? String,appearance:appearance,
                           palette:palette,hotspots:zones)
         // JSONEncoder's shortest round-tripping doubles keep shared edges
         // exact when both the Python and Swift readers validate the result.
@@ -159,6 +196,34 @@ enum SceneExport {
         let data=try encoder.encode(recipe)
         _=try Skin.parse(data)
         return data
+    }
+    // The desktop editor previews incoming layers over local defaults. When
+    // explicitly exporting local edits, use the saved version of matching slots.
+    static func artwork(_ design:SceneDesign,art:DesktopArt,in root:URL,preferInstalled:Bool=false)throws->URL?{
+        let installed=design.appearance.bars ?? SceneBars()
+        let bars=preferInstalled ? (art.previewBars ?? SceneBars()).overlay(installed):installed.overlay(art.previewBars)
+        if bars != SceneBars() || !art.previewBytes.isEmpty{
+            let json=root.appendingPathComponent("bars.json")
+            var recipe=[String:Any]()
+            if let portable=bars.portable{
+                recipe=try JSONSerialization.jsonObject(with:JSONEncoder().encode(portable)) as? [String:Any] ?? [:]
+            }
+            var originals=art.previewBytes
+            if let installed=bars.art{
+                guard bars.valid else{throw Failure("图案记录异常。")}
+                for (slot,ref) in installed where preferInstalled || originals[slot]==nil{originals[slot]=try SceneLayerStore.bytes(ref)}
+            }
+            if !originals.isEmpty{
+                guard SceneLayerStore.accepts(originals.keys) else{throw Failure("单独指定的应用图标超过 24 张。")}
+                recipe["art"]=originals.keys.sorted()
+                for (slot,data) in originals{
+                    try data.write(to:root.appendingPathComponent("bar-"+slot+".png"),options:.withoutOverwriting)
+                }
+            }
+            try JSONSerialization.data(withJSONObject:recipe,options:.sortedKeys).write(to:json,options:.withoutOverwriting)
+            return json
+        }
+        return nil
     }
     static func create(_ design:SceneDesign,art:DesktopArt,url:URL)throws{
         let fs=FileManager.default
@@ -169,9 +234,14 @@ enum SceneExport {
         try fs.createDirectory(at:root,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
         defer{try? fs.removeItem(at:root)}
         let desktop=root.appendingPathComponent("scene.blockskin")
-        try portable(design,art:art).write(to:desktop,options:.withoutOverwriting)
-        _=try run(["create",url.path,"--id","desktop-"+art.id.prefix(16),"--name",art.name,
-                   "--license","local-only","--desktop",desktop.path])
+        var portableDesign=design
+        var args=["create",url.path,"--id","desktop-"+art.id.prefix(16),"--name",art.name,
+                  "--license","local-only","--desktop",desktop.path]
+        if let json=try artwork(design,art:art,in:root){
+            args+=["--bars",json.path];portableDesign.appearance.bars=nil
+        }
+        try portable(portableDesign,art:art).write(to:desktop,options:.withoutOverwriting)
+        _=try run(args)
     }
 }
 

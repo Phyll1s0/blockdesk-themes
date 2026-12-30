@@ -40,6 +40,15 @@ def snapshot():
     return out
 
 def call(*args):
+    # Hosts before 0.16 could treat an unknown flag as a request to start the
+    # desktop. Check the bundle without launching it, even for read-only probes.
+    minimum={'--check-skin':(0,0,0),'--apply-skin':(0,0,0),
+             '--host-state':(0,12,0),'--ensure-desktop':(0,12,0),'--quit-and-restore':(0,12,0),
+             '--login-state':(0,12,0),'--login-set':(0,13,1),
+             '--gate-state':(0,16,0),'--gate-off':(0,16,0),'--gate-on':(0,17,0)}
+    need(args and args[0] in minimum,'桌面组件不支持这项操作。')
+    release=host_version()
+    need(release and release>=minimum[args[0]],'请先更新景匣再检查这项设置。未启动桌面。')
     p=subprocess.run([str(ENGINE),*args],capture_output=True,text=True,timeout=30)
     need(p.returncode==0,p.stderr.strip()[:180] or '桌面宿主无法应用主题')
     return p.stdout.strip()
@@ -51,7 +60,9 @@ def host_version():
     try:
         info=plistlib.loads((ENGINE.parent.parent/'Info.plist').read_bytes())
         version=info['CFBundleShortVersionString']
-        return tuple(map(int,version.split('.')[:2]))
+        if not isinstance(version,str) or not re.fullmatch(r'[0-9]+\.[0-9]+(?:\.[0-9]+)?',version):
+            return None
+        return tuple(map(int,(version+'.0').split('.')[:3]))
     except (OSError,plistlib.InvalidFileException,ValueError,TypeError,KeyError,AttributeError):
         return None
 

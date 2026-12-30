@@ -15,6 +15,8 @@ from scene_pack import engine, pack, archive
 from adapters import aerial as wall
 import uninstall
 
+ORIGINAL_RELOAD=wall._reload
+
 
 class NativeLock(unittest.TestCase):
     def setUp(self):
@@ -118,6 +120,76 @@ class NativeLock(unittest.TestCase):
         self.assertFalse(list((self.base/'thumbnails').iterdir()))
         report=uninstall.run()
         self.assertTrue(report['complete'],report)
+
+    def test_reactivate_existing_uses_current_wallpaper_and_idle_as_baseline(self):
+        self.add()
+        self.cli('wallpaper','restore')
+        self.original=dict(Choices=[dict(Provider='user picture',Configuration=b'new art',Files=[])])
+        self.set_choices(linked=True)
+        self.cli('wallpaper','select',self.key)
+        self.assertEqual(len(engine.history()),2)
+        latest=engine.HISTORY/engine.history()[0]['id']/'lock'/wall.JOURNAL
+        self.assertEqual(json.loads(latest.read_bytes())['added'],[])
+        self.cli('wallpaper','restore')
+        self.assertEqual(self.view()['Linked']['Content'],self.original)
+        self.assertEqual(len(wall.status()['items']),1)
+        self.assertIsNone(wall.status()['active'])
+
+    def test_user_changes_to_automatic_saver_survive_off(self):
+        import lifecycle
+        self.add()
+        data=plistlib.loads(self.index.read_bytes())
+        for scope in wall.SCOPES:
+            group=data[scope]=data[scope].copy()
+            group['Type']='linked'
+            group['Linked']=group.pop('Desktop')
+            group.pop('Idle')
+        self.index.write_bytes(wall._plist(data))
+        before=self.index.read_bytes()
+        dry=lifecycle.suspend(preview=True,limit={'lock','saver'})
+        self.assertEqual([row['state'] for row in dry['checks']],['pending','clear'])
+        self.assertEqual(before,self.index.read_bytes())
+        result=lifecycle.suspend(limit={'lock','saver'})
+        self.assertTrue(result['complete'],result)
+        self.assertEqual(self.view()['Linked']['Content'],self.original)
+        self.assertNotIn('Idle',self.view())
+        self.assertEqual(len(engine.history()),1)
+
+    def test_restore_rejected_by_wallpaper_agent_preserves_video(self):
+        self.add()
+        raw=self.index.read_bytes()
+        self.reload.side_effect=lambda:self.index.write_bytes(raw)
+        with self.assertRaisesRegex(ValueError,'系统没有保留'):
+            self.cli('wallpaper','restore')
+        self.assertEqual(self.index.read_bytes(),raw)
+        self.assertTrue(wall.movie(self.key).is_file())
+        self.assertEqual(len(engine.history()),1)
+
+    def test_restart_only_the_agent_and_recheck_pid(self):
+        procs=[(13,str(wall.PLAYER)),(47,str(wall.AGENT))]
+        with patch.object(wall,'_processes',return_value=procs),patch.object(wall.os,'kill') as signal,patch.object(wall.time,'sleep'):
+            ORIGINAL_RELOAD()
+            signal.assert_called_once_with(47,wall.signal.SIGTERM)
+        with patch.object(wall,'_processes',side_effect=[procs,[]]),patch.object(wall.os,'kill') as signal:
+            ORIGINAL_RELOAD()
+            signal.assert_not_called()
+
+    def test_automatic_only_for_recognised_screen_saver(self):
+        import lifecycle
+        from adapters import saver
+        key='a'*64
+        with patch.object(saver,'OUT',self.root/'Library'/'Screen Savers'),patch.object(saver,'_snapshot',return_value={'own':1}):
+            self.idle['Choices'][0]['Configuration']=wall._plist({'module':{'relative':saver._target(key).as_uri()}})
+            self.set_choices()
+            initial=self.index.read_bytes()
+            self.assertFalse(lifecycle._saver(False,[]))
+            self.assertEqual(self.index.read_bytes(),initial)
+            entries=[(None,dict(adapter='saver',receipt=dict(asset=key,files=dict(own=1))))]
+            self.assertTrue(lifecycle._saver(True,entries))
+            self.assertEqual(self.index.read_bytes(),initial)
+            self.assertTrue(lifecycle._saver(False,entries))
+            self.assertEqual(self.view()['Linked']['Content'],self.original)
+            self.assertFalse(lifecycle._saver(False,entries))
 
     def test_single_group_switch_and_deactivate(self):
         self.set_choices(linked=True)

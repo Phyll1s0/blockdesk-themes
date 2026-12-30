@@ -5,6 +5,32 @@ import QuartzCore
 @main struct MotionTest {
     typealias Tuning = DesktopMotion.Tuning
 
+    // Core Graphics reports a top-left origin. AppKit uses the lower left of
+    // the main display, including when a second display sits to the left.
+    static func testFocusTrim() {
+        func row(_ rect:CGRect,owner:Int=13,layer:Int=0,alpha:Double=1)->[String:Any] {
+            [kCGWindowOwnerPID as String:owner,kCGWindowLayer as String:layer,
+             kCGWindowAlpha as String:alpha,kCGWindowNumber as String:129,
+             kCGWindowBounds as String:rect.dictionaryRepresentation]
+        }
+        let main=CGRect(x:0,y:0,width:1440,height:900)
+        let left=CGRect(x:-1280,y:-60,width:1280,height:960)
+        func target(_ rows:[[String:Any]])->TrimAnchor? {
+            TrimAnchor.locate(rows,pid:13,top:main.maxY,screens:[main,left],own:99)
+        }
+        let window=CGRect(x:270,y:80,width:600,height:480)
+        let payload=row(window)
+        precondition(target([row(main,layer:12),row(window,owner:99),payload]) ==
+                     TrimAnchor(number:129,rect:CGRect(x:270,y:340,width:600,height:480)))
+        precondition(target([row(window.offsetBy(dx:-1370,dy:0))])?.rect.minX == -1100)
+        for first in [row(main),row(window,owner:8),row(window,alpha:0.45),
+                      row(window.offsetBy(dx:-600,dy:0)),row(CGRect(x:18,y:22,width:280,height:180))] {
+            precondition(target([first,payload]) == nil)
+        }
+        precondition(target([[:]]) == nil)
+        print("PASS · focus rim geometry, multiple displays, skip dialogs, occlusion and full screen")
+    }
+
     static func testInput() throws {
         let text = #"{"look":"auto","style":"mixed","density":1,"speed":1,"ripple":true,"glow":true}"#
         let parsed = try Tuning.parse(Data(text.utf8))
@@ -68,6 +94,7 @@ import QuartzCore
     static func main() throws {
         NSApplication.shared.setActivationPolicy(.prohibited)
         try testInput()
+        testFocusTrim()
         for skin in [Skin.lake, Skin.orbit] {
             Skin.current=skin
             let size=NSSize(width:1440,height:900)

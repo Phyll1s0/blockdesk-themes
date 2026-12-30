@@ -1,0 +1,31 @@
+{
+  "format": "scene.colors/1",
+  "light": {
+    "base": "#F4FAFC",
+    "surface": "#DEEEF3",
+    "accent": "#096785",
+    "signal": "#915C23",
+    "ink": "#132F4E"
+  },
+  "dark": {
+    "base": "#08162E",
+    "surface": "#172F55",
+    "accent": "#7DDEFA",
+    "signal": "#F4C684",
+    "ink": "#F2F6FF"
+  },
+  "overrides": {
+    "editor": {
+      "light": {"base": "#F6FBFF", "surface": "#E6EFFB", "ink": "#1B3051"},
+      "dark": {"base": "#091629", "surface": "#112743", "accent": "#82E5FA"}
+    },
+    "terminal": {
+      "light": {"base": "#F0F9F9", "accent": "#00667A", "ink": "#062743"},
+      "dark": {"base": "#061329", "surface": "#102443", "accent": "#82E5FA", "ink": "#E0EFFF"}
+    },
+    "reading": {
+      "light": {"base": "#FCF7EE", "surface": "#F2EBDD", "ink": "#3B3129"},
+      "dark": {"base": "#101C2E", "surface": "#1E2D45", "ink": "#F6EEE0"}
+    }
+  }
+}

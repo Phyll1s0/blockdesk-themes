@@ -1,6 +1,6 @@
 # 桌面与应用美术
 
-「六分街 · 录像店」的场景来自内置 ImageGen 生成的原创插画。桌面从 [Sixth.blockskin](Sixth.blockskin) 读取底图和[点击区域](examples/sixth-zones.json)，Dock 与菜单栏由程序绘制。
+「六分街 · 录像店」的场景来自内置 ImageGen 生成的原创插画。桌面从 [Sixth.blockskin](Sixth.blockskin) 读取底图和[点击区域](examples/sixth-zones.json)，Dock 和桌面上沿由程序绘制，菜单栏由 macOS 显示。
 
 - [访达图标](TapeRail.swift)用不同的图形区分桌面、下载、文稿等目录。应用程序保留原图标。
 - [终端](skills/blockdesk-theme/scripts/terminal.swift)用 AppKit 在深灰底上绘制唱片，给左侧命令和输出留出空间。

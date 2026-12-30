@@ -10,7 +10,43 @@ Item {
     property bool motionEnabled: false
     property bool hotspotsEnabled: false
     property int localOverride: -1
-    readonly property bool effectiveNight: localOverride < 0 ? night : localOverride === 1
+    // All clocks are local wall time, not elapsed animation frames.
+    property bool clockDriven: false
+    property int previewMinute: -1 // test/lab override, no host clock changes.
+    property int localMinute: minuteNow()
+    function minuteNow() {
+        let now = new Date()
+        return now.getHours() * 60 + now.getMinutes()
+    }
+    readonly property int scheduleMinute: previewMinute >= 0 && previewMinute < 1440 ? previewMinute : localMinute
+    readonly property string clockPhase: scheduleMinute >= designData.clockSchedule.night ? "night"
+                                        : scheduleMinute >= designData.clockSchedule.dusk ? "dusk"
+                                        : scheduleMinute >= designData.clockSchedule.day ? "day"
+                                        : scheduleMinute >= designData.clockSchedule.dawn ? "dawn" : "night"
+    readonly property string phaseName: localOverride >= 0 ? (localOverride === 1 ? "night" : "day")
+                                        : clockDriven ? clockPhase : night ? "night" : "day"
+    readonly property bool effectiveNight: phaseName === "night" || phaseName === "dusk"
+    readonly property bool fadeEnabled: clockDriven && motionEnabled && !suspended
+    property bool initialized: false
+    onFadeEnabledChanged: if (!fadeEnabled) { fade.stop(); art.opacity = 1 }
+    function setFrame() {
+        if (!initialized) return
+        previousArt.source = art.source
+        art.opacity = fadeEnabled ? 0 : 1
+        art.source = Qt.resolvedUrl("../assets/" + phaseName + ".png")
+        if (art.status === Image.Ready && fadeEnabled) fade.restart()
+    }
+    onPhaseNameChanged: setFrame()
+    onClockPhaseChanged: if (clockDriven) localOverride = -1
+    onClockDrivenChanged: { localOverride = -1; localMinute = minuteNow() }
+    onVisibleChanged: if (visible) localMinute = minuteNow()
+    onSuspendedChanged: if (!suspended) localMinute = minuteNow()
+    Timer {
+        interval: 1000
+        running: scene.clockDriven && scene.previewMinute < 0 && scene.visible && !scene.suspended
+        repeat: true
+        onTriggered: scene.localMinute = scene.minuteNow()
+    }
     property real phase: 0
     property int quality: 1 // 0: battery saver, 1: balanced, 2: fluid
     property bool suspended: false
@@ -39,16 +75,41 @@ Item {
         color: scene.effectiveNight ? designData.nightFallback : designData.dayFallback
     }
     Image {
+        id: previousArt
+        anchors.fill: parent
+        fillMode: Image.PreserveAspectCrop
+        cache: true
+        asynchronous: false
+        visible: art.opacity < 1
+    }
+    Image {
         id: art
         objectName: "sceneArt"
         anchors.fill: parent
         fillMode: Image.PreserveAspectCrop
         horizontalAlignment: Image.AlignHCenter
         verticalAlignment: Image.AlignVCenter
-        source: Qt.resolvedUrl(scene.effectiveNight ? "../assets/night.png" : "../assets/day.png")
+        source: ""
+        onStatusChanged: {
+            if (status === Image.Ready && scene.fadeEnabled && opacity < 1)
+                fade.restart()
+        }
         asynchronous: true
         cache: true
         smooth: true
+    }
+    NumberAnimation {
+        id: fade
+        target: art
+        property: "opacity"
+        from: 0.0
+        to: 1.0
+        duration: 650
+        easing.type: Easing.InOutCubic
+    }
+    Component.onCompleted: {
+        art.source = Qt.resolvedUrl("../assets/" + phaseName + ".png")
+        initialized = true
     }
     // A bounded, opt-in effect. No shaders, native video, or theme-provided code.
     Timer {

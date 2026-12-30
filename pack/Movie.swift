@@ -4,11 +4,11 @@ import AVFoundation
 
 // The preview has no transport or audio controls. Keep AVKit's system
 // presentation and its optional AirPlay routes out of this local player.
-private final class SilentMovieView:NSView {
+final class SilentMovieView:NSView {
     let movie=AVPlayerLayer()
     override func makeBackingLayer()->CALayer {movie}
 }
-private struct SilentMovie:NSViewRepresentable {
+struct SilentMovie:NSViewRepresentable {
     let player:AVQueuePlayer
     func makeNSView(context:Context)->SilentMovieView{
         let view=SilentMovieView()

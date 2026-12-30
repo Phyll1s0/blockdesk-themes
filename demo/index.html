@@ -283,6 +283,126 @@ footer{padding:5px var(--pad) 9px}
 .window{min-height:min(180px,100%);height:100%;aspect-ratio:auto;max-height:100%}
 .window.zoom{width:100%}
 }
+.palette{--paper:#091526;--panel:#15273b;--type:#e2f4ff;--a:#71e9d3;--s:#ffb46d;display:grid;grid-template-columns:43% 57%;color:var(--type);background:var(--paper);font-size:clamp(12px,1.6cqw,20px);overflow:auto}
+.day .palette{--paper:#f4f8f6;--panel:#dfebe8;--type:#19323e;--a:#006c68;--s:#a74d1f}
+body:not(.day) .palette[data-view=code]{--paper:#0b1928;--s:#ffb981}
+body:not(.day) .palette[data-view=read]{--paper:#121d26;--type:#f6ecdc}
+.day .palette[data-view=read]{--paper:#fbf5e9;--panel:#eee7d8;--type:#352d28}
+body.flat .palette{--paper:#252529;--panel:#343439;--type:#eee;--a:#eee;--s:#ddd}
+body.day.flat .palette{--paper:#f7f7f7;--panel:#ececee;--type:#222;--a:#333;--s:#444}
+body.day[data-mode=palette] .bar{color:#183746;background:#e8f2ef}
+.swatch-side,.example,.sample-pane{display:flex;flex-direction:column;justify-content:center;align-items:stretch}
+.swatch-side{padding:4cqw;background:var(--panel);gap:2.3cqw}
+.swatch-side p,.sample-pane small{margin:0;font-size:.86em;color:var(--a);letter-spacing:.09em}
+.swatch-side h3,.sample-pane h3{font-size:2.45cqw;letter-spacing:.01em;line-height:1.44;margin:0}
+.chip-row,.sample-modes{display:flex;gap:.8cqw}
+.chip-row i{background:var(--paper);height:3.6cqw;flex:1;border-radius:.85cqw;border:1px solid #8885}
+.chip-row i:nth-child(2){background:var(--panel)}
+.chip-row i:nth-child(3){background:var(--a)}
+.chip-row i:nth-child(4){background:var(--s)}
+.chip-row i:nth-child(5){background:var(--type)}
+.sample-modes button{flex:1;border-radius:7px;padding:.63em 0;font-size:.95em}
+.sample-modes button[aria-pressed=true]{background:var(--paper);color:var(--a)}
+#miniPack{display:flex;align-items:center;gap:.52em;color:var(--a);font-size:.9em;width:fit-content;border-bottom:1px solid currentColor;padding-bottom:.18em}
+.example{padding:5.2cqw}
+.sample-pane{gap:2.6cqw;line-height:1.72;align-items:flex-start}
+.sample-pane p{padding:1.3em 1.55em;border-radius:1.2em;background:var(--panel);margin:0}
+.sample-pane b{font-size:.89em;font-weight:550;color:var(--a)}
+#code{font-family:Menlo,monospace}
+#code em{color:var(--s)}
+#code p,#read p{border-left:.22em solid var(--s);border-radius:0 .8em .8em 0;width:100%}
+#read{font-family:Georgia,"Songti SC",serif}
+@media(max-width:680px){
+.palette{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+.swatch-side{display:grid;grid-template-columns:1fr auto;gap:10px;padding:15px}
+.swatch-side h3,.swatch-side p{display:none}
+.chip-row{grid-column:1/-1}
+.sample-modes button{padding:.5em}
+.example{padding:17px 24px}
+.sample-pane h3{font-size:17px}
+.sample-pane p{padding:10px 14px}
+.dock button{font-size:10px}
+}
+/* These are the PNGs from the distributable theme. Keep text and hit targets live. */
+body:not(.flat) header{isolation:isolate}
+body:not(.flat) header::before{
+  content:"";position:absolute;top:100%;left:0;right:0;height:clamp(22px,3vw,52px);pointer-events:none;
+  border-style:solid;border-width:0 min(8vw,135px);
+  border-image:url("harbor/bars/bar-top-dark.png") 0 188 fill stretch;
+  mask-image:linear-gradient(transparent,rgba(0,0,0,.52) 32%,transparent);
+  -webkit-mask-image:linear-gradient(transparent,rgba(0,0,0,.52) 32%,transparent)
+}
+.day:not(.flat) header::before{border-image-source:url("harbor/bars/bar-top.png")}
+body:not(.flat) .brand svg{display:none}
+body:not(.flat) .brand:before{content:"";width:38px;height:38px;background:center/contain no-repeat url("harbor/bars/bar-mark-dark.png")}
+.day:not(.flat) .brand:before{background-image:url("harbor/bars/bar-mark.png")}
+body:not(.flat) .dock{
+ position:relative;isolation:isolate;background:transparent;border:none;box-shadow:none;gap:3px;
+ padding:9px 26px 12px;backdrop-filter:none;-webkit-backdrop-filter:none
+}
+body:not(.flat) .dock::before{
+ content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;filter:drop-shadow(0 12px 18px #04142659);
+ border-style:solid;border-width:0 min(66px,14vw);
+ border-image:url("harbor/bars/bar-dock-dark.png") 0 168 fill stretch
+}
+.day:not(.flat) .dock::before{border-image-source:url("harbor/bars/bar-dock.png")}
+body:not(.flat) .dock button{
+ color:#e0f6fa;height:72px;gap:2px;width:clamp(72px,6.4vw,90px);font-weight:500;font-size:12px;
+ background:none;text-shadow:0 1px 3px #0a2132
+}
+body.day:not(.flat):not([data-mode=lock]) .dock button{color:#ebfcff}
+body.day:not(.flat):not([data-mode=lock]) .dock button:hover{color:#f9ffff;background:#d8fffa12}
+body.day:not(.flat):not([data-mode=lock]) .dock button[aria-pressed=true],
+body:not(.flat) .dock button[aria-pressed=true]{background:linear-gradient(#92ecdf10,#92ecdf1a);color:#94fff3}
+body:not(.flat) .dock button[aria-pressed=true]::after{background:url("harbor/bars/bar-active.png") center/contain no-repeat;width:38px;height:9px;bottom:-6px}
+body:not(.flat) .dock button:not([data-show=lock]) svg{display:none}
+body:not(.flat) .dock button[data-show=lock] svg{width:34px;height:34px;stroke-width:1.35;color:#ffe2ad;margin:3px}
+body:not(.flat) .dock button:not([data-show=lock])::before{
+  content:"";height:40px;width:40px;background-position:center;background-size:contain;background-repeat:no-repeat
+}
+@media(prefers-reduced-motion:no-preference){
+ body:not(.flat) .dock button::before{transition:transform .18s}
+ body:not(.flat) .dock button:is(:hover,:focus-visible)::before{transform:translateY(-3px) scale(1.09)}
+}
+.files div:before{content:"";width:8.2cqw;height:8.2cqw;background-position:center;background-repeat:no-repeat;background-size:contain}
+.files.list div:before{width:1.85em;height:1.85em}
+body:not(.flat) .files svg,.flat .files div:before{display:none}
+.fileTag{font-size:.73em;display:flex;align-items:center;gap:4px;opacity:.94}
+.fileTag:before{content:"";width:.8em;height:.8em;border-radius:50%;background:var(--dot);border:1px solid #fff8}
+.flat .fileTag{display:none}
+#arrival{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:12;cursor:pointer}
+.clock .lockActions{position:fixed;bottom:calc(var(--bottom) + 12px);left:50%;transform:translateX(-50%);display:flex;gap:10px}
+.clock .lockActions button{position:static;transform:none;background:#0d2539cf;border-color:#9ce0f663}
+.clock .lockActions #enterBtn{width:auto;padding:0 17px;gap:8px;border-radius:22px;color:#c3fff7;font-weight:600}
+@media(max-width:650px){
+ body:not(.flat) .brand:before{width:28px;height:28px}
+ body:not(.flat) .dock{padding:8px 17px 10px;gap:1px}
+ body:not(.flat) .dock button{height:58px;font-size:10px}
+ body:not(.flat) .dock button:not([data-show=lock])::before{width:32px;height:32px}
+ body:not(.flat) .dock button[data-show=lock] svg{width:26px;height:26px}
+ .files div:before{width:48px;height:48px}
+}
+@media(max-height:540px){
+ body:not(.flat) .dock{padding:6px 15px 9px}
+ body:not(.flat) .dock button{height:48px;font-size:10px}
+ body:not(.flat) .dock button:not([data-show=lock])::before{width:28px;height:28px}
+ body:not(.flat) .dock button[data-show=lock] svg{width:22px;height:22px}
+}
+body:not(.flat) .dock button[data-show=desktop]:before{background-image:url("harbor/bars/bar-home-dark.png")}
+.day:not(.flat) .dock button[data-show=desktop]:before{background-image:url("harbor/bars/bar-home.png")}
+body:not(.flat) .dock button[data-show=terminal]:before{background-image:url("harbor/bars/bar-terminal-dark.png")}
+.day:not(.flat) .dock button[data-show=terminal]:before{background-image:url("harbor/bars/bar-terminal.png")}
+body:not(.flat) .dock button[data-show=finder]:before{background-image:url("harbor/bars/bar-folder-dark.png")}
+.day:not(.flat) .dock button[data-show=finder]:before{background-image:url("harbor/bars/bar-folder.png")}
+body:not(.flat) .dock button[data-show=chrome]:before{background-image:url("harbor/bars/bar-browser-dark.png")}
+.day:not(.flat) .dock button[data-show=chrome]:before{background-image:url("harbor/bars/bar-browser.png")}
+body:not(.flat) .dock button[data-show=palette]:before{background-image:url("harbor/bars/bar-grid-dark.png")}
+.day:not(.flat) .dock button[data-show=palette]:before{background-image:url("harbor/bars/bar-grid.png")}
+.files [data-kind=folder]:before{background-image:url("harbor/items/icon-folder.png")}
+.files [data-kind=image]:before{background-image:url("art/marks/icon-image.png")}
+.files [data-kind=pdf]:before{background-image:url("art/marks/icon-pdf.png")}
+.files [data-kind=audio]:before{background-image:url("art/marks/icon-audio.png")}
+.files [data-kind=text]:before{background-image:url("art/marks/icon-text.png")}
 </style>
 </head>
 <body data-mode="desktop">
@@ -328,7 +448,7 @@ footer{padding:5px var(--pad) 9px}
       <button type="button" id="nightBtn" title="深色外观与夜间壁纸 (D)" aria-label="深色外观" aria-pressed="true"><svg aria-hidden="true"><use href="#moon"/></svg><span>深色</span></button>
     </div>
     <button type="button" id="compareBtn" class="pill" aria-pressed="false" aria-label="切换纯色对照" title="切换纯色对照 (A)"><svg aria-hidden="true"><use href="#compare"/></svg><span>纯色对照</span></button>
-    <a class="apply" href="https://github.com/Phyll1s0/blockdesk-themes#安装景匣" title="在 GitHub 查看安装方法，景匣自带此主题" aria-label="安装景匣" rel="noreferrer"><svg aria-hidden="true"><use href="#download"/></svg><span class="label">安装景匣</span></a>
+    <a class="apply" href="https://github.com/Phyll1s0/scene-pack#安装景匣" title="在 GitHub 查看安装方法，景匣自带此主题" aria-label="安装景匣" rel="noreferrer"><svg aria-hidden="true"><use href="#download"/></svg><span class="label">安装景匣</span></a>
   </div>
 </header>
 <div class="landmarks" role="group" aria-label="桌面快捷入口">
@@ -387,22 +507,58 @@ footer{padding:5px var(--pad) 9px}
       </div>
       <time></time>
     </section>
+    <section class="palette app" id="palette" aria-label="日夜应用配色示意" hidden>
+      <div class="swatch-side">
+        <p>潮汐电台</p><h3>一套配色，<br>从白天用到夜晚。</h3>
+        <div class="chip-row" aria-label="底色、面板、强调、灯光和文字"><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="sample-modes">
+          <button data-usage="chat" aria-pressed="true">聊天</button>
+          <button data-usage="code" aria-pressed="false">代码</button>
+          <button data-usage="read" aria-pressed="false">阅读</button>
+        </div>
+        <a id="miniPack" href="https://github.com/Phyll1s0/scene-pack/releases/download/v1.7.0/Tidal-Radio-Colors.scenepack" download="Tidal-Radio-Colors.scenepack"><svg><use href="#download"/></svg>只下载配色</a>
+      </div>
+      <div class="example">
+        <section id="chat" class="sample-pane">
+          <small>海岸电台　/　聊天</small>
+          <h3>今晚上有极光吗？</h3>
+          <p>九点过后，往灯塔北边看。天上那条浅绿色的光带就是。</p>
+          <b>◉　收到，我带上相机。</b>
+        </section>
+        <section id="code" class="sample-pane" hidden>
+          <small>海岸电台　/　航线.swift</small>
+          <h3>let <em>port</em> = "北岸"</h3>
+          <p>if sunset {<br>　 light.on()<br>}</p><b>✓　已保存</b>
+        </section>
+        <section id="read" class="sample-pane" hidden>
+          <small>海岸电台　/　海上日志</small>
+          <h3>灯塔亮起之前</h3>
+          <p>夕阳退到山后。跨过最后一级石阶，鞋底便能碰见潮水。</p>
+          <b>继续阅读　→</b>
+        </section>
+      </div>
+    </section>
   </div>
   <section id="lock" class="clock" aria-label="动态锁屏示意" hidden>
     <span id="date"></span><time></time>
-    <button type="button" class="pill" id="playBtn" aria-label="播放动态壁纸"><svg><use href="#play"/></svg></button>
+    <div class="lockActions">
+      <button type="button" class="pill" id="playBtn" aria-label="播放动态壁纸"><svg><use href="#play"/></svg></button>
+      <button type="button" class="pill" id="enterBtn" title="播放 2.75 秒的景匣入场片段，不涉及密码">预览解锁动画 <svg aria-hidden="true"><use href="#arrow"/></svg></button>
+    </div>
   </section>
   <div class="fail" role="status" hidden></div>
 </main>
+<video id="arrival" muted playsinline preload="none" src="art/entry.mov" aria-label="解锁动画，点击或按 Esc 返回桌面" hidden></video>
 <button id="motion" type="button" class="pill" aria-label="桌面动画" aria-pressed="true"><svg aria-hidden="true"><use href="#pause"/></svg><span>桌面动画</span></button>
 <footer>
-  <div class="counter" aria-hidden="true"><strong>01</strong><span class="track"><i></i></span>05</div>
+  <div class="counter" aria-hidden="true"><strong>01</strong><span class="track"><i></i></span>06</div>
   <nav class="dock" aria-label="切换组件预览">
     <button type="button" data-show="desktop" title="桌面与 Dock (1)"><svg aria-hidden="true"><use href="#desk"/></svg>桌面</button>
     <button type="button" data-show="terminal" title="终端 (2)"><svg aria-hidden="true"><use href="#prompt"/></svg>终端</button>
     <button type="button" data-show="finder" title="访达 (3)"><svg aria-hidden="true"><use href="#folder"/></svg>访达</button>
     <button type="button" data-show="chrome" title="Chrome (4)"><svg aria-hidden="true"><use href="#world"/></svg>Chrome</button>
     <button type="button" data-show="lock" title="动态锁屏 (5)"><svg aria-hidden="true"><use href="#lockicon"/></svg>锁屏</button>
+    <button type="button" data-show="palette" title="应用配色 (6)"><svg aria-hidden="true"><use href="#artwork"/></svg>配色</button>
   </nav>
   <span class="hint"><kbd>←</kbd><kbd>→</kbd> 切换</span>
 </footer>
@@ -413,9 +569,24 @@ const get = s => document.querySelector(s);
 const all = s => Array.from(document.querySelectorAll(s));
 const controls = all('.dock [data-show]');
 const names = controls.map(b => b.dataset.show);
-const movie = get('#movie'), playBtn = get('#playBtn');
-const titles = {terminal:'终端  —  zsh', chrome:'新标签页', finder:'桌面'};
-const glyph = {terminal:'#prompt', chrome:'#world', finder:'#folder'};
+const movie = get('#movie'), playBtn = get('#playBtn'), arrival = get('#arrival');
+function stopArrival(){
+  arrival.pause();arrival.hidden=true;arrival.currentTime=0;
+}
+function enterDesktop(){
+  go('desktop');
+  if(flat)compare();
+  arrival.hidden=false;
+  arrival.play().catch(e=>{
+    if(arrival.hidden)return;
+    stopArrival();
+    const msg=get('.fail');msg.hidden=false;msg.textContent='当前浏览器无法播放解锁动画。';
+  });
+}
+get('#enterBtn').onclick=enterDesktop;
+arrival.onended=arrival.onclick=stopArrival;
+const titles = {palette:'应用配色  ·  日夜预览',terminal:'终端  —  zsh', chrome:'新标签页', finder:'桌面'};
+const glyph = {palette:'#artwork',terminal:'#prompt', chrome:'#world', finder:'#folder'};
 const places = {
   '最近使用':['月升时刻','观测日志','素材','灯塔','星图'],
   '桌面':['录音','潮汐表','星图','观测日志','灯塔','声波','航标','月升时刻'],
@@ -435,10 +606,19 @@ function showDir(name){
   const files=get('.files');
   files.replaceChildren();
   all('[data-place]').forEach(b=>press(b,b.dataset.place===name));
+  const types={'录音':'audio','声波':'audio','天线':'audio','月升时刻':'image','星图':'image','潮汐表':'pdf','海图':'pdf','观测日志':'text'};
+  const tags={audio:['录音','#ff923e'],text:['笔记','#41b262'],folder:['港口','#188aff']};
   for (const text of places[name]){
-    const cell=document.createElement('div');
+    const cell=document.createElement('div'),kind=types[text]||'folder';
+    cell.dataset.kind=kind;
     cell.innerHTML='<svg aria-hidden="true"><use href="#dir"/></svg>';
     cell.append(document.createTextNode(text));
+    if(tags[kind]){
+      const tag=document.createElement('span');
+      tag.className='fileTag';
+      tag.style.setProperty('--dot',tags[kind][1]);
+      tag.textContent=tags[kind][0];cell.append(tag);
+    }
     files.append(cell);
   }
   titles.finder=name;
@@ -489,6 +669,7 @@ function compare(){
   showScene();playback();
 }
 function display(name){
+  if(!arrival.hidden)stopArrival();
   page=names.includes(name)?name:'desktop';
   const index=names.indexOf(page);
   document.body.dataset.mode=page;
@@ -513,6 +694,12 @@ function resizeWindow(zoom){
   press(get('#maximize'),zoom);
 }
 all('[data-show]').forEach(b=>b.addEventListener('click',()=>go(b.dataset.show)));
+all('[data-usage]').forEach(b=>b.addEventListener('click',()=>{
+  const mode=b.dataset.usage;
+  all('[data-usage]').forEach(x=>press(x,b===x));
+  all('.sample-pane').forEach(x=>x.hidden=x.id!==mode);
+  get('#palette').dataset.view=mode;
+}));
 all('[data-place]').forEach(b=>b.addEventListener('click',()=>showDir(b.dataset.place)));
 get('#gridBtn').onclick=get('#listBtn').onclick=e=>{
   const list=e.currentTarget.id==='listBtn';
@@ -548,6 +735,7 @@ reduce.addEventListener('change',()=>{motion(!reduce.matches);paused=reduce.matc
 motion(!reduce.matches);
 document.addEventListener('visibilitychange',()=>{
   document.body.classList.toggle('idle',document.hidden);
+  if(document.hidden && !arrival.hidden)stopArrival();
   playback();
 });
 window.addEventListener('hashchange',()=>{if(location.hash.slice(1)!==page)display(location.hash.slice(1))});
@@ -559,7 +747,7 @@ document.addEventListener('keydown',e=>{
   }else if(e.key==='Escape')go('desktop');
   else if(e.key.toLowerCase()==='a')compare();
   else if(e.key.toLowerCase()==='d')setDay(!document.body.classList.contains('day'));
-  else if(/^[1-5]$/.test(e.key))go(names[Number(e.key)-1]);
+  else if(/^[1-6]$/.test(e.key))go(names[Number(e.key)-1]);
 });
 [8,12,16,8,4,6,14,23,30,19,6,7,13,19,12,4,9,14,6,4,7,13,25,21,10,16,8,4].forEach(h=>{
   const line=document.createElement('i');

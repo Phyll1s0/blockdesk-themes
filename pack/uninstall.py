@@ -270,7 +270,7 @@ def _verify_contents(folder, data):
             # the empty lock directory is allowed by the final walk below.
             need(receipt.get('changed') is False, '锁屏变更标记不匹配')
             continue
-        marker = {'finder':'finder-backup/receipt.json', 'desktop':'desktop.json',
+        marker = {'bars':engine.bars.JOURNAL,'entry':engine.entry.JOURNAL, 'apps':engine.apps.JOURNAL, 'finder':'finder-backup/receipt.json', 'desktop':'desktop.json',
                   'chrome':'chrome.json', 'lock':engine.aerial.JOURNAL if step.get('adapter') == 'aerial'
                   else engine.saver.JOURNAL if step.get('adapter') == 'saver'
                   else engine.lock.JOURNAL}.get(key)
@@ -284,7 +284,26 @@ def _verify_contents(folder, data):
                     need(all(receipt.get(k) == v for k, v in journal.items()), '组件恢复记录不匹配')
                 else:
                     receipt = journal
-        if key == 'finder':
+        if key == 'items':
+            files.add('items/'+engine.items.JOURNAL)
+            if receipt or EXISTS(folder/key/engine.items.JOURNAL):
+                for row in engine.items.record(folder/key,receipt)['rows']:
+                    if 'previous' in row:checked('items/'+row['previous']+'.rsrc',row['previous'])
+        elif key == 'bars':
+            if receipt and receipt.get('changed') is not False:
+                bar=engine.bars.record(folder/key,receipt)
+                for field,v in bar['after'].items():
+                    if field.startswith('art.'):
+                        sha=v.split(':')[1]
+                        checked('bars/'+sha+'.png',sha)
+        elif key == 'entry':
+            if receipt.get('changed') is not False and (receipt or EXISTS(folder/key/engine.entry.JOURNAL)):
+                selected=engine.entry.record(folder/key,receipt)['after']
+                checked('entry/clip.' + selected['container'],selected['sha256'])
+        elif key == 'apps':
+            if receipt:
+                engine.apps._record(folder/key,receipt)
+        elif key == 'finder':
             for field, name in (('image','background.png'), ('dark','background-dark.png'), ('host','previous-host')):
                 checked('finder/finder-backup/' + name, receipt.get('before', {}).get(field))
         elif key == 'terminal':
@@ -348,6 +367,13 @@ def _scan(report, themes_only):
     report['backups'] = len(records)
     if EXISTS(engine.STATE):
         known = {'transactions', 'installation.json', '.import.lock', 'Chrome'}
+        if EXISTS(engine.STATE/engine.entry.ACTIVE):
+            try:
+                active=engine.entry.current()
+                need(any(folder.name==active['record'] and any(step['key']=='entry' and _active(step)
+                        for step in r['steps']) for folder,r in records),'当前解锁视频缺少对应的导入记录。')
+                known.add(engine.entry.ACTIVE)
+            except Exception as exc:report['problems'].append(str(exc))
         for p in engine.STATE.iterdir():
             if p.name not in known:
                 report['preserved'].append('未登记的文件 ' + str(p))
@@ -380,6 +406,47 @@ def _auxiliary(report, preview=False):
     cache = library / 'Caches' / identifier
     desktop = library / 'Preferences' / (BUNDLES['workshop'][0] + '.plist')
     merged = EXISTS(TARGETS['app'] / NESTED_HOST) and not EXISTS(TARGETS['workshop'])
+    # Remove only our exact code files. Keep later edits, user-owned palettes
+    # and any Chrome-created cache data. This only runs on full uninstall.
+    from adapters import google
+    google_root=google.folder()
+    if EXISTS(google_root):
+        try:
+            connection=google.status()
+            if connection['prepared']:
+                report['chrome']=True
+                for name in google.NAMES:yield google_root/name
+        except (OSError,ValueError) as exc:
+            message=f'{google_root}（{exc}）'
+            if message not in report['preserved']:report['preserved'].append(message)
+    clips = engine.STATE.parent / 'UnlockClips'
+    if merged and EXISTS(clips):
+        # The exporter owns exactly one private, content-addressed movie per
+        # wallpaper UUID. Never follow a link or remove the original recording.
+        try:
+            _no_links(clips)
+            def private_folder(path):
+                info = path.lstat()
+                need(stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid()
+                     and not info.st_mode & 0o077, '解锁视频目录权限有变化')
+            private_folder(clips)
+            for folder in clips.iterdir():
+                private_folder(folder)
+                need(re.fullmatch(r'[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}', folder.name),
+                     '解锁视频目录中有其他内容')
+                files = list(folder.iterdir())
+                need(len(files) == 1 and re.fullmatch(r'[0-9a-f]{64}\.mov', files[0].name),
+                     '解锁视频目录中有其他文件')
+                movie = files[0]
+                info = _regular(movie)
+                need(info.st_uid == os.getuid() and not info.st_mode & 0o077
+                     and 0 < info.st_size <= 48 * 1024 * 1024 and digest(movie) == movie.stem,
+                     '解锁片段已修改')
+            yield clips
+        except (OSError, ValueError) as exc:
+            message = f'{clips}（{exc}）'
+            if message not in report['preserved']:
+                report['preserved'].append(message)
     for path in ((prefs, cache, desktop) if merged else (prefs, cache)):
         if not EXISTS(path):
             continue
@@ -388,7 +455,7 @@ def _auxiliary(report, preview=False):
             entries = [(path, path == cache)]
             if path in (prefs, desktop):
                 data = plistlib.loads(_regular_plist(path))
-                allowed = {'autoHideChromeNewTabFooter', 'UnlockGateEnabled'}
+                allowed = {'autoHideChromeNewTabFooter', 'UnlockGateEnabled', 'SceneAppDefaultsV1', 'SceneAppLookV1', 'GoogleLinkedV1','SceneCodexFollowV1'}
                 if path == desktop:
                     allowed = {'ConfirmedSystemAppearance', 'DisableDesktopMotion', 'DesktopMotionTuning'}
                     # The running host owns this marker until it confirms Dock restoration.
@@ -458,6 +525,7 @@ def _cleanup(records, items, report):
         host = _host(items)
         if host:
             _quit_workshop(host)
+    need(not EXISTS(engine.STATE/engine.entry.ACTIVE),'解锁视频仍在使用，已保留导入记录。')
     for folder, data in records:
         _verify_contents(folder, data)
     for folder, _ in records:
@@ -481,6 +549,13 @@ def _cleanup(records, items, report):
             if str(p) in report['planned']:
                 _trash(p)
                 report['removed'].append(str(p))
+    if 'app' in items:
+        from adapters import google
+        base=google.folder()
+        if str(base/'manifest.json') in report['planned']:
+            for directory in (base,base.parent):
+                if directory.is_dir() and not directory.is_symlink() and not any(directory.iterdir()):
+                    directory.rmdir()
     for k, path in TARGETS.items():
         if k not in items or not EXISTS(path):
             continue
@@ -534,6 +609,8 @@ def _run(dry_run, themes_only):
             lines.append('还原 macOS 15 共享航拍需在本机终端授权，影响使用该航拍的其他账户。')
         if report['aerial']:
             lines.append('收回景匣的锁屏动画。若你已换用其他墙纸，保留你的选择。')
+        if str(engine.STATE.parent / 'UnlockClips') in report['planned']:
+            lines.append('解锁视频的无声副本会移至废纸篓，原录屏保留。')
     else:
         lines.append(f"已撤销 {len(report['restored'])} 批导入，已将 {len(report['removed'])} 项移至废纸篓。")
     if problems:
@@ -541,6 +618,8 @@ def _run(dry_run, themes_only):
         lines.append('请保留恢复资料并检查 ' + str(engine.STATE))
     if themes_only:
         lines.append('保留应用和工具。')
+    if EXISTS(engine.STATE.parent/'Themes'):
+        lines.append('保留「我的主题」中的本地副本，可在封面菜单里单独移除。')
     if report['chrome']:
         lines.append('Chrome 需手动移除景匣扩展，在「设置 → 外观」恢复主题，并按需重新显示页脚。')
     if report['saver']:

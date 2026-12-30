@@ -1,0 +1,14 @@
+{
+  "format": "scene.items/1",
+  "style": "paper",
+  "rules": {
+    "folder": {"icon": true, "tag": "港口", "tagColor": "blue"},
+    "text": {"color": "#42757C", "tag": "笔记", "tagColor": "green"},
+    "pdf": {"color": "#D96435"},
+    "image": {"color": "#39859B"},
+    "audio": {"color": "#16585D", "tag": "录音", "tagColor": "orange"},
+    "video": {"color": "#425788"},
+    "code": {"color": "#1B7480"},
+    "archive": {"color": "#996348"}
+  }
+}

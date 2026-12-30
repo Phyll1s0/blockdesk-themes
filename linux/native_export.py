@@ -14,9 +14,10 @@ import tempfile
 
 import archive
 import palette
+import world_scene
 
 TEMPLATE = Path(__file__).resolve().with_name("native")
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 LABELS = {"compass", "mail", "folder", "book", "camera", "clock", "gear", "terminal",
           "chest", "desktop", "applications", "light", "downloads", "arcade", "phone", "radio", "assistant"}
 
@@ -53,11 +54,21 @@ def _design(file):
         # cast numeric values explicitly and remove every other property.
         zoning.append(dict(action=zone["action"], rect=[round(float(v), 8) for v in zone["rect"]]))
     image = {"light": _image(day), "dark": _image(night)}
+    # Use the same four time phases as world_session; a legacy day/night pack
+    # remains valid and twilight frames are generated from its validated art.
+    from PIL import Image, ImageOps
+    with Image.open(io.BytesIO(image["light"])) as d, Image.open(io.BytesIO(image["dark"])) as n:
+        day_rgb=d.convert("RGBA")
+        night_rgb=ImageOps.fit(n.convert("RGBA"),day_rgb.size)
+        for key, fraction in (("dawn",.45),("dusk",.72)):
+            buf=io.BytesIO()
+            Image.blend(day_rgb,night_rgb,fraction).save(buf,"PNG",optimize=True)
+            image[key]=buf.getvalue()
     look = {"auto": 0, "day": 1, "night": 2}.get(tuning.get("look"), 0)
     data = dict(dayFallback=original["surface"], nightFallback=original["base"],
                 accent=original["accent"], motionSpeed=float(tuning.get("speed", 1.0)),
                 particleCount=min(8, max(2, round(4*float(tuning.get("density", 1.0))))),
-                style=tuning.get("style", "stars"), ripple=bool(tuning.get("ripple", False)),
+                clockSchedule=dict(world_scene.SCHEDULE), style=tuning.get("style", "stars"), ripple=bool(tuning.get("ripple", False)),
                 glow=bool(tuning.get("glow", True)), hotspots=zoning, look=look)
     for key in ("dayFallback", "nightFallback", "accent"):
         archive.need(palette.HEX.fullmatch(data[key]), "配色无效。")
@@ -83,6 +94,7 @@ def _literals(data):
             f"    readonly property string style: {literal('style')}\n"
             f"    readonly property bool ripple: {literal('ripple')}\n"
             f"    readonly property bool glow: {literal('glow')}\n"
+            f"    readonly property var clockSchedule: ({literal('clockSchedule')})\n"
             f"    readonly property var hotspots: ({literal('hotspots')})\n"
             "}\n")
 
@@ -116,7 +128,7 @@ def export(file, out):
         for folder in (plasma/"contents", preview):
             (folder/"ui").mkdir(parents=True)
             (folder/"assets").mkdir()
-            for mode, target in (("light", "day.png"), ("dark", "night.png")):
+            for mode, target in (("light", "day.png"), ("dark", "night.png"), ("dawn", "dawn.png"), ("dusk", "dusk.png")):
                 (folder/"assets"/target).write_bytes(scene["images"][mode])
             shutil.copyfile(TEMPLATE/"SceneSurface.qml", folder/"ui/SceneSurface.qml")
             (folder/"ui/SceneData.qml").write_text(_literals(data), encoding="utf-8")
@@ -136,7 +148,7 @@ Experimental Plasma 6 wallpaper plugin: {plugin_id}.
 The exported data and QML are local; nothing has been installed.
 
 - Plasma 6 VM: review the files, then use kpackagetool6 --type Plasma/Wallpaper --install /absolute/path/to/plasma.
-  Choose it in the native Desktop & Wallpaper settings. Motion and local hotspot previews are OFF by default.
+  Choose it in the native Desktop & Wallpaper settings. Select Follow local clock for dawn/day/dusk/night; motion and local hotspot previews are OFF by default.
   Select your previous wallpaper before removing it with kpackagetool6 --type Plasma/Wallpaper --remove {plugin_id}.
   Do not install over an existing plugin; use a disposable VM first.
 - Login background laboratory: open greeter-background/ui/Preview.qml using the Qt 6 QML runner, checking its local --help.

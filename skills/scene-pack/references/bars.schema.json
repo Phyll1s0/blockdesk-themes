@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:scenepack:bars:1",
+  "title": "景匣 · 主题上下栏",
+  "type": "object",
+  "additionalProperties": false,
+  "description": "任意一项即可。art 只写图案位置名。打包器还会检查字节数、图片尺寸和应用专用图数量。",
+  "minProperties": 1,
+  "properties": {
+    "topFit": {"enum": ["tile", "stretch"]},
+    "dockFit": {"enum": ["tile", "stretch"]},
+    "top": {"enum": ["classic", "aurora", "constellation", "minimal"]},
+    "dock": {"enum": ["classic", "glass", "jewels", "minimal"]},
+    "mark": {"enum": ["auto", "moon", "star", "none"]},
+    "indicator": {"enum": ["auto", "dash", "dot", "diamond"]},
+    "art": {
+      "type": "array",
+      "uniqueItems": true,
+      "minItems": 0,
+      "maxItems": 70,
+      "items": {
+        "type": "string",
+        "maxLength": 77,
+        "pattern": "^(?:top|mark|dock|slot|plate|hover|selected|running|active|folder|home|grid|fold|unfold|browser|editor|codex|terminal|mail|music|notes|photos|settings|app\\.[a-z0-9][a-z0-9_-]{0,39}(?:\\.[a-z0-9][a-z0-9_-]{0,39}){1,7})(?:-dark)?$",
+        "not": {"pattern": "-dark-dark$|[^a-z0-9_.-]"}
+      }
+    },
+    "topCap": {"type": "integer", "minimum": 0, "maximum": 300},
+    "dockCap": {"type": "integer", "minimum": 0, "maximum": 300},
+    "opacity": {"type": "integer", "minimum": 40, "maximum": 100},
+    "iconScale": {"type": "integer", "minimum": 55, "maximum": 100},
+    "accent": {"$ref": "#/$defs/color"},
+    "signal": {"$ref": "#/$defs/color"}
+  },
+  "$defs": {"color": {"type": "string", "minLength": 7, "maxLength": 7, "pattern": "^#[a-fA-F0-9]{6}$"}},
+  "not": {"properties": {"art": {"maxItems": 0}}, "required": ["art"], "maxProperties": 1}
+}

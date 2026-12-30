@@ -79,6 +79,26 @@ with tempfile.TemporaryDirectory() as runtime:
     final=image_ready()
     assert not ticker.property("running")
     assert not surface.property("hotspotsEnabled"), "greeter lab must never enable hotspot input"
+    # Test actual four local-clock frame sources and transition in the shared native renderer.
+    clock=window.findChild(QObject,"clockSwitch")
+    assert clock is not None
+    clock.setProperty("checked",True)
+    motion.setProperty("checked",True)
+    phase_frames=[]
+    for minute,name in ((400,"dawn"),(520,"day"),(1080,"dusk"),(1230,"night")):
+        surface.setProperty("previewMinute",minute)
+        assert surface.property("phaseName")==name
+        frame=image_ready()
+        wait(800)
+        assert art.property("source").toLocalFile().endswith(name+".png")
+        assert art.property("opacity")>.99
+        phase_frames.append(window.grabWindow().pixelColor(80,80).name())
+    assert len(set(phase_frames))>=3,phase_frames
+    motion.setProperty("checked",False)
+    surface.setProperty("previewMinute",0)
+    assert surface.property("phaseName")=="night"
+    assert art.property("opacity")==1.0
+    clock.setProperty("checked",False)
     window.close()
     # Shared desktop renderer, independent of KDE: validate actual local
     # hit-testing in a synthetic window, plus non-hotspot click behavior.

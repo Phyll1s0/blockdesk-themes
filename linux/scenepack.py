@@ -166,6 +166,7 @@ HELP = """景匣 · ScenePack Linux 预览版（GNOME 42+）
   scenepack demo 文件.scenepack              生成潮汐电台示例包
   scenepack preview 文件.scenepack 预览.html   生成离线热点与昼夜预览
   scenepack capabilities                   只读检测环境与支持范围
+  scenepack world --help                  独立 Wayland 桌面、真实窗口与时间驱动场景（实验）
   scenepack palette 图片/主题包 配色.json   提取双配色
   scenepack studio 图片/主题包 工作室.html   离线编辑/动态预览
   scenepack recolor 主题.scenepack 新包.scenepack --palette 配色.json --look dark
@@ -192,7 +193,10 @@ def main():
         return 0
     try:
         command = argv[0]
-        if command == "apps":
+        if command == "world":
+            import world_session
+            return world_session.main(argv[1:])
+        elif command == "apps":
             result = app_cli.run(argv[1:])
         elif command == "capabilities":
             parser = argparse.ArgumentParser(prog="scenepack capabilities")

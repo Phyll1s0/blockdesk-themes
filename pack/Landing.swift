@@ -2,31 +2,6 @@ import AppKit
 import SwiftUI
 import Combine
 
-private struct SceneTile: View {
-    let title,caption,icon:String
-    let image:NSImage
-    var body: some View {
-        ZStack(alignment:.bottomLeading) {
-            Image(nsImage:image).resizable().scaledToFill().frame(width:274,height:125).clipped()
-            LinearGradient(colors:[ink.opacity(0.04),ink.opacity(0.85)],startPoint:.top,endPoint:.bottom)
-            LinearGradient(colors:[ink.opacity(0.55),.clear],startPoint:.leading,endPoint:.trailing)
-            VStack(alignment:.leading,spacing:5){
-                HStack{
-                    Image(systemName:icon).font(.system(size:18,weight:.medium))
-                    Spacer()
-                    Image(systemName:"arrow.up.right").font(.system(size:12,weight:.medium))
-                        .padding(7).background(.black.opacity(0.24),in:Circle())
-                }
-                Spacer()
-                Text(title).font(.system(size:17,weight:.semibold))
-                Text(caption).font(.system(size:12)).lineLimit(1).foregroundStyle(.white.opacity(0.77))
-            }.padding(.horizontal,17).padding(.vertical,14)
-        }.frame(width:274,height:125).clipShape(RoundedRectangle(cornerRadius:16))
-          .overlay(RoundedRectangle(cornerRadius:16).strokeBorder(.white.opacity(0.13)))
-          .contentShape(Rectangle())
-    }
-}
-
 struct Landing:View {
     @ObservedObject var m:Model
     @ViewState private var art = DesktopArt.sample
@@ -34,15 +9,18 @@ struct Landing:View {
     @ViewState private var night = true
     @ViewState private var probe:Task<Void,Never>?
     @ViewState private var modified=false
-    @ViewState private var chromePicture:NSImage?
+    @ViewState private var details=false
+    @ViewState private var page=0
     @ViewState private var automation=false
     @ViewState private var movie=false
+    @ViewState private var creator=false
+    @ViewState private var made:URL?
     private var saver:Recent?{m.history.first{$0.saverKey != nil}}
 
     private func update(_ action:String?=nil){
         guard m.busy.isEmpty else{return}
-        if action=="--ensure-desktop" && !m.confirm("启动景匣桌面？","运行时默认隐藏系统 Dock。点「停止桌面」即可恢复。","启动"){return}
-        if action != nil {m.busy="正在更新桌面"}
+        if action=="--ensure-desktop" && !m.confirm("启动景匣桌面？","运行时默认隐藏系统 Dock。点「恢复原貌」即可关闭景匣效果。","启动"){return}
+        if action != nil {m.busy="正在更新桌面";m.resetNote()}
         let previousID=status.themeID
         probe?.cancel()
         probe=Task { @MainActor in
@@ -89,19 +67,23 @@ struct Landing:View {
             Text("SCENEPACK").font(.system(size:10,weight:.semibold)).tracking(2.3)
                 .foregroundStyle(.white.opacity(0.72)).padding(.leading,3)
             Spacer()
-            if saver != nil {
-                Button{movie=true}label:{
-                    Label("演示屏保",systemImage:"play.rectangle")
-                        .font(.system(size:13,weight:.medium)).padding(.horizontal,16).frame(height:34)
-                        .background(.black.opacity(0.4),in:Capsule())
-                }.help("播放主题包里的无声视频，不锁定电脑")
-            }
+            Button{made=nil;creator=true}label:{
+                Label("做主题",systemImage:"wand.and.stars")
+                    .font(.system(size:13,weight:.semibold)).padding(.horizontal,14).frame(height:34)
+                    .background(.black.opacity(0.36),in:Capsule())
+                    .overlay(Capsule().stroke(.white.opacity(0.22)))
+            }.help("打开创作指南，或把素材文件夹做成主题包")
             Button{m.choose()}label:{
                 Label("打开主题包",systemImage:"plus")
                     .font(.system(size:13,weight:.semibold)).padding(.horizontal,17).frame(height:34)
                     .background(.ultraThinMaterial,in:Capsule())
                     .overlay(Capsule().stroke(.white.opacity(0.25)))
             }.help("也可以将 .scenepack 文件拖进窗口")
+            Button{m.off()}label:{
+                Label("恢复原貌",systemImage:"power")
+                    .font(.system(size:13,weight:.semibold)).padding(.horizontal,17).frame(height:34)
+                    .background(Color.white.opacity(0.95),in:Capsule()).foregroundStyle(ink)
+            }.help("一键关闭景匣效果和登录自启动。保留主题、编辑和视频，Chrome 请单独确认。")
         }
     }
     private func actions(_ art:DesktopArt)->some View{
@@ -109,7 +91,7 @@ struct Landing:View {
             VStack(alignment:.leading,spacing:9){
                 HStack(spacing:7){
                     Circle().fill(status.running ? accent:Color.white.opacity(0.76)).frame(width:7,height:7)
-                    Text(art.installed ? (status.running ? "当前桌面   ·   "+status.state : "桌面已停止"):"内置主题预览")
+                    Text(art.installed ? (status.running ? "当前桌面   ·   "+status.state+status.layerSummary : "桌面未启动   ·   预览"):"内置主题预览")
                         .font(.system(size:12,weight:.medium)).foregroundStyle(.white.opacity(0.88))
                 }
                 Text(art.name).font(.system(size:33,weight:.semibold)).lineLimit(1).minimumScaleFactor(0.52)
@@ -126,12 +108,12 @@ struct Landing:View {
                     Toggle("动态效果",isOn:Binding(get:{status.enabled},set:{update($0 ? "--motion-on":"--motion-off")}))
                         .toggleStyle(.switch).controlSize(.small).fixedSize()
                 }
-                Button{update(status.running ? "--quit-and-restore":"--ensure-desktop")}label:{
-                    Label(status.running ? "停止桌面":"启动桌面",systemImage:status.running ? "stop.fill":"play.fill")
+                if !status.running {Button{update("--ensure-desktop")}label:{
+                    Label("启动桌面",systemImage:"play.fill")
                         .font(.system(size:14,weight:.medium)).padding(.horizontal,18).frame(height:38)
                         .background(status.running ? Color.white.opacity(0.15):accent,in:Capsule())
                         .foregroundStyle(status.running ? .white:ink)
-                }.help(status.running ? "退出桌面并还原系统 Dock":"启动当前主题")
+                }.help("只开启已保存的桌面和 Dock，不切换其他组件")}
             }else{
                 Button{m.sample()}label:{
                     Label("试试这套主题",systemImage:"eye").fontWeight(.semibold)
@@ -142,9 +124,9 @@ struct Landing:View {
     }
     private var hero:some View {
         ZStack{
-            if let art{Image(nsImage:art.day).resizable().scaledToFill().frame(width:920,height:385).clipped()}
+            if let art{Image(nsImage:art.day).resizable().scaledToFill().frame(width:920,height:342).clipped()}
             if let picture=art?.night{
-                Image(nsImage:picture).resizable().scaledToFill().frame(width:920,height:385).clipped().opacity(night ? 1:0)
+                Image(nsImage:picture).resizable().scaledToFill().frame(width:920,height:342).clipped().opacity(night ? 1:0)
             }
             LinearGradient(stops:[.init(color:.black.opacity(0.52),location:0),.init(color:.clear,location:0.36),
                                   .init(color:.clear,location:0.48),.init(color:ink,location:1)],startPoint:.top,endPoint:.bottom)
@@ -155,34 +137,118 @@ struct Landing:View {
                 if let art{actions(art)}
                 else{Text("打开主题包来预览自己的桌面。")}
             }.padding(.horizontal,34).padding(.top,37).padding(.bottom,29)
-        }.frame(width:920,height:385)
+        }.frame(width:920,height:342)
+    }
+    private var entries:[ThemeCard?] {
+        var rows=m.themes.map{Optional($0)}
+        if !m.themes.contains(where:{$0.desktopID != nil && $0.desktopID==DesktopArt.sample?.id}){
+            rows.append(nil)
+        }
+        return rows
+    }
+    private var pageCount:Int{max(1,(entries.count+2)/3)}
+    private var addTile:some View{
+        Button{m.choose()}label:{
+            VStack(spacing:7){
+                Image(systemName:"plus").font(.system(size:17,weight:.medium)).foregroundStyle(accent)
+                Text("添加主题").font(.system(size:14,weight:.medium))
+                Text("拖入 .scenepack 或点这里选文件").font(.caption).foregroundStyle(.secondary)
+            }.frame(width:274,height:122)
+                .background(Color.white.opacity(0.035),in:RoundedRectangle(cornerRadius:16))
+                .overlay(RoundedRectangle(cornerRadius:16).strokeBorder(.white.opacity(0.2),style:StrokeStyle(lineWidth:1,dash:[5,5])))
+                .contentShape(Rectangle())
+        }
+    }
+    private var shelf:some View{
+        let cards=entries
+        let first=min(page,pageCount-1)*3
+        return VStack(alignment:.leading,spacing:0){
+            HStack(spacing:11){
+                Text("我的主题").font(.system(size:17,weight:.semibold))
+                if m.report != nil{
+                    Button{details=true}label:{
+                        Label(m.note,systemImage:m.report?.complete==true ? "checkmark.circle.fill":"exclamationmark.circle.fill")
+                            .foregroundStyle(m.report?.complete==true ? accent:Color.orange)
+                        Text("详情").underline()
+                    }.help("查看每项结果")
+                }else if !m.note.isEmpty {
+                    Text(m.note).foregroundStyle(accent).lineLimit(1).help(m.note)
+                }else if m.skipped>0 {
+                    Text("有 "+String(m.skipped)+" 份副本无法核对，已保留。").foregroundStyle(Color.orange)
+                }else{
+                    Text("点封面选组件，点启用沿用上次的选择").foregroundStyle(.secondary)
+                }
+                if let url=m.exported{Button("显示文件"){NSWorkspace.shared.open(url)}.foregroundStyle(accent).fixedSize()}
+                Spacer(minLength:4)
+                if pageCount>1{
+                    Button{page=max(0,page-1)}label:{Image(systemName:"chevron.left").frame(width:24,height:24)}
+                        .disabled(page==0).accessibilityLabel("上一页主题")
+                    Text("\(page+1) / \(pageCount)").monospacedDigit().foregroundStyle(.secondary)
+                    Button{page=min(pageCount-1,page+1)}label:{Image(systemName:"chevron.right").frame(width:24,height:24)}
+                        .disabled(page+1>=pageCount).accessibilityLabel("下一页主题")
+                }
+            }.frame(height:56).font(.system(size:12))
+            HStack(spacing:15){
+                ForEach(first..<min(cards.count,first+3),id:\.self){ index in
+                    let card=cards[index]
+                    ThemeTile(m:m,entry:card,active:status.running && status.themeID==(card?.desktopID ?? (card==nil ? DesktopArt.sample?.id:nil)))
+                        .id(card?.key ?? "built-in")
+                }
+                if cards.count-first<3{addTile}
+                if cards.count==1{
+                    Button{m.sample("finder")}label:{
+                        ZStack(alignment:.bottomLeading){
+                            Image(nsImage:NSImage(named:"Daylight") ?? NSImage()).resizable().scaledToFill()
+                                .frame(width:274,height:122).clipped()
+                            LinearGradient(colors:[.clear,.black.opacity(0.72)],startPoint:.top,endPoint:.bottom)
+                            Label("访达日夜对照",systemImage:"folder").font(.headline).padding(15)
+                        }.frame(width:274,height:122).clipShape(RoundedRectangle(cornerRadius:16))
+                    }
+                }
+            }.frame(maxWidth:.infinity,alignment:.leading).frame(height:122)
+        }.padding(.horizontal,34)
+    }
+    private var footer:some View{
+        HStack(spacing:16){
+            Button{
+                if let card=m.themes.first(where:{$0.desktopID==art?.id && $0.desktopID != nil}) ?? m.themes.first{
+                    if let url=card.source{m.load(url,card:card,showStyle:true)}
+                }else{m.sample("apps")}
+            }label:{Label("应用配色",systemImage:"paintpalette")}
+            Button{m.resetNote();automation=true}label:{Label("自动化与锁屏",systemImage:"lock.display")}
+            Button{if let chrome=m.chrome {m.assistant=chrome}else{m.sample("chrome")}}label:{
+                Label("Chrome 外观",systemImage:"globe")
+            }
+            if saver != nil {Button{movie=true}label:{Label("演示屏保",systemImage:"play.rectangle")}}
+            Spacer()
+            if !m.history.isEmpty {
+                Button{m.undo()}label:{Label("撤销最近一次",systemImage:"arrow.uturn.backward")}
+            }
+            Menu{
+                if status.running { Button("仅停止桌面"){update("--quit-and-restore")} }
+                Button("应用连接…"){m.links=true}
+                Button("预览潮汐电台"){m.sample()}
+                Button("访达日夜对照"){m.sample("finder")}
+                Divider()
+                Button("清理主题导入记录…"){m.uninstall(themesOnly:true)}
+                Button("卸载景匣…"){m.uninstall()}
+            }label:{Label("更多",systemImage:"ellipsis.circle")}.menuStyle(.borderlessButton).fixedSize()
+            Text("v"+(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""))
+                .foregroundStyle(.tertiary)
+        }.font(.system(size:12.5)).foregroundStyle(.secondary).padding(.horizontal,35).frame(height:80)
     }
     var body:some View {
         VStack(spacing:0){
             hero
-            HStack(spacing:15){
-                Button{m.sample()}label:{
-                    SceneTile(title:"潮汐电台",caption:"预览内置主题",icon:"water.waves",image:NSImage(named:"Harbor") ?? NSImage())
-                }
-                Button{m.sample("finder")}label:{
-                    SceneTile(title:"访达日夜对照",caption:"看看文件名在亮暗背景上的效果",icon:"folder",image:NSImage(named:"Daylight") ?? NSImage())
-                }
-                Button{if let chrome=m.chrome{m.assistant=chrome}else{m.sample("chrome")}}label:{
-                    SceneTile(title:"Chrome 外观",caption:m.chrome?.name ?? "预览标签页和工具栏",icon:"globe",image:chromePicture ?? NSImage(named:"Browser") ?? NSImage())
-                }
-            }
-            HStack(spacing:21){
-                if !m.history.isEmpty{
-                    Button{m.undo()}label:{Label("撤销最近一次",systemImage:"arrow.uturn.backward")}
-                    Button("还原所有主题…"){m.uninstall(themesOnly:true)}
-                }else{Text("将 .scenepack 主题包拖到这里，先预览再导入。")}
-                Spacer()
-                Button{automation=true}label:{Label("自动化与锁屏",systemImage:"lock.display")}
-                Text("景匣 "+(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""))
-                    .foregroundStyle(.tertiary)
-                Button("卸载景匣…"){m.uninstall()}
-            }.font(.system(size:12)).foregroundStyle(.secondary).padding(.horizontal,36).frame(height:90)
+            shelf
+            footer
         }.background(ink).buttonStyle(.plain)
+            .onChange(of:m.revision){_,_ in page=0;update()}
+            .onChange(of:pageCount){_,n in page=min(page,n-1)}
+            .sheet(isPresented:$creator,onDismiss:{
+                if let url=made{made=nil;m.load(url)}
+            }){CreatorPanel{made=$0}}
+            .sheet(isPresented:$details){if let r=m.report{OffDetails(report:r)}}
             .sheet(isPresented:$automation,onDismiss:{m.refresh();update()}){
                 AutomationPanel(themeVideo:saver.flatMap{ entry in
                     entry.saverKey.map{LockVideoSource(name:entry.name,key:$0)}
@@ -195,13 +261,7 @@ struct Landing:View {
                 if let recent=saver,let key=recent.saverKey{MoviePreview(name:recent.name,key:key)}
             }
             .onAppear{update()}
-            .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)){_ in update()}
-            .task(id:m.chrome?.id){
-                chromePicture=nil
-                if let theme=m.chrome,let root=try? await theme.verified(),!Task.isCancelled{
-                    chromePicture=NSImage(contentsOf:root.appendingPathComponent("newtab/scene.png"))
-                }
-            }
+            .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)){_ in update();if m.available{m.refresh()}}
             .onReceive(DistributedNotificationCenter.default().publisher(for:Notification.Name("studio.blockdesk.workshop.motion-changed"))
                 .debounce(for:.milliseconds(300),scheduler:RunLoop.main)){_ in update()}
             .onChange(of:m.history.map(\.id)){_,_ in update()}

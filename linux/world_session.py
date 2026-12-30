@@ -1,0 +1,356 @@
+#!/usr/bin/env python3
+"""Opt-in nested-only Sway compositor. No display manager or host config edits."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import datetime
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.dont_write_bytecode=True
+sys.path.insert(0,str(ROOT/"pack")); sys.path.insert(0,str(ROOT/"linux"))
+import world_scene as scene
+
+SAFE_PATH=re.compile(r"/[A-Za-z0-9_./-]+\Z")
+TOOLS=("sway","swaymsg","swaybar","swaybg","foot","wofi","grim")
+SCRIPT=Path(__file__).resolve()
+SIZE_RE=re.compile(r"(?:[6-9][0-9]{2}|1[0-9]{3}|2[0-5][0-9]{2})x(?:[4-9][0-9]{2}|1[0-4][0-9]{2})\Z")
+
+def need(test,message):
+    if not test: raise ValueError(message)
+def path_ok(path):
+    path=Path(path).absolute()
+    need(SAFE_PATH.fullmatch(str(path)) and path.resolve()==path,"use an absolute path with safe characters, no symlinks")
+    return path
+
+def private_dir(path):
+    path=path_ok(path)
+    info=path.stat()
+    need(stat.S_ISDIR(info.st_mode) and info.st_uid==os.getuid() and not info.st_mode & 0o077,"session directory not private")
+    return path
+
+def read_json(path):
+    with path.open() as stream:
+        return json.load(stream)
+
+def tools():
+    missing=[name for name in TOOLS if not shutil.which(name)]
+    need(not missing,"install missing native utilities: "+", ".join(missing))
+
+def get_session(path):
+    path=private_dir(path)
+    data=read_json(path/"session.json")
+    sock=Path(data["socket"])
+    runtime=path/"runtime"
+    need(sock.parent==runtime and sock.name.startswith("sway-ipc.") and stat.S_ISSOCK(sock.lstat().st_mode),
+         "no live ScenePack-specific IPC socket")
+    wayland=runtime/data["display"]
+    need(wayland.parent==runtime and stat.S_ISSOCK(wayland.lstat().st_mode),"no live ScenePack Wayland socket")
+    return path,data
+
+def ipc(sock,command=None,kind="command"):
+    args=["swaymsg","-s",str(sock),"-r","-t",kind]
+    if command is not None: args.append(command)
+    p=subprocess.run(args,capture_output=True,text=True,timeout=5)
+    if p.returncode: raise RuntimeError((p.stderr+" "+p.stdout).strip()[:1000])
+    value=json.loads(p.stdout)
+    if kind=="command":
+        need(isinstance(value,list) and value and all(v.get("success") for v in value),"Sway rejected command: "+str(value))
+    return value
+
+def call_script(*args):
+    return shlex.join([sys.executable,"-I","-B",str(SCRIPT),*map(str,args)])
+
+def colors_lines(c):
+    # Sway has true server-side window borders and its native workspace bar.
+    return [
+        f"client.focused {c['accent']} {c['surface']} {c['ink']} {c['signal']} {c['accent']}",
+        f"client.focused_inactive {c['surface']} {c['base']} {c['ink']} {c['surface']} {c['surface']}",
+        f"client.unfocused {c['surface']} {c['base']} {c['ink']} {c['surface']} {c['surface']}",
+        f"client.urgent {c['signal']} {c['surface']} {c['ink']} {c['signal']} {c['signal']}",
+    ]
+
+def bar_colors(c):
+    return [
+        f"background {c['base']}",f"statusline {c['ink']}",f"separator {c['surface']}",
+        f"focused_workspace {c['accent']} {c['accent']} {c['base']}",
+        f"active_workspace {c['surface']} {c['surface']} {c['ink']}",
+        f"inactive_workspace {c['base']} {c['base']} {c['ink']}",
+        f"urgent_workspace {c['signal']} {c['signal']} {c['base']}",
+    ]
+
+def config(path,phase,c,size):
+    terminal=call_script("terminal",path)
+    menu=call_script("menu",path)
+    lines=[
+        "# Trusted ScenePack session. No includes or commands from imported themes.",
+        "xwayland disable","set $mod Mod4","font pango:DejaVu Sans Mono 10",
+        "default_border normal 2","default_floating_border normal 2",
+        "gaps inner 14","gaps outer 16","smart_borders off",
+        f"output * mode {size}",
+        f"output * bg {path/'assets'/(phase+'.png')} fill",
+        *colors_lines(c),
+        f"bindsym $mod+Return exec {terminal}",f"bindsym $mod+d exec {menu}",
+        "bindsym $mod+q kill","bindsym $mod+f fullscreen toggle","bindsym $mod+Shift+space floating toggle",
+        "bindsym $mod+Left focus left","bindsym $mod+Right focus right",
+        "bindsym $mod+Up focus up","bindsym $mod+Down focus down",
+        "bindsym $mod+Shift+Left move left","bindsym $mod+Shift+Right move right",
+        "bindsym $mod+Shift+e exit",
+    ]
+    for i in range(1,10):
+        lines.extend([f"bindsym $mod+{i} workspace number {i}",f"bindsym $mod+Shift+{i} move container to workspace number {i}"])
+    lines.extend(["bar {","    id scene","    position top","    height 34","    font pango:DejaVu Sans Mono 11",
+        "    workspace_buttons yes","    status_padding 6","    workspace_min_width 30",f"    status_command {call_script('bar',path)}",
+        "    colors {", *("        "+x for x in bar_colors(c)), "    }","}"])
+    return "\n".join(lines)+"\n"
+
+def clock_request(path):
+    return read_json(path/"clock.json")
+
+def phase_update(path,sock,doc,snapshot,old):
+    phase=snapshot["phase"]
+    def commands(name):
+        c=doc["phases"][name]
+        # Only validated phases and color literals become IPC commands.
+        lines=[f"output * bg {path/'assets'/(name+'.png')} fill",*colors_lines(c)]
+        lines.extend("bar scene colors "+line for line in bar_colors(c))
+        return "; ".join(lines)
+    if old!=phase:
+        try: ipc(sock,commands(phase))
+        except (ValueError,RuntimeError,OSError,subprocess.TimeoutExpired):
+            # IPC lists are not inherently transactional. Restore the prior
+            # phase on partial rejection and leave published state unchanged.
+            try: ipc(sock,commands(old))
+            except (ValueError,RuntimeError,OSError,subprocess.TimeoutExpired):
+                print("scene rollback incomplete; exit nested session to restore baseline",file=sys.stderr)
+            raise
+    scene.atomic_json(path/"phase.json",snapshot)
+    return phase
+
+def boot_env(path,headless):
+    env=os.environ.copy()
+    outer=(env.get("XDG_RUNTIME_DIR"),env.get("WAYLAND_DISPLAY"))
+    for key in list(env):
+        if key.startswith("WLR_") or key in ("SWAYSOCK","I3SOCK","WAYLAND_SOCKET","WAYLAND_DISPLAY",
+             "DBUS_SESSION_BUS_ADDRESS","SESSION_MANAGER","XDG_ACTIVATION_TOKEN","DESKTOP_STARTUP_ID"):
+            env.pop(key,None)
+    runtime=path/"runtime"
+    runtime.mkdir(mode=0o700)
+    env.update(XDG_RUNTIME_DIR=str(runtime),XDG_CURRENT_DESKTOP="sway",XDG_SESSION_DESKTOP="sway",
+               XDG_SESSION_TYPE="wayland",WLR_LIBINPUT_NO_DEVICES="1")
+    # Child apps have their own config/cache/state/data; no app profiles touched.
+    for key,folder in (("XDG_CONFIG_HOME","config"),("XDG_CACHE_HOME","cache"),("XDG_STATE_HOME","state"),("XDG_DATA_HOME","data")):
+        dest=path/folder; dest.mkdir(mode=0o700); env[key]=str(dest)
+    env["GDK_BACKEND"]="wayland"
+    if headless:
+        env.pop("DISPLAY",None)
+        env.update(WLR_BACKENDS="headless",WLR_HEADLESS_OUTPUTS="1",WLR_RENDERER="pixman")
+    elif outer[1]:
+        outer_path=Path(outer[1])
+        if not outer_path.is_absolute():
+            need(outer[0],"missing host Wayland runtime")
+            outer_path=Path(outer[0])/outer_path
+        need(stat.S_ISSOCK(outer_path.stat().st_mode),"host Wayland socket missing")
+        env.pop("DISPLAY",None)
+        env.update(WLR_BACKENDS="wayland",WAYLAND_DISPLAY=str(outer_path),WLR_WL_OUTPUTS="1")
+    elif env.get("DISPLAY"):
+        env.update(WLR_BACKENDS="x11",WLR_X11_OUTPUTS="1")
+    else: raise ValueError("no outer display; use explicit --headless to test")
+    return env
+
+def run_session(args):
+    need(os.geteuid()!=0,"run the nested desktop as a regular user, never root")
+    tools()
+    need(SIZE_RE.fullmatch(args.size),"size must be WIDTHxHEIGHT, 600–2599 by 400–1499")
+    path=path_ok(args.session)
+    need(not os.path.lexists(path),"choose a new session directory; nothing is overwritten")
+    need(SAFE_PATH.fullmatch(str(SCRIPT)) and SAFE_PATH.fullmatch(sys.executable),"use a checkout path containing safe characters")
+    req={"mode":"preview","time":args.time} if args.time else {"mode":"auto"}
+    snap=scene.snapshot(req)
+    path.mkdir(mode=0o700)
+    doc=scene.materialize(path/"assets",args.pack)
+    scene.atomic_json(path/"clock.json",req)
+    scene.atomic_json(path/"phase.json",snap)
+    file=path/"sway.conf"; file.write_text(config(path,snap["phase"],doc["phases"][snap["phase"]],args.size))
+    env=boot_env(path,args.headless)
+    stopping=False
+    def stop(*_):
+        nonlocal stopping
+        stopping=True
+    old_handlers=[signal.signal(s,stop) for s in (signal.SIGTERM,signal.SIGINT)]
+    with (path/"sway.log").open("w") as log:
+        # A nested compositor, never DRM/TTY or a login manager.
+        proc=subprocess.Popen(["sway","-c",str(file)],env=env,stdout=log,stderr=log,start_new_session=True)
+        try:
+            sock=None
+            deadline=time.monotonic()+15
+            while time.monotonic()<deadline and proc.poll() is None and not stopping:
+                socks=list((path/"runtime").glob("sway-ipc.*.sock"))
+                displays=[p for p in (path/"runtime").glob("wayland-*") if stat.S_ISSOCK(p.lstat().st_mode)]
+                if len(socks)==1 and len(displays)==1:
+                    try: ipc(socks[0],kind="get_version")
+                    except (ValueError,RuntimeError,OSError): pass
+                    else:
+                        sock=socks[0]; display=displays[0].name; break
+                time.sleep(.1)
+            need(sock is not None,"nested compositor failed to start; inspect "+str(path/"sway.log"))
+            scene.atomic_json(path/"session.json",dict(socket=str(sock),display=display,pid=proc.pid,backend=env["WLR_BACKENDS"]))
+            print(json.dumps({"session":str(path),"backend":env["WLR_BACKENDS"],"status":"running"}),flush=True)
+            old=snap["phase"]; previous=snap
+            while proc.poll() is None and not stopping:
+                try:
+                    snap=scene.snapshot(clock_request(path))
+                    if snap!=previous: 
+                        old=phase_update(path,sock,doc,snap,old)
+                        previous=snap
+                except (ValueError,RuntimeError,OSError,subprocess.TimeoutExpired) as exc:
+                    print("scene update failed:",exc,file=sys.stderr,flush=True)
+                    time.sleep(3)
+                time.sleep(.5)
+            if proc.poll() not in (None,0): raise RuntimeError("nested Sway closed unexpectedly; inspect sway.log")
+        finally:
+            if proc.poll() is None:
+                try:
+                    os.killpg(proc.pid,signal.SIGTERM); proc.wait(timeout=6)
+                except subprocess.TimeoutExpired:
+                    os.killpg(proc.pid,signal.SIGKILL); proc.wait()
+                except ProcessLookupError: pass
+            (path/"session.json").unlink(missing_ok=True)
+            for sign,handler in zip((signal.SIGTERM,signal.SIGINT),old_handlers): signal.signal(sign,handler)
+    return 0
+
+def phase_config(path,extension):
+    snap=read_json(path/"phase.json")
+    need(snap["phase"] in scene.PHASES,"invalid scene state")
+    return path/"assets"/(snap["phase"]+extension)
+
+def child_env(path,data):
+    env=os.environ.copy()
+    env.update(XDG_RUNTIME_DIR=str(path/"runtime"),WAYLAND_DISPLAY=data["display"],SWAYSOCK=data["socket"],GDK_BACKEND="wayland")
+    for k in ("DISPLAY","DBUS_SESSION_BUS_ADDRESS","WAYLAND_SOCKET","I3SOCK"): env.pop(k,None)
+    for key,folder in (("XDG_CONFIG_HOME","config"),("XDG_CACHE_HOME","cache"),("XDG_STATE_HOME","state"),("XDG_DATA_HOME","data")):
+        env[key]=str(path/folder)
+    return env
+
+def open_terminal(path,data):
+    # Fixed executable; no arbitrary theme-supplied command. A real shell opens as a client.
+    subprocess.Popen(["foot","--app-id=scenepack.terminal","--config",str(phase_config(path,".ini"))],env=child_env(path,data),start_new_session=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+
+def clock_set(path,when):
+    req={"mode":"auto"} if when=="auto" else {"mode":"preview","time":when}
+    scene.snapshot(req); scene.atomic_json(path/"clock.json",req)
+
+def menu(path,data):
+    choices=["Terminal","Follow local time","Preview dawn","Preview day","Preview dusk","Preview night",
+             "Workspace 1","Workspace 2","Workspace 3"]
+    result=subprocess.run(["wofi","--dmenu","--prompt","ScenePack","--style",str(phase_config(path,".css")),
+            "--width","380","--height","340"],input="\n".join(choices)+"\n",text=True,capture_output=True,env=child_env(path,data))
+    if result.returncode: return
+    choice=result.stdout.strip()
+    if choice=="Terminal": open_terminal(path,data)
+    elif choice=="Follow local time": clock_set(path,"auto")
+    elif choice.startswith("Preview ") and choice[8:] in scene.PHASES:
+        t=dict(scene.SCHEDULE)[choice[8:]]; clock_set(path,f"{t//60:02d}:{t%60:02d}")
+    elif choice in choices[-3:]: ipc(data["socket"],"workspace number "+choice[-1])
+
+def battery_label(root=Path("/sys/class/power_supply")):
+    # read-only, optional status; never calls UPower, login or power actions.
+    for directory in sorted(root.glob("*")):
+        try:
+            if (directory/"type").read_text().strip()!="Battery": continue
+            capacity=int((directory/"capacity").read_text().strip())
+            if 0<=capacity<=100:
+                status=(directory/"status").read_text().strip()
+                return "BAT "+str(capacity)+"%"+(" +" if status=="Charging" else "")
+        except (ValueError,OSError):
+            continue
+    return None
+
+def bar(path):
+    # i3bar protocol over stdout; native swaybar handles workspace clicks and output reservation.
+    print('{"version":1}',flush=True); print('[',flush=True)
+    first=True
+    while True:
+        try:
+            snap=read_json(path/"phase.json")
+            phase=snap["phase"]
+            rows=[dict(full_text="SCENEPACK / "+phase.upper(),separator=True),
+                  dict(full_text=("PREVIEW " if snap["mode"]=="preview" else "LOCAL ")+snap["time"],separator=True),
+                  dict(full_text="Super+Enter  Terminal   Super+D  Menu",separator=True),
+                  dict(full_text=datetime.now().strftime("%a %d %b  %H:%M"),separator=False)]
+            battery=battery_label()
+            if battery: rows.insert(-1,dict(full_text=battery,separator=True))
+            print(("" if first else ",")+json.dumps(rows),flush=True); first=False
+        except (OSError,ValueError,KeyError):
+            return
+        time.sleep(1)
+
+def status(path,data):
+    tree=ipc(data["socket"],kind="get_tree")
+    def windows(node):
+        out=[]
+        if node.get("app_id") or node.get("window"):
+            out.append({k:node.get(k) for k in ("name","app_id","focused","rect")})
+        for child in node.get("nodes",[])+node.get("floating_nodes",[]): out.extend(windows(child))
+        return out
+    return dict(clock=read_json(path/"phase.json"),backend=data["backend"],
+                windows=windows(tree),workspaces=ipc(data["socket"],kind="get_workspaces"),
+                outputs=ipc(data["socket"],kind="get_outputs"))
+
+def main(argv=None):
+    parser=argparse.ArgumentParser(prog="scenepack world",description=__doc__)
+    sub=parser.add_subparsers(dest="command",required=True)
+    render=sub.add_parser("prepare",help="export four native scene phases (no system changes)")
+    render.add_argument("out",type=Path); render.add_argument("--pack",type=Path)
+    preview=sub.add_parser("preview",help="native Qt scene preview (optional PySide6, not a compositor)")
+    preview.add_argument("assets",type=Path); preview.add_argument("--time",default="auto")
+    run=sub.add_parser("run",help="start an opt-in nested Sway session; foreground process")
+    run.add_argument("session",type=Path); run.add_argument("--pack",type=Path); run.add_argument("--headless",action="store_true")
+    run.add_argument("--size",default="1280x720"); run.add_argument("--time")
+    for mode in ("status","terminal","menu","exit","bar","set","workspace","screenshot"):
+        p=sub.add_parser(mode); p.add_argument("session",type=Path)
+        if mode=="set": p.add_argument("time",help="HH:MM preview or auto")
+        if mode=="workspace": p.add_argument("number",type=int,choices=range(1,10))
+        if mode=="screenshot": p.add_argument("out",type=Path)
+    args=parser.parse_args(argv)
+    if args.command=="prepare":
+        path=path_ok(args.out)
+        need(not os.path.lexists(path),"choose a new output directory")
+        print(json.dumps(scene.materialize(path,args.pack),ensure_ascii=False,indent=2)); return 0
+    if args.command=="run": return run_session(args)
+    if args.command=="preview":
+        try: import world_preview
+        except ImportError as exc: raise ValueError("native preview requires PySide6 with Qt Widgets") from exc
+        return world_preview.run(path_ok(args.assets),args.time)
+    if args.command=="bar": return bar(private_dir(args.session))
+    path,data=get_session(args.session)
+    if args.command=="status": print(json.dumps(status(path,data),ensure_ascii=False,indent=2))
+    elif args.command=="set": clock_set(path,args.time)
+    elif args.command=="terminal": open_terminal(path,data)
+    elif args.command=="menu": menu(path,data)
+    elif args.command=="exit": ipc(data["socket"],"exit")
+    elif args.command=="workspace": ipc(data["socket"],f"workspace number {args.number}")
+    elif args.command=="screenshot":
+        out=args.out.absolute(); need(out.suffix.lower()==".png","PNG output required")
+        # Exclusive-create; never overwrite. Remove incomplete capture after failure.
+        fd=os.open(out,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+        try:
+            with os.fdopen(fd,"wb") as stream:
+                subprocess.run(["grim","-"],env=child_env(path,data),stdout=stream,check=True,timeout=10)
+        except Exception:
+            out.unlink(missing_ok=True); raise
+    return 0
+
+if __name__=="__main__":
+    try: sys.exit(main())
+    except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as exc:
+        print("ScenePack:",exc,file=sys.stderr); sys.exit(1)

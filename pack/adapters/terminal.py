@@ -42,7 +42,16 @@ def plan(path: Path, options: dict) -> dict:
 
 
 def apply(path: Path, options: dict, backup_dir: Path) -> dict:
-    return _run("apply", *_art(path, options), str(Path(backup_dir).absolute()))
+    import lifecycle
+    from archive import digest
+    # Restrict reuse to checked journals which actually own a profile with
+    # identical artwork. Swift checks current settings before selecting one.
+    image=digest(path)
+    entries=[(folder,step) for folder,step in lifecycle._journals(exclude=backup_dir.parent)
+             if step['key']=='terminal' and step.get('artwork')==image
+             and not step.get('receipt',{}).get('reused')]
+    candidates=lifecycle.terminal_records(entries[:24])
+    return _run("apply", *_art(path, options), str(Path(backup_dir).absolute()), *candidates)
 
 
 def undo(receipt: dict, backup_dir: Path) -> str:
@@ -51,8 +60,6 @@ def undo(receipt: dict, backup_dir: Path) -> str:
     # Empty receipt supports recovery after a crash, using the private journal.
     if not receipt and not (Path(backup_dir) / "terminal" / "Restore.plist").exists():
         return "终端配置尚未写入。"
-    if not receipt and not (Path(backup_dir)/"terminal/Restore.plist").exists():
-        return "尚未写入终端设置。"
     token = receipt.get("token", "")
     if not isinstance(token, str):
         raise ValueError("终端恢复凭据无效。")

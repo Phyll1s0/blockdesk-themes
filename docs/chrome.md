@@ -1,6 +1,12 @@
 # Chrome 外观
 
-在[景匣 1.3](../README.md#安装景匣)中打开主题包，勾选 Chrome 并导入。已经导出过的主题可以直接点首页的「Chrome 外观」。
+在[景匣 1.7](../README.md#安装景匣)中打开主题包，勾选 Chrome 并导入。已经导出过的主题可以直接点首页的「Chrome 外观」。
+
+## 只想让 Google 颜色跟着主题换
+
+在主题预览里点「应用配色」，选择 Google 搜索并应用。在首页「更多 → 应用连接」准备固定目录。在你实际用的 Chrome 个人资料里，按[加载本地扩展](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world#load-unpacked)的步骤加载一次景匣的 Google 文件夹。命令行也可以用 `scenepack google --prepare` 查看目录。装过旧版单独的 Google 外观扩展时，先停用那一个，以免两套样式叠加。
+
+以后只要新主题也选了 Google，回到 Google 首页或搜索结果页就会读到新颜色。也可以刷新一次。扩展只读取固定的本地配色文件，匹配 `https://www.google.com/` 和该域的搜索页。不会改账户、搜索请求和结果内容。撤销配色后扩展会去掉装饰，彻底移除扩展仍要在 Chrome 里操作。
 
 ## 从景匣安装
 
@@ -53,6 +59,6 @@ python3 skills/blockdesk-theme/scripts/theme.py chrome Sixth.blockskin my-chrome
 
 ## 旧版示例
 
-[茶楼与日蚀 v0.10.0](https://github.com/Phyll1s0/blockdesk-themes/releases/tag/v0.10.0) 的独立 Chrome 包解压后，可以打开 `newtab/index.html` 预览。
+[茶楼与日蚀 v0.10.0](https://github.com/Phyll1s0/scene-pack/releases/tag/v0.10.0) 的独立 Chrome 包解压后，可以打开 `newtab/index.html` 预览。
 
 ![茶楼与日蚀](scenes.png)

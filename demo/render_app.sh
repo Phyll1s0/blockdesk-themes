@@ -53,12 +53,12 @@ MainActor.assumeIsolated {
         }
     }
     let snapshot=SceneRevision(id:art.id,revision:"default",design:design)
-    for (i,page) in StudioTab.allCases.enumerated() {
+    for (i,page) in StudioTab.allCases.prefix(3).enumerated() {
         if !CommandLine.arguments[i+2].isEmpty {
             try! render(DesktopInspector(art:art,initial:snapshot,page:page),CGSize(width:876,height:562),CommandLine.arguments[i+2])
         }
     }
 }
 SWIFT
-swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" "$tmp/main.swift" pack/{Landing,Tuning,Movie,Automation,LockGallery}.swift pack/Studio*.swift {DesktopMotion,DesktopLogin,UnlockGate,SceneDesign,Skin,DockDrawing,OrbitRail,TapeRail,HeaderArt}.swift pack/Chrome*.swift -o "$contents/MacOS/Scene"
-HOME="$tmp" "$contents/MacOS/Scene" "$out" "$controls" "$hotspots" "$colors" "$scene" "$export_file"
+swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" "$tmp/main.swift" pack/{CreatorUI,ShareMedia,Landing,AppStudio,extract,ThemeLibrary,Tuning,Movie,Automation,LockGallery,GateEditor}.swift pack/Studio*.swift pack/adapters/MarkArt.swift {DesktopMotion,DesktopLogin,UnlockGate,GateClip,SceneDesign,Skin,DockDrawing,OrbitRail,TapeRail,HeaderArt}.swift pack/Chrome*.swift -o "$contents/MacOS/Scene"
+CFFIXED_USER_HOME="$tmp" HOME="$tmp" "$contents/MacOS/Scene" "$out" "$controls" "$hotspots" "$colors" "$scene" "$export_file"

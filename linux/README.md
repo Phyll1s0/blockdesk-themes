@@ -1,9 +1,11 @@
 # ScenePack for Linux · 景匣 Linux 预览版
 
-目前是 **GNOME 42+ 静态墙纸、可扩展通用应用适配、10 种原生主题格式和 Plasma 6 原生墙纸实验导出的 Linux 预览版**，不是完整 macOS 桌面宿主。沿用 `scene.pack/1` ZIP、1.3 桌面 JSON 和原有校验/事务格式，不更改现有 Mac 代码或主题包。
+本实验分支同步 macOS 1.7 源码，保留既有 Linux 适配；新增按本地时钟驱动的四阶段原生场景、可选原生 Qt 工作室以及独立 Sway/Wayland 桌面原型。沿用现有主题包、校验与事务格式；没有改变 macOS 的运行逻辑。
 
 | 组件 | 现阶段支持 |
 | --- | --- |
+| 世界时钟与原生预览 | 本地时间/手动预览、四阶段共享角色色板；真实 Qt 渲染与跨相位渐变验证 |
+| 独立 Wayland 桌面 | 以真实 Sway 运行独立嵌套会话、窗口边框、工作区、原生 panel 及菜单；当前云机 socket 限制使运行验证未完成 |
 | 桌面 | GNOME 浅/深色静态墙纸、自动随系统设置或按包中的 `look` 固定昼夜、保留原配置并撤销 |
 | Chrome | 原有三个本地组件导出，可在 Chrome 手动加载、检查与撤销导出 |
 | 热点/昼夜 | 本地独立 HTML 预览，只模拟动作，不启动任何应用 |
@@ -22,8 +24,8 @@
 从本分支源码运行，无需编译：
 
 ```sh
-git clone --branch linux-port --single-branch https://github.com/Phyll1s0/blockdesk-themes.git
-cd blockdesk-themes
+git clone --branch linux-world-session --single-branch https://github.com/Phyll1s0/scene-pack.git
+cd scene-pack
 ./linux/scenepack --help
 ./linux/scenepack demo Tidal-Radio.scenepack
 ./linux/scenepack preview Tidal-Radio.scenepack Tidal-Radio.html
@@ -40,6 +42,12 @@ cd blockdesk-themes
 Chrome 导入返回导出目录。在 `chrome://extensions/` 打开开发者模式，按需加载其中的 `theme`、`newtab`、`google-site`（后者是可选网站外观，请核对权限）。景匣不会自行访问或修改浏览器个人资料。
 
 可选：`bash install.sh --dry-run` 检查安装位置，`bash install.sh` 安装指向当前源码目录的 `~/.local/bin/scenepack` 链接。如果同名工具已存在则拒绝覆盖。安装后保留源码目录；链接被移除不影响已导入主题。Linux 版暂不安装 Mac app 或创作 Skill。
+
+## 独立桌面世界 · Blockwild
+
+![实际 Qt 原生工作室渲染截图，黎明、白天、黄昏和夜间](demo/Blockwild-Clock-Contact-Sheet.jpg)
+
+[World Session 使用、架构及验证边界](WORLD_SESSION.md)；先用 `./linux/scenepack world prepare /tmp/blockwild-assets` 生成四阶段素材，再用可选原生 Qt 预览检查。独立 Sway 会话不替换现在的桌面。运行结果与源码导出明确区分。
 
 ## 通用应用适配工作流
 下载 [潮汐电台控制中心](demo/Tidal-Radio-Control-Center.html)（raw 文件），浏览器可直接试用完整交互流程与隔离测试记录。原始的八个示例配置实际执行了明暗配色、恢复与冲突保护；页面自身只模拟操作。
@@ -94,7 +102,7 @@ Chrome 导入返回导出目录。在 `chrome://extensions/` 打开开发者模�
 
 生成的是可检查的固定模板和通过校验的独立本地包，**不是安装操作**：
 
-- native-radio/plasma/：KPackageStructure=Plasma/Wallpaper，WallpaperItem QML 原生入口；按 1.3 桌面日夜图、受限动画参数和热点生成。支持昼夜、静态回退、默认关闭、5/12/20Hz 可选的轻量星光/气泡/混合粒子、glow 与仅热点局部 ripple、可选择的局部热区。只有 light 模拟真实切换昼夜，其他热点以提示模拟，无应用启动能力。
+- native-radio/plasma/：KPackageStructure=Plasma/Wallpaper，WallpaperItem QML 原生入口；按 1.3 桌面日夜图、受限动画参数和热点生成。支持按本地时钟四阶段（motion opt-in 时 650 ms 渐变）、手动昼夜与静态回退、默认关闭、5/12/20Hz 可选的轻量星光/气泡/混合粒子、glow 与仅热点局部 ripple、可选择的局部热区。只有 light 模拟真实切换昼夜，其他热点以提示模拟，无应用启动能力。
 - native-radio/greeter-background/ui/Preview.qml：独立 Qt Quick 窗口，用于查看动画背景和昼夜效果；GreeterBackground.qml 是背景组件而非 SDDM login theme。没有入口凭据 UI、认证动作、SDDM metadata、管理员安装或登录管理器配置。
 - native-radio/SHA256.json：导出文件摘要，用于复查。
 

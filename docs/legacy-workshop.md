@@ -4,7 +4,7 @@
 
 「六分街 · 录像店」是一套可交互的 Mac 桌面主题。点抽屉进入访达，点收音机打开音乐。终端、Chrome 和访达图标可以单独启用或恢复。
 
-[下载 v0.10.0](https://github.com/Phyll1s0/blockdesk-themes/releases/tag/v0.10.0) · [Chrome 安装](chrome.md) · [终端设置](../skills/blockdesk-theme/references/terminal.md) · [主题格式](../skills/blockdesk-theme/references/format.md)
+[下载 v0.10.0](https://github.com/Phyll1s0/scene-pack/releases/tag/v0.10.0) · [Chrome 安装](chrome.md) · [终端设置](../skills/blockdesk-theme/references/terminal.md) · [主题格式](../skills/blockdesk-theme/references/format.md)
 
 ![六分街桌面和主题 Dock](sixth.png)
 
@@ -14,7 +14,7 @@
 | --- | --- |
 | Chrome 的标签栏、新标签页或 Google 搜索页 | 按[组件说明](chrome.md)加载对应目录，无需编译 Mac 端。 |
 | Apple 终端 | 用[终端脚本](../skills/blockdesk-theme/scripts/terminal.swift)生成唱片背景和配色。 |
-| Mac 桌面、Dock 和访达目录图标 | 从[源码](https://github.com/Phyll1s0/blockdesk-themes/archive/refs/tags/v0.10.0.zip)构建「湖畔工坊」。 |
+| Mac 桌面、Dock 和访达目录图标 | 从[源码](https://github.com/Phyll1s0/scene-pack/archive/refs/tags/v0.10.0.zip)构建「湖畔工坊」。 |
 | 自己设计一套外观 | 使用 [Codex Skill](../skills/blockdesk-theme/SKILL.md) 或直接运行[主题工具](../skills/blockdesk-theme/scripts/theme.py)。 |
 
 ## Mac 桌面

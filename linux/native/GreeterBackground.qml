@@ -5,4 +5,5 @@ import QtQuick 2.15
 SceneSurface {
     hotspotsEnabled: false
     motionEnabled: false
+    clockDriven: true
 }

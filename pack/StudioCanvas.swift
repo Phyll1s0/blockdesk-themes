@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-enum StudioTab:String,CaseIterable {case motion="动效",zones="热点",colors="外观"}
+enum StudioTab:String,CaseIterable {case motion="动效",zones="热点",colors="外观",bars="上下栏"}
 
 struct StudioCanvas:NSViewRepresentable {
     let art:DesktopArt
@@ -247,16 +247,11 @@ final class SceneCanvasView:NSView{
         label.draw(at:CGPoint(x:tag.midX-label.size().width/2,y:tag.midY-label.size().height/2))
     }
     private func drawTheme(_ o:StudioCanvas){
-        let skin=o.design.rendering(o.art.skin)
-        let bar=CGRect(x:stage.minX,y:stage.maxY-24,width:stage.width,height:24)
-        HeaderArt.bar(bar,skin:skin)
-        HeaderArt.emblem(in:CGRect(x:stage.minX+7,y:bar.minY+3,width:18,height:18),skin:skin)
-        let title=NSAttributedString(string:skin.name,attributes:[
-            .font:NSFont.systemFont(ofSize:10.5,weight:.semibold),.foregroundColor:lakeColor(skin.ink)])
-        title.draw(at:CGPoint(x:stage.minX+31,y:bar.midY-title.size().height/2))
-        guard skin.modern else{return}
+        var skin=o.art.previewSkin(o.design)
+        skin.barNight=o.dark
+        HeaderArt.ornament(in:stage,menuHeight:0,skin:skin)
         // The same vector bezel and built-in icons as LakeShelf. No personal apps.
-        let rail:ThemedRail=skin.tape ? TapeRail(skin:skin):OrbitRail(skin:skin)
+        guard let rail=SceneRail.renderer(skin) else{return}
         let items:[DockPiece]=[.cabinet,.home,.all,.fold]
         let choice=o.design.appearance.dockSize
         let size=CGFloat(choice==0 ? 54:choice)*0.57
@@ -266,6 +261,7 @@ final class SceneCanvasView:NSView{
             let cell=CGRect(x:bezel.minX+size*(0.2+CGFloat(i)),y:bezel.midY-size/2,width:size,height:size)
             rail.bay(cell,phase:0,active:i==1,divider:false)
             rail.art(item,icon:nil,in:cell.insetBy(dx:1.5,dy:1.5),phase:0)
+            if i==1{rail.indicator(cell,active:true)}
         }
     }
 }
