@@ -35,12 +35,12 @@ def main():
                                   env=env,stdout=log,stderr=log)
             try:
                 first=wait_for(status,lambda s:s["backend"]=="headless" and s["clock"]["phase"]=="day",40)
-                state=wait_for(hotbar,lambda s:s["mapped"] and s["phase"]=="day" and s["height"]>40,40)
+                state=wait_for(hotbar,lambda s:s["mapped"] and s["phase"]=="day" and s["height"]>40 and s["width"]>1000,40)
                 assert state["palette"]==report["phase_palette"]
                 import zipfile
                 with zipfile.ZipFile(pack) as z:
                     assert state["icon_sha256"]==hashlib.sha256(z.read("desktop/bar-terminal.png")).hexdigest()
-                assert state["width"]>1000
+                assert state["width"]>1000,state
                 time.sleep(1)
                 day=args.shots/"Wayfarer-native-day.png"; world("screenshot",session,day)
                 with Image.open(day) as im:

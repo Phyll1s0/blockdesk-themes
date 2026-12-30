@@ -132,6 +132,9 @@ class Hotbar:
         layer.set_layer(win,layer.Layer.TOP)
         for edge in (layer.Edge.BOTTOM,layer.Edge.LEFT,layer.Edge.RIGHT): layer.set_anchor(win,edge,True)
         layer.auto_exclusive_zone_enable(win)
+        active=next((o for o in session.ipc(data["socket"],kind="get_outputs") if o.get("active")),None)
+        if active and active.get("rect",{}).get("width",0)>0:
+            win.set_default_size(active["rect"]["width"],80)
         if hasattr(layer,"set_keyboard_mode"): layer.set_keyboard_mode(win,layer.KeyboardMode.NONE)
         outer=Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,spacing=12)
         outer.set_margin_top(5); outer.set_margin_bottom(5); outer.set_margin_start(14); outer.set_margin_end(14)
