@@ -3,6 +3,19 @@
 景匣要做到的不是另一款壁纸软件，而是一种 **可创作、分享、切换的完整桌面设计语言**。
 这一分支使一份现有 ScenePack 成为 Linux 原生会话和跨应用导出的单一输入。无需另造不兼容的文件格式。
 
+## 真实运行截图
+
+**白天：原生 Sway 输出及 GTK layer-shell 底栏。** 背景和四个 hotbar slot 使用同一个包里的素材。
+![Native daytime session](demo/Wayfarer-native-day.png)
+
+**夜晚：同一 Sway 进程切换时相，原生 inventory 窗口及工作区 2。** 这是精简 CI 容器，所以只有已安装的 Foot 相关应用，不是假造应用列表。
+![Native nighttime inventory](demo/Wayfarer-native-night-inventory.png)
+
+这两张 1280×720 PNG 来自 [成功的实际 Wayland 集成 CI](https://github.com/Phyll1s0/scene-pack/actions/runs/52801175194)，
+代码 commit `d4354adf11ca6ee933c54f580162c3d331044deb`，artifact 18260349574（ZIP SHA256
+`aeed9e41c20cb08fc47ae51a31325350dfbdb7ba8dfc9c868b4946a8f3c09afb`）。
+已下载、核对 ZIP 摘要、逐张验证 PNG 尺寸并目视检查，未修改图像；不是网页/Qt mock。
+
 ## 体验
 
 [Blockwild · Wayfarer.scenepack](demo/Blockwild-Wayfarer.scenepack) 是普通的 `scene.pack/3`，由原创方块世界、昼夜图、五角色配色、12 张
@@ -15,6 +28,8 @@
 ./linux/scenepack ecosystem plan /tmp/wayfarer.scenepack
 # 导入一次，生成覆盖清单和内容摘要、四时相、图标、十种 app 配色、Chrome 与 Qt/Plasma 导出
 ./linux/scenepack ecosystem prepare /tmp/wayfarer.scenepack /tmp/wayfarer-import
+# 可选：PySide6 原生预览，与同一份已生成的四时相数据一致
+./linux/scenepack world preview /tmp/wayfarer-import/assets
 # 或直接导入并启动新的原生 Wayland 会话；单条命令，无需逐项配置
 ./linux/scenepack ecosystem launch /tmp/wayfarer.scenepack /tmp/wayfarer-session
 # 在另一个终端调时间（预览模式，不改系统时钟）
@@ -62,7 +77,8 @@
 | 层 | 本分支 |
 |---|---|
 | Boot/Plymouth/GRUB | 未实现。必须另行审核管理员配置，不能让下载包修改引导。 |
-| Greeter / lock | Qt 原生背景导出实验，真实认证/锁屏保持系统原样；不声明可生产部署。 |
+| Greeter / 登录管理器（SDDM、greetd、GDM） | Qt 原生背景导出实验；真实认证和登录保持系统原样，不声明可生产部署。 |
+| 已登录会话的安全锁屏 | 不等于 greeter 或开机动画；仍使用系统或 compositor 的安全锁屏器，未实现生产级 lock renderer，不模拟认证。 |
 | Compositor / shell | 独立 Sway；本地时相联动，真实 workspace/窗口/边框/上栏 + GTK layer-shell 底栏。 |
 | 应用目录 / 快捷操作 | 原生 inventory 与 hotbar；固定控制及本地可见 app。 |
 | App 内部视觉 | 有公开主题接口时输出主题；10 格式导出，已知/显式本地 adapter 可选事务。 |
@@ -106,5 +122,12 @@ ScenePack 的区别应是 **从一张自创的世界素材和统一角色语义�
 ```
 
 实际 compositor 集成：`python3 -B tests/ecosystem_native_smoke.py --shots /tmp/native-shots`
-（non-root、真实 Unix socket、native dependencies）。分支 GitHub CI 进行原生 Sway+GtkLayerShell 测试，不使用网页 mock。
+（non-root、真实 Unix socket、native dependencies）。[分支 GitHub CI #2](https://github.com/Phyll1s0/scene-pack/actions/runs/52801175194) 已成功验证：
+
+- 普通 ScenePack v3 和旧包的 CLI 导入、覆盖清单、源 SHA256、拒绝恶意 ZIP/符号链接，以及 Kitty 配置事务逐字节撤销。
+- 原生 Sway/wlroots headless、GtkLayerShell hotbar 实际 mapped、窗口避开其独占工作区；真正 Foot 客户端及 GTK inventory 窗口，工作区变更反馈。
+- 同一 compositor PID 及时相更新、日/夜原始 terminal slot artwork SHA256、共享角色色、原生截图发生变化；外层 XDG 目录未被修改。
+- 本地全部 40 项 Python 单元/集成测试通过（其中新 5 项）；原生 GTK3 Freedesktop 图标读取测试通过。
+
+真实 compositor 用的是软件渲染的 headless 模式，不等于实体 GPU/多屏实机。
 实体外层 display、多屏、生产登录、硬件及任意第三方 app 的实际 UI 仍需用户在独立 Linux 测试机验证。
