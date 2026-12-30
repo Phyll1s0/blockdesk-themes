@@ -5,7 +5,7 @@
 | 组件 | 现阶段支持 |
 | --- | --- |
 | 世界时钟与原生预览 | 本地时间/手动预览、四阶段共享角色色板；真实 Qt 渲染与跨相位渐变验证 |
-| 独立 Wayland 桌面 | 以真实 Sway 运行独立嵌套会话、窗口边框、工作区、原生 panel 及菜单；当前云机 socket 限制使运行验证未完成 |
+| 独立 Wayland 桌面 | 以真实 Sway 运行独立嵌套会话、窗口边框、工作区、原生 panel 及菜单；GitHub Actions 真 Sway headless 通过；本地嵌套图形会话待验证 |
 | 桌面 | GNOME 浅/深色静态墙纸、自动随系统设置或按包中的 `look` 固定昼夜、保留原配置并撤销 |
 | Chrome | 原有三个本地组件导出，可在 Chrome 手动加载、检查与撤销导出 |
 | 热点/昼夜 | 本地独立 HTML 预览，只模拟动作，不启动任何应用 |
@@ -47,7 +47,7 @@ Chrome 导入返回导出目录。在 `chrome://extensions/` 打开开发者模�
 
 ![实际 Qt 原生工作室渲染截图，黎明、白天、黄昏和夜间](demo/Blockwild-Clock-Contact-Sheet.jpg)
 
-[World Session 使用、架构及验证边界](WORLD_SESSION.md)；先用 `./linux/scenepack world prepare /tmp/blockwild-assets` 生成四阶段素材，再用可选原生 Qt 预览检查。独立 Sway 会话不替换现在的桌面。运行结果与源码导出明确区分。
+[World Session 使用、架构及验证边界](WORLD_SESSION.md)；先用 `./linux/scenepack world prepare /tmp/blockwild-assets` 生成四阶段素材，再用可选原生 Qt 预览检查。独立 Sway 会话不替换现在的桌面。[真实 native headless 测试已通过](https://github.com/Phyll1s0/scene-pack/actions/runs/52785329941)，CI 提供 compositor 截图 artifact；本页四时相拼图来自实际 Qt 预览。
 
 ## 通用应用适配工作流
 下载 [潮汐电台控制中心](demo/Tidal-Radio-Control-Center.html)（raw 文件），浏览器可直接试用完整交互流程与隔离测试记录。原始的八个示例配置实际执行了明暗配色、恢复与冲突保护；页面自身只模拟操作。

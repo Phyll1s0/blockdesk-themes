@@ -5,7 +5,7 @@
 以前 Linux 只改现有桌面的一些配置；这条路线增加**独立、真正由 Wayland compositor 管理窗口的桌面会话原型**。不需要重新写 Linux 内核，也不劫持现有桌面。它有两种独立的使用方式：
 
 * Qt 工作室：只预览同一套时间、场景素材及组件角色色，安全测试所有时刻，650 ms 实际渐变。
-* Sway 会话：在当前 Wayland 或 X11 会话内创建另一个 compositor，或明确指定 headless 测试。Sway 原生管理窗口/工作区/边框，swaybg 创建原生背景，swaybar 创建工作区与状态 panel，Foot 和 Wofi 是真正独立的 Wayland 客户端。当前云环境还未验证 compositor 的完整运行，详见下文。
+* Sway 会话：在当前 Wayland 或 X11 会话内创建另一个 compositor，或明确指定 headless 测试。Sway 原生管理窗口/工作区/边框，swaybg 创建原生背景，swaybar 创建工作区与状态 panel，Foot 和 Wofi 是真正独立的 Wayland 客户端。真实 headless compositor 已在独立 GitHub Actions 环境验证。实体 Wayland/X11 图形会话仍待测试，详见下文。
 
 ## 1 · 先体验
 
@@ -86,10 +86,10 @@ python -I -B linux/world_session.py preview /tmp/blockwild-assets
 | 层 | 新实现 / 仍待验证 |
 | --- | --- |
 | 时钟 | Python 纯函数、四时相、文件原子替换、明确 auto/preview；Qt 工作室实际运行 |
-| 原生 Composer | 独立嵌套 Sway/wlroots 原型（Wayland/X11 host、headless pixman），不启动 DRM/TTY；实际输出和 IPC 尚未运行通过 |
-| Panel | Sway 原生 bar 配置、工作区状态、角色色、真实时间和可选只读电池百分比；原生 layer-shell 运行待验 |
-| Window decoration | 原生 Sway client border/titlebar 色和 focus/urgent、边距、分屏、浮动、窗口移动；运行待验 |
-| Launcher + terminal | Wofi dmenu 固定动作、Foot 独立配置；四阶段 Foot 配置经 Foot 1.21 真实校验；应用保留宿主配置 |
+| 原生 Composer | 独立嵌套 Sway/wlroots 原型（Wayland/X11 host、headless pixman），不启动 DRM/TTY；headless 实际输出和 IPC 已在 CI 通过；图形嵌套待验证 |
+| Panel | Sway 原生 bar 配置、工作区状态、角色色、真实时间和可选只读电池百分比；headless 原生 bar 运行和相位颜色读回通过 |
+| Window decoration | 原生 Sway client border/titlebar 色和 focus/urgent、边距、分屏、浮动、窗口移动；真实窗口与工作区 headless 测试通过；全部快捷键和图形交互待验证 |
+| Launcher + terminal | Wofi dmenu 固定动作、Foot 独立配置；四阶段 Foot 配置经 Foot 1.21 真实校验，CI 打开两 Foot 客户端；Wofi 实际交互待验 |
 | 壁纸 / 登录背景 | 现有实际 Qt Quick 共享 QML renderer 四阶段、手动模式、可选渐变、隐藏暂停及无认证界面；真实 Plasma/生产 SDDM 仍未验证 |
 | 应用 / 图标 | 原 linux-port 的通用可逆 adapter、10 格式和 Freedesktop 原生图标导出保留；不承诺任意程序 UI 热更新 |
 | 未做 | GNOME Shell/KWin 真机扩展、完整独立登录 session、真实锁屏、系统通知中心、托盘/音量控制、多屏热插拔、GPU 功耗、真实游戏 3D 世界 |
@@ -98,7 +98,7 @@ Sway IPC 使用公开的 [Sway IPC v1.10.1](https://github.com/swaywm/sway/blob/
 
 ## 5 · 验证与复现
 
-本次 Linux 云机 Debian 13.7，实际下载（不安装）并解包 Sway 1.10.1 / wlroots 0.18.2 / Foot 1.21 / Wofi / Grim；Sway headless 和 pixman 初始化成功后，云机拒绝建立 AF_UNIX socket（Python `socket(AF_UNIX)` 同样 EPERM）。真实 compositor 和 client runtime **未通过**；不能以配置文件或 Qt 界面截图替代。Sway 自带 `--validate` 也需要创建 server socket，故连该验证同样受限。四个 Foot 配置经真实 `foot --check-config` 成功。Qt 6.8.3 offscreen 测试真实渲染、四时间阶段、650ms 动画、手动→自动时钟跟随、模拟本地时钟跳变；共享 QML 实际使用四阶段背景文件并验证透明度结束、关闭动效回退及原热点逻辑。
+本次 Linux 云机 Debian 13.7，实际下载（不安装）并解包 Sway 1.10.1 / wlroots 0.18.2 / Foot 1.21 / Wofi / Grim；Sway headless 和 pixman 初始化成功后，云机拒绝建立 AF_UNIX socket（Python `socket(AF_UNIX)` 同样 EPERM）。本地云机真实 compositor 和 client runtime 无法完成；不能以配置文件或 Qt 界面截图替代。随后独立 CI 成功，见下。Sway 自带 `--validate` 也需要创建 server socket，故连该验证同样受限。四个 Foot 配置经真实 `foot --check-config` 成功。Qt 6.8.3 offscreen 测试真实渲染、四时间阶段、650ms 动画、手动→自动时钟跟随、模拟本地时钟跳变；共享 QML 实际使用四阶段背景文件并验证透明度结束、关闭动效回退及原热点逻辑。
 
 ```sh
 python3 -B -m unittest discover -s tests -p 'test_*.py' -v
@@ -108,4 +108,6 @@ QT_QPA_PLATFORM=offscreen python3 -B tests/world_qt_smoke.py
 python3 -B tests/world_native_smoke.py --shots /tmp/native-shots
 ```
 
-最后脚本需要所有 native 依赖、Unix socket、普通用户、独立 runtime dir，启动真实 Sway/Wayland，打开两个真正 Foot 窗口、切换工作区、同一 PID 下更新相位/原生 bar 角色色，抓取真正 compositor 截图，退出并复查隔离配置。默认失败才返回失败；仅在明确 `--allow-unavailable` 且 socket 权限被拒绝时返回 77。分支 CI 是可复查的下一步；其通过前不宣称已获得真机截图。QQml/Qt 预览图仅标记为预览。
+最后脚本需要所有 native 依赖、Unix socket、普通用户、独立 runtime dir，启动真实 Sway/Wayland，打开两个真正 Foot 窗口、切换工作区、同一 PID 下更新相位/原生 bar 角色色，抓取真正 compositor 截图，退出并复查隔离配置。默认失败才返回失败；仅在明确 `--allow-unavailable` 且 socket 权限被拒绝时返回 77。**已完成的真实 native CI 验证：** [GitHub Actions run 52785329941](https://github.com/Phyll1s0/scene-pack/actions/runs/52785329941)，具体源码提交 `e394339ddaa17b20f067c30fc69ac1b4e54f6c52`，Debian trixie 容器、非 root，native job、截图上传、整个 workflow 均为 success。真实 headless compositor 脚本完成了上面列出的断言；本地另有 35 项 Python 测试（25 既有 + 10 新增）全通过。云机 AF_UNIX 限制不影响独立 CI。
+
+CI artifact `native-wayland-screenshots`（ID 18254856992）包含 `Blockwild-native-day.png` 和 `Blockwild-native-night-window.png`，由真实 compositor 截图命令生成，1280×720；可从 run 页面登录下载。GitHub 返回 artifact SHA256 `7e11db1e5121cf1b9f766da2daa38802ef91d52774ae27f6cec7d3b80384330b`。匿名下载返回 401，本仓库未再次嵌入未经人工查看的截图；本页拼图仍明确只标记 Qt 预览。此结果不验证实体机嵌套 Wayland/X11 画面、登录、锁屏、全部交互、功耗或多屏。

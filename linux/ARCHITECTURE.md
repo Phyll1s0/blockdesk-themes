@@ -1,6 +1,6 @@
 # 景匣 Linux：从主题应用走向桌面环境
 
-**2026-12-31 增量：** 新的 `linux-world-session` 实验分支同步 macOS 1.7，加入真正独立的 Sway/Wayland 会话原型、四阶段本地时钟、原生 Qt 工作室和可复用 Plasma/QML 时钟模式。入口与组件协议见 [World Session](WORLD_SESSION.md)。原生 Qt 6.8.3 渲染已实际核验；Sway 1.10.1/wlroots 0.18.2 的 headless/pixman 后端启动到建立 Wayland socket 时被云机 AF_UNIX 策略拒绝，故原生 compositor/client/window IPC 仍未声称通过，真实 smoke 脚本和独立分支 CI 可复验。下面是原 linux-port 设计及其已完成、未完成边界。
+**2026-12-31 增量：** 新的 `linux-world-session` 实验分支同步 macOS 1.7，加入真正独立的 Sway/Wayland 会话原型、四阶段本地时钟、原生 Qt 工作室和可复用 Plasma/QML 时钟模式。入口与组件协议见 [World Session](WORLD_SESSION.md)。原生 Qt 6.8.3 渲染已实际核验；Sway 1.10.1/wlroots 0.18.2 的 headless/pixman 后端启动到建立 Wayland socket 时被云机 AF_UNIX 策略拒绝，随后独立分支的 [GitHub Actions Debian trixie headless 原生 smoke](https://github.com/Phyll1s0/scene-pack/actions/runs/52785329941) 成功完成，真实输出、两原生 Foot 窗口、工作区切换、同 PID 相位更新、原生 bar 颜色读回及两张 compositor 截图验证通过；仍不等同于实体 Wayland/X11 嵌套会话、真实 Plasma 或生产登录验证。下面是原 linux-port 设计及其已完成、未完成边界。
 
 **设计日期：2026-12-30。** 本分支真实交付：GNOME 42+ 静态日夜墙纸、Chrome 本地组件、双配色工作室、通用应用颜色适配器、10 种原生应用主题格式导出、Freedesktop 图标主题导出、固定的 Plasma 6 WallpaperItem 插件源码导出，以及不接收认证凭据的 Qt Quick 登录背景实验台。云机没有真实 GNOME/KDE/SDDM 会话；已在隔离 Qt 6.8.3 offscreen 软件渲染实际共享 QML 场景与登录背景实验台，实际 SDDM 0.21 Qt6 greeter 离屏 test-mode 加载/动画已验证；未验证真实桌面宿主/生产认证；以下锁屏、系统面板等仍是设计路线，不应误认为全部实现。
 
