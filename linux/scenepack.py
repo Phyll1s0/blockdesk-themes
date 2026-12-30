@@ -166,6 +166,7 @@ HELP = """景匣 · ScenePack Linux 预览版（GNOME 42+）
   scenepack demo 文件.scenepack              生成潮汐电台示例包
   scenepack preview 文件.scenepack 预览.html   生成离线热点与昼夜预览
   scenepack capabilities                   只读检测环境与支持范围
+  scenepack import FILE [--gui | --plan | --apply-host]   一键导入；默认隔离世界，宿主修改需明确审核
   scenepack ecosystem --help              一包导入，跨组件预览、真实独立桌面和事务式应用配色
   scenepack world --help                  独立 Wayland 桌面、真实窗口与时间驱动场景（实验）
   scenepack palette 图片/主题包 配色.json   提取双配色
@@ -197,6 +198,10 @@ def main():
         if command == "world":
             import world_session
             return world_session.main(argv[1:])
+        elif command == "import":
+            import importer
+            result=importer.main(argv[1:])
+            if isinstance(result,int): return result
         elif command == "ecosystem":
             import ecosystem
             result=ecosystem.main(argv[1:])

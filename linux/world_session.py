@@ -167,6 +167,22 @@ def boot_env(path,headless):
     else: raise ValueError("no outer display; use explicit --headless to test")
     return env
 
+def activate_private_gtk(path,doc,phase,report):
+    # Standard GTK3 user stylesheet and icon settings in disposable XDG root;
+    # launched apps may read these at startup. Existing apps are not restarted.
+    import app_exports
+    base=path/"config"/"gtk-3.0"
+    base.mkdir(mode=0o700,exist_ok=True)
+    files={"gtk.css":app_exports.gtk_css(doc["phases"][phase]),
+           "settings.ini":"[Settings]\ngtk-icon-theme-name="+report["generated"]["icon_themes"][scene.MODE[phase]]+"\ngtk-application-prefer-dark-theme="+("true" if scene.MODE[phase]=="dark" else "false")+"\n"}
+    for file,text in files.items():
+        fd,temp=tempfile.mkstemp(prefix=".gtk-",dir=base)
+        try:
+            with os.fdopen(fd,"w") as out:out.write(text);out.flush();os.fsync(out.fileno())
+            os.replace(temp,base/file)
+        finally:
+            if os.path.exists(temp):os.unlink(temp)
+
 def run_session(args):
     ecosystem_mode=getattr(args,"ecosystem",False)
     need(os.geteuid()!=0,"run the nested desktop as a regular user, never root")
@@ -187,6 +203,12 @@ def run_session(args):
     if ecosystem_mode:
         import ecosystem
         with ecosystem.source(args.pack) as inputs:
+            advanced=inputs[2].get("_v4")
+            if advanced:
+                import skinpack_v4
+                values=skinpack_v4.phase_schedule(advanced)
+                schedule=tuple((p,scene.parse_time(values[p])) for p in scene.PHASES)
+                snap=scene.snapshot(req,schedule=schedule)
             report=ecosystem.prepare_into(path,*inputs,snap["phase"])
         doc=scene.read_document(path/"assets")
     else:
@@ -199,6 +221,7 @@ def run_session(args):
         icon_dir=path/"data"/"icons"; icon_dir.mkdir()
         for mode,name in report["generated"]["icon_themes"].items():
             shutil.copytree(path/"icon-exports"/mode/name,icon_dir/name)
+        activate_private_gtk(path,doc,snap["phase"],report)
     stopping=False
     def stop(*_):
         nonlocal stopping
@@ -240,9 +263,11 @@ def run_session(args):
                 if shell is not None and shell.poll() is not None:
                     raise RuntimeError("Native ecosystem hotbar exited; inspect hotbar.log")
                 try:
-                    snap=scene.snapshot(clock_request(path))
+                    snap=scene.snapshot(clock_request(path),schedule=scene.schedule_for(doc))
                     if snap!=previous: 
+                        was=old
                         old=phase_update(path,sock,doc,snap,old)
+                        if ecosystem_mode and old!=was:activate_private_gtk(path,doc,old,report)
                         previous=snap
                 except (ValueError,RuntimeError,OSError,subprocess.TimeoutExpired) as exc:
                     print("scene update failed:",exc,file=sys.stderr,flush=True)
@@ -301,7 +326,7 @@ def menu(path,data):
     if choice=="Terminal": open_terminal(path,data)
     elif choice=="Follow local time": clock_set(path,"auto")
     elif choice.startswith("Preview ") and choice[8:] in scene.PHASES:
-        t=dict(scene.SCHEDULE)[choice[8:]]; clock_set(path,f"{t//60:02d}:{t%60:02d}")
+        t=scene.read_document(path/"assets")["schedule"][choice[8:]]; clock_set(path,f"{t//60:02d}:{t%60:02d}")
     elif choice in choices[-3:]: ipc(data["socket"],"workspace number "+choice[-1])
 
 def battery_label(root=Path("/sys/class/power_supply")):

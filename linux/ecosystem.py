@@ -83,9 +83,22 @@ def source(file):
             manifest=dict(format=archive.FMT,id="legacy-"+original_digest[:12],
                           name=skin["name"],version="1.0.0",components={"desktop":{}})
             archive.build(manifest,{archive.FILES["desktop"]:original},package)
-        else: package=original
+        else:
+            package=original
         raw=root/"raw"; raw.mkdir()
+        advanced=None
+        if file.suffix.lower()==".scenepack":
+            try: import skinpack_v4
+            except ImportError: skinpack_v4=None
+            if skinpack_v4 is not None and skinpack_v4.identify(original)=="scene.pack/4":
+                extracted=root/"v4";extracted.mkdir()
+                advanced=skinpack_v4.read(original,extracted)
+                package=extracted/"base.scenepack"
         manifest=archive.read(package,raw)
+        if advanced is not None:
+            manifest["_v4"]=advanced
+            manifest["_v4_assets"]=extracted/"assets"
+            manifest["_portable"]=original
         require("desktop" in manifest["components"],
                 "This ecosystem route needs a desktop component; ordinary apps-only packs remain supported by existing CLI.")
         yield package,raw,manifest,original_digest
@@ -119,6 +132,7 @@ def plan(package,raw,manifest,source_digest,phase,apps=(),targets=None,descripto
         dict(component="boot",source="absent",status="unsupported",detail="Plymouth/bootloader requires a separate reviewed admin package; no boot edits."),
         dict(component="notifications",source="derived",status="unsupported",detail="No desktop notification daemon or host tray takeover."),
         dict(component="shell",source="derived",status="native-session",detail="Nested Wayland session; not a replacement for primary login or installed host compositor."),
+        dict(component="GTK3",source="derived",status="native-session",detail="Private GTK3 stylesheet + icon settings generated for new GTK3 clients. No GTK4 or arbitrary application styling."),
     ])
     app_plan=None
     if apps:
@@ -128,6 +142,15 @@ def plan(package,raw,manifest,source_digest,phase,apps=(),targets=None,descripto
                 source_sha256=source_digest,normalized_sha256=archive.digest(package),
                 phase=phase,phase_palette=phases[phase],palette_source="authored apps/palette.json" if "apps" in manifest["components"] else "derived from validated artwork",
                 components=rows,apps=app_plan,session_scope="private nested compositor; host appearance/config untouched")
+    if advanced:=manifest.get("_v4"):
+        import skinpack_v4
+        from component_style import resolve_native
+        extra,dock,required=resolve_native(advanced,skinpack_v4)
+        report["package"]={k:advanced[k] for k in ("format","id","name","version")}
+        report["components"].extend(extra)
+        report["required_unsupported"]=required
+        report["native_dock"]=dock
+        report["schedule"]=skinpack_v4.phase_schedule(advanced)
     report["digest"]=digest_obj(report)
     return report,phases
 
@@ -212,11 +235,24 @@ def install_icon_data(path,phases):
 
 def prepare_into(path,package,raw,manifest,original_digest,phase,full_export=True):
     report,phases=plan(package,raw,manifest,original_digest,phase)
+    require(not report.get("required_unsupported"),"Required v4 components unsupported: "+", ".join(report.get("required_unsupported",[])))
     # Called only on an exclusively created private destination.
     dest=path/"source.scenepack"
     snapshot_file(package,dest)
     source_info=world_scene.materialize(path/"assets",dest)
     require(source_info["phases"]==phases,"Renderer and plan palette disagree.")
+    if report.get("native_dock") is not None:
+        schedule={p:world_scene.parse_time(t) for p,t in report["schedule"].items()}
+        source_info["schedule"]=schedule
+        world_scene.atomic_json(path/"assets"/"world.json",source_info)
+        advanced_assets=path/"assets"/"v4-dock";advanced_assets.mkdir()
+        for row in report["native_dock"].values():
+            for relative in row["assets"].values():
+                name=Path(relative).name
+                dest_asset=advanced_assets/name
+                if not dest_asset.exists():
+                    shutil.copyfile(manifest["_v4_assets"]/name,dest_asset)
+        snapshot_file(manifest["_portable"],path/"portable.scenepack")
     art=path/"assets"/"bar-art"; art.mkdir()
     import barart
     if "bars" in manifest["components"]:
@@ -238,7 +274,8 @@ def prepare_into(path,package,raw,manifest,original_digest,phase,full_export=Tru
                         "icon_themes":icons,"app_themes":"app-themes" if full_export else None,
                         "plasma_preview":"native" if full_export else None,
                         "chrome":"chrome" if full_export and "chrome" in manifest["components"] else None}
-    report["source_pack"]="source.scenepack"
+    report["source_pack"]="portable.scenepack" if manifest.get("_v4") else "source.scenepack"
+    if manifest.get("_v4"): report["normalized_pack"]="source.scenepack"
     report["generated_files"]={str(x.relative_to(path)):archive.digest(x) for x in path.rglob("*")
                                if x.is_file() and not x.is_symlink()}
     world_scene.atomic_json(path/"ecosystem.json",report)
@@ -292,6 +329,7 @@ def main(argv):
     with source(args.file) as inputs:
         report,phases=plan(*inputs,args.phase,args.apps,targets,args.adapter)
         if args.command=="plan": return report
+        require(not report.get("required_unsupported"),"Unsupported required v4 components.")
         require(args.apps and report["digest"]==args.expect and report["apps"]["ready"],
                 "Select apps explicitly and supply exact fresh ecosystem plan digest.")
         return {"source_sha256":report["source_sha256"],"phase":args.phase,

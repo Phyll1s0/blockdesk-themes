@@ -40,16 +40,16 @@ def parse_time(value):
     h,m = map(int,value.split(":"))
     return 60*h+m
 
-def phase_at(minute):
+def phase_at(minute,schedule=None):
     if not isinstance(minute,int) or not 0 <= minute < 1440:
         raise ValueError("minute outside local day")
     result = "night"
-    for phase, start in SCHEDULE:
+    for phase,start in (schedule or SCHEDULE):
         if minute >= start:
             result=phase
     return result
 
-def snapshot(request=None, now=None):
+def snapshot(request=None, now=None,schedule=None):
     """Evaluate current local wall time on every tick, including clock jumps/DST."""
     now = now or datetime.now().astimezone()
     request = request or {"mode":"auto"}
@@ -61,7 +61,7 @@ def snapshot(request=None, now=None):
         mode="preview"
     else:
         raise ValueError("invalid clock request")
-    return dict(mode=mode, time=f"{minute//60:02d}:{minute%60:02d}", phase=phase_at(minute))
+    return dict(mode=mode, time=f"{minute//60:02d}:{minute%60:02d}", phase=phase_at(minute,schedule))
 
 def atomic_json(path, value):
     fd,name=tempfile.mkstemp(dir=path.parent,prefix=".scene-")
@@ -73,11 +73,21 @@ def atomic_json(path, value):
     finally:
         if os.path.exists(name): os.unlink(name)
 
+def valid_schedule(value):
+    if not isinstance(value,dict) or set(value)!=set(PHASES):return False
+    times=[value[p] for p in PHASES]
+    return all(type(t) is int and 0<=t<1440 for t in times) and times==sorted(set(times))
+
+def schedule_for(doc):
+    value=doc["schedule"]
+    if not valid_schedule(value):raise ValueError("Invalid scene clock schedule")
+    return tuple((p,value[p]) for p in PHASES)
+
 def read_document(folder):
     doc=json.loads((folder/"world.json").read_text())
     if (not isinstance(doc,dict) or doc.get("format")!="scene.world/1"
         or not isinstance(doc.get("name"),str) or set(doc.get("phases",{}))!=set(PHASES)
-        or doc.get("schedule")!=dict(SCHEDULE)):
+        or not valid_schedule(doc.get("schedule"))):
         raise ValueError("invalid prepared world data")
     for colors in doc["phases"].values():
         if (not isinstance(colors,dict) or set(colors)!=set(ROLES)

@@ -14,6 +14,8 @@ ROOT=Path(__file__).resolve().parents[1]; CLI=ROOT/"linux/scenepack"
 
 def main():
     p=argparse.ArgumentParser(); p.add_argument("--shots",type=Path,required=True)
+    p.add_argument("--entry",choices=["ecosystem","import"],default="ecosystem")
+    p.add_argument("--v4",action="store_true")
     args=p.parse_args()
     args.shots.mkdir(parents=True,exist_ok=True)
     from PIL import Image
@@ -29,18 +31,61 @@ def main():
         def status():return json.loads(world("status",session))
         def hotbar():return json.loads((session/"hotbar.json").read_text())
         cli("ecosystem","demo",pack)
+        if args.v4:
+            import sys
+            sys.path.insert(0,str(ROOT/"pack"))
+            import skinpack_v4
+            wrapped=root/"test-four.scenepack"
+            m=dict(format="scene.pack/4",id="native-four",name="Native four",version="1.0.0",base="base.scenepack",
+                   components={"dock":{"required":True,"style":{"shape":"rounded","radius":10,"size":32,"spacing":5,
+                               "colors":{"background":"surface","indicator":"signal"}},
+                               "variants":{"night":{"style":{"size":48,"radius":12,"colors":{"background":"base"}}}}}},
+                   phases={"dawn":"06:00","day":"09:00","dusk":"18:00","night":"22:00"})
+            skinpack_v4.build(m,{"base.scenepack":pack},wrapped);pack=wrapped
         report=json.loads(cli("ecosystem","plan",pack,"--phase","day"))
+        launch_args=["import",str(pack),"--session",str(session)] if args.entry=="import" else ["ecosystem","launch",str(pack),str(session)]
         with (root/"runner.log").open("w+") as log:
-            proc=subprocess.Popen([str(CLI),"ecosystem","launch",str(pack),str(session),"--headless","--time","11:30"],
+            proc=subprocess.Popen([str(CLI),*launch_args,"--headless","--time","11:30"],
                                   env=env,stdout=log,stderr=log)
             try:
                 first=wait_for(status,lambda s:s["backend"]=="headless" and s["clock"]["phase"]=="day",40)
                 state=wait_for(hotbar,lambda s:s["mapped"] and s["phase"]=="day" and s["height"]>40 and s["width"]>1000,40)
                 assert state["palette"]==report["phase_palette"]
                 import zipfile
-                with zipfile.ZipFile(pack) as z:
+                with zipfile.ZipFile(session/"source.scenepack") as z:
                     assert state["icon_sha256"]==hashlib.sha256(z.read("desktop/bar-terminal.png")).hexdigest()
                 assert state["width"]>1000,state
+                if args.v4:
+                    assert state["v4_dock"]["size"]==32 and state["v4_dock"]["radius"]==10
+                    assert state["v4_dock"]["colors"]["background"]==state["palette"]["surface"]
+                # Probe a real separate GTK client launched with the private XDG
+                # environment; global CSS and icon preference have real effect.
+                def gtk_probe(phase):
+                    data=json.loads((session/"session.json").read_text())
+                    e=env.copy();e.update(XDG_RUNTIME_DIR=str(session/"runtime"),WAYLAND_DISPLAY=data["display"],GDK_BACKEND="wayland")
+                    for key,folder in (("XDG_CONFIG_HOME","config"),("XDG_DATA_HOME","data"),("XDG_CACHE_HOME","cache"),("XDG_STATE_HOME","state")):e[key]=str(session/folder)
+                    e.pop("DISPLAY",None);e.pop("DBUS_SESSION_BUS_ADDRESS",None)
+                    source='''import gi,json
+gi.require_version("Gtk","3.0")
+from gi.repository import Gtk,GLib
+window=Gtk.Window(title="Independent GTK3 fixture")
+window.add(Gtk.Button(label="A real GTK button"));window.show_all()
+def sample():
+    c=window.get_style_context().get_background_color(Gtk.StateFlags.NORMAL)
+    s=Gtk.Settings.get_default()
+    print(json.dumps(dict(color="#%02X%02X%02X"%(round(c.red*255),round(c.green*255),round(c.blue*255)),icon=s.get_property("gtk-icon-theme-name"),dark=s.get_property("gtk-application-prefer-dark-theme"))),flush=True)
+    window.destroy();Gtk.main_quit();return False
+GLib.timeout_add(400,sample);Gtk.main()
+'''
+                    out=subprocess.check_output(["/usr/bin/python3","-c",source],env=e,text=True,timeout=20)
+                    result=json.loads(out)
+                    profile=json.loads((session/"ecosystem.json").read_text())
+                    phase_palette=json.loads((session/"assets/world.json").read_text())["phases"][phase]
+                    assert result["color"]==phase_palette["base"].upper(),result
+                    mode="light" if phase=="day" else "dark"
+                    assert result["icon"]==profile["generated"]["icon_themes"][mode],result
+                    assert result["dark"]==(mode=="dark"),result
+                gtk_probe("day")
                 time.sleep(1)
                 day=args.shots/"Wayfarer-native-day.png"; world("screenshot",session,day)
                 with Image.open(day) as im:
@@ -59,9 +104,13 @@ def main():
                 before=json.loads((session/"session.json").read_text())["pid"]
                 world("set",session,"23:11")
                 after=wait_for(hotbar,lambda s:s["phase"]=="night")
-                with zipfile.ZipFile(pack) as z:
+                with zipfile.ZipFile(session/"source.scenepack") as z:
                     assert after["icon_sha256"]==hashlib.sha256(z.read("desktop/bar-terminal-dark.png")).hexdigest()
                 assert after["palette"]!=state["palette"]
+                if args.v4:
+                    assert after["v4_dock"]["size"]==48 and after["v4_dock"]["radius"]==12
+                    assert after["v4_dock"]["colors"]["background"]==after["palette"]["base"]
+                gtk_probe("night")
                 assert json.loads((session/"session.json").read_text())["pid"]==before
                 time.sleep(1)
                 night=args.shots/"Wayfarer-native-night-inventory.png"; world("screenshot",session,night)
