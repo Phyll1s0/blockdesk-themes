@@ -1,3 +1,7 @@
+# 一包导入：生态会话实验
+
+参见 [One pack, one world](ECOSYSTEM.md)，从普通 ScenePack 一次导入生成真实独立 Wayland 会话、原生热键栏、应用目录与跨应用主题。
+
 # ScenePack for Linux · 景匣 Linux 预览版
 
 本实验分支同步 macOS 1.7 源码，保留既有 Linux 适配；新增按本地时钟驱动的四阶段原生场景、可选原生 Qt 工作室以及独立 Sway/Wayland 桌面原型。沿用现有主题包、校验与事务格式；没有改变 macOS 的运行逻辑。

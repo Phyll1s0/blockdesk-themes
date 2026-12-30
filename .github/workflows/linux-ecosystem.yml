@@ -1,0 +1,41 @@
+name: Native portable ecosystem smoke
+on:
+  push:
+    branches: [linux-ecosystem]
+    paths:
+      - 'linux/**'
+      - 'pack/**'
+      - 'tests/test_ecosystem.py'
+      - 'tests/ecosystem_native_smoke.py'
+      - '.github/workflows/linux-ecosystem.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    container: debian:trixie-slim
+    steps:
+      - name: Install native runtime in disposable CI container
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates python3 python3-pil python3-gi gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 librsvg2-common sway swaybg foot wofi grim fonts-dejavu-core fonts-dejavu-mono
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Portable import and reversible app transaction
+        run: |
+          useradd -m -s /bin/bash scene
+          mkdir -p /tmp/scenepack-shots
+          chown scene:scene /tmp/scenepack-shots
+          runuser -u scene -- python3 -B -m unittest discover -s tests -p 'test_ecosystem.py' -v
+      - name: Real Wayland hotbar, inventory and scene
+        run: |
+          runuser -u scene -- python3 -B tests/ecosystem_native_smoke.py --shots /tmp/scenepack-shots
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: native-ecosystem-screenshots
+          path: /tmp/scenepack-shots/*.png
+          retention-days: 7

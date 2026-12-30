@@ -188,9 +188,12 @@ def materialize(folder, pack_file=None):
         frame={key:art(key) for key in PHASES}
         title="Blockwild"
     roles={}
+    authored=palette.authored_phases(source["authored"]) if pack_file and source.get("authored") else None
     for phase,image in frame.items():
         target=folder/(phase+".png"); image.save(target)
-        if pack_file:
+        if authored:
+            roles[phase]=authored[phase]
+        elif pack_file:
             roles[phase]=palette.role_palette(palette.clusters(target.read_bytes()),MODE[phase])
         else:
             roles[phase]=world_palette(phase)

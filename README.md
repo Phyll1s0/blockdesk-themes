@@ -169,3 +169,8 @@ bash tests/header.sh
 构建请使用新目录。应用界面测试会复制应用，给测试版与桌面组件单独的偏好设置标识。连接测试需要 Node.js，使用本地样本。安装 Python 的 `jsonschema` 后，测试还会检查格式定义、两套示例和不合规输入。想继续了解实现，可看[设计参考与实测](docs/research.md)、[导入器说明](pack/README.md)、[创作 Skill](skills/scene-pack/SKILL.md)、[包格式](skills/scene-pack/references/format.md)、[清单 Schema](skills/scene-pack/references/manifest.schema.json)以及[图案绘制源码](examples/BarArtwork.swift)。
 
 [MIT 许可](LICENSE)适用于本项目可授权的代码、文档和原创素材。第三方角色、商标和应用图标归各自权利人所有。项目与相关游戏官方无关联。
+
+
+### Linux 生态会话实验（独立分支）
+
+[One pack, one world](linux/ECOSYSTEM.md)：已有 ScenePack v1/v2/v3/.blockskin → 四时相原生会话、GTK layer-shell 热键栏与应用目录、跨应用可逆配色。该实验不改变 macOS 安装方式，也不替换 Linux 的主桌面或登录认证。

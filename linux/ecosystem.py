@@ -1,0 +1,299 @@
+"""One portable ScenePack, scoped desktop activation and explicit app transactions.
+
+All payloads are data validated by archive.py. Trusted renderers, adapters and
+launch code are repository code. No pack-provided command or application path.
+"""
+import argparse
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import stat
+import sys
+import tempfile
+from contextlib import contextmanager
+
+import archive
+import app_exports
+import app_registry
+import app_transactions
+import icon_theme
+import native_export
+import palette
+import world_scene
+
+PROFILE="scene.ecosystem-plan/1"
+MAX=850*1024**2
+PHASES=world_scene.PHASES
+LAYERS={
+    "desktop":("native-session","Sway background and four-phase clock; optional Plasma export."),
+    "bars":("native-session","Sway top panel + native GTK hotbar; shared role tokens and supported dock/slot/icon artwork."),
+    "finder":("unsupported","macOS Finder artwork retained in pack; not forced into Linux file managers."),
+    "items":("export-only","Original semantic Linux icon theme; Finder tags/file artwork remain Mac-only."),
+    "terminal":("native-session","Native Foot uses shared phase colors; background art is retained but not injected."),
+    "chrome":("manual","Existing Chrome exporter; explicitly load the theme in Chrome, not browser profile patching."),
+    "apps":("select-and-apply","10 app theme exports; explicit known adapters with transactional undo for existing config."),
+    "lock":("preview-only","Existing Qt greeter-background lab; no actual lock/login or PAM changes."),
+    "entry":("unsupported","Mac entry animation kept unchanged; Linux boot/login video not installed."),
+}
+
+def require(ok,msg):
+    if not ok: raise ValueError(msg)
+
+
+def digest_obj(obj):
+    return hashlib.sha256(app_transactions.canonical(obj)).hexdigest()
+
+
+def snapshot_file(file,out,maximum=MAX):
+    """Bound a private snapshot; pin the source fd, no symlinks or special files."""
+    fd=os.open(file,os.O_RDONLY|os.O_CLOEXEC|os.O_NOFOLLOW|os.O_NONBLOCK)
+    try:
+        before=os.fstat(fd)
+        require(stat.S_ISREG(before.st_mode) and 0<before.st_size<maximum,"Choose a regular portable theme smaller than 850 MiB.")
+        total=0
+        with os.fdopen(os.dup(fd),"rb") as stream,out.open("xb") as dest:
+            while True:
+                block=stream.read(1024**2)
+                if not block: break
+                total+=len(block)
+                require(total<=before.st_size,"Source changed during import.")
+                dest.write(block)
+            dest.flush(); os.fsync(dest.fileno())
+        after=os.fstat(fd)
+        require(total==before.st_size and (before.st_size,before.st_mtime_ns,before.st_ctime_ns)==
+                (after.st_size,after.st_mtime_ns,after.st_ctime_ns),"Source changed during import.")
+    finally: os.close(fd)
+    return archive.digest(out)
+
+
+@contextmanager
+def source(file):
+    file=Path(file).absolute()
+    require(file.suffix.lower() in (".scenepack",".blockskin"),"Choose .scenepack or .blockskin.")
+    with tempfile.TemporaryDirectory(prefix="scene-ecosystem-") as temp:
+        root=Path(temp)
+        original=root/("source"+file.suffix.lower())
+        original_digest=snapshot_file(file,original,16*1024**2+1 if file.suffix.lower()==".blockskin" else MAX)
+        if file.suffix.lower()==".blockskin":
+            skin=archive.skin(original)
+            package=root/"wrapped.scenepack"
+            manifest=dict(format=archive.FMT,id="legacy-"+original_digest[:12],
+                          name=skin["name"],version="1.0.0",components={"desktop":{}})
+            archive.build(manifest,{archive.FILES["desktop"]:original},package)
+        else: package=original
+        raw=root/"raw"; raw.mkdir()
+        manifest=archive.read(package,raw)
+        require("desktop" in manifest["components"],
+                "This ecosystem route needs a desktop component; ordinary apps-only packs remain supported by existing CLI.")
+        yield package,raw,manifest,original_digest
+
+
+def phase_palettes(package,raw,manifest):
+    if "apps" in manifest["components"]:
+        return palette.authored_phases(palette.load(raw/archive.FILES["apps"]))
+    # Identical to world materialize's derivation, but avoid keeping rendered files.
+    with tempfile.TemporaryDirectory(prefix="scene-phase-") as tmp:
+        return world_scene.materialize(Path(tmp)/"assets",package)["phases"]
+
+
+def phase_doc(phases,phase=None):
+    light=phases[phase] if phase and world_scene.MODE[phase]=="light" else phases["day"]
+    dark=phases[phase] if phase and world_scene.MODE[phase]=="dark" else phases["night"]
+    return palette.validate(dict(format=palette.FORMAT,light=light,dark=dark),True)
+
+
+def plan(package,raw,manifest,source_digest,phase,apps=(),targets=None,descriptors=()):
+    phases=phase_palettes(package,raw,manifest)
+    colors=phase_doc(phases,phase)
+    rows=[]
+    for k,(status,detail) in LAYERS.items():
+        supplied=k in manifest["components"]
+        # Generated semantic colors/controls are available even in legacy packs.
+        generated=k in ("bars","terminal","apps","items") and not supplied
+        rows.append(dict(component=k,source="pack" if supplied else "derived" if generated else "absent",
+                         status=status if supplied or generated else "not-requested",detail=detail))
+    rows.extend([
+        dict(component="boot",source="absent",status="unsupported",detail="Plymouth/bootloader requires a separate reviewed admin package; no boot edits."),
+        dict(component="notifications",source="derived",status="unsupported",detail="No desktop notification daemon or host tray takeover."),
+        dict(component="shell",source="derived",status="native-session",detail="Nested Wayland session; not a replacement for primary login or installed host compositor."),
+    ])
+    app_plan=None
+    if apps:
+        app_plan,_=app_transactions.plan(app_registry.registry(descriptors),colors,world_scene.MODE[phase],
+                                         list(apps),targets)
+    report=dict(format=PROFILE,package={k:manifest[k] for k in ("format","id","name","version")},
+                source_sha256=source_digest,normalized_sha256=archive.digest(package),
+                phase=phase,phase_palette=phases[phase],palette_source="authored apps/palette.json" if "apps" in manifest["components"] else "derived from validated artwork",
+                components=rows,apps=app_plan,session_scope="private nested compositor; host appearance/config untouched")
+    report["digest"]=digest_obj(report)
+    return report,phases
+
+
+def pack_demo(output):
+    """Build an ordinary Mac-readable scene.pack/3, no proprietary game assets."""
+    from PIL import Image,ImageDraw
+    import barart
+    with tempfile.TemporaryDirectory() as temp:
+        root=Path(temp)
+        phases={p:world_scene.world_palette(p) for p in PHASES}
+        day=world_scene.art("day"); night=world_scene.art("night")
+        day_path=root/"day.png"; night_path=root/"night.png"
+        for pic,file in ((day,day_path),(night,night_path)): pic.save(file,optimize=True)
+        skin=dict(format="blockdesk.skin/1",name="Blockwild · Wayfarer",scene="embedded",
+                  palette=phases["night"],png=base64.b64encode(day_path.read_bytes()).decode(),
+                  nightPng=base64.b64encode(night_path.read_bytes()).decode(),hotspots=[
+                      {"action":"terminal","rect":[.42,.48,.13,.15]},
+                      {"action":"light","rect":[.76,.13,.12,.16]}],
+                  appearance={"enabled":True,"dockSize":62,
+                              "tuning":{"look":"auto","style":"stars","density":1,"speed":1,"ripple":True,"glow":True}})
+        scene_file=root/"scene.json"; scene_file.write_bytes(archive.dump(skin))
+        colors=root/"palette.json"; colors.write_bytes(archive.dump(dict(format="scene.colors/1",light=phases["day"],dark=phases["night"])))
+        bars=root/"bars.json"
+        slots=["dock","dock-dark","slot","slot-dark","terminal","terminal-dark","folder","folder-dark","grid","grid-dark","settings","settings-dark"]
+        bars.write_bytes(archive.dump(dict(dock="classic",top="minimal",opacity=98,iconScale=95,
+                                           indicator="diamond",art=sorted(slots))))
+        sources={archive.FILES["desktop"]:scene_file,archive.FILES["apps"]:colors,
+                 archive.FILES["bars"]:bars,archive.FILES["terminal"]:night_path,
+                 archive.FILES["finder"]:day_path,archive.FINDER_DARK:night_path,
+                 archive.FILES["chrome"]:day_path}
+        # Original low-res pixel sprites expanded with nearest-neighbor; designed
+        # as distinct objects rather than copied game inventories or logos.
+        for slot in slots:
+            kind=slot.removesuffix("-dark")
+            p="night" if slot.endswith("-dark") else "day"; c=phases[p]
+            if kind=="dock":
+                img=Image.new("RGBA",(300,36),c["base"]); draw=ImageDraw.Draw(img)
+                draw.rectangle((0,0,299,35),outline=c["accent"],width=2)
+                for x in range(4,296,12): draw.line((x,3,x+5,3),fill=c["surface"])
+                draw.rectangle((3,6,296,31),outline=c["surface"])
+            else:
+                img=Image.new("RGBA",(24,24)); draw=ImageDraw.Draw(img)
+                draw.rectangle((1,1,22,22),fill=c["base"],outline=c["accent"])
+                draw.rectangle((3,3,20,20),fill=c["surface"])
+                if kind=="terminal":
+                    draw.rectangle((5,6,18,17),fill=c["base"],outline=c["ink"])
+                    draw.line((8,9,11,11,8,13),fill=c["accent"],width=2); draw.line((13,14,16,14),fill=c["ink"])
+                elif kind=="folder":
+                    draw.rectangle((6,7,11,9),fill=c["signal"]); draw.rectangle((5,9,18,16),fill=c["signal"])
+                    draw.rectangle((7,10,16,15),outline=c["base"]); draw.point((15,12),fill=c["ink"])
+                elif kind=="grid":
+                    for xx in (6,13):
+                        for yy in (6,13): draw.rectangle((xx,yy,xx+4,yy+4),fill=c["ink"])
+                elif kind=="settings":
+                    draw.rectangle((10,5,13,18),fill=c["accent"]); draw.rectangle((5,10,18,13),fill=c["accent"])
+                    draw.rectangle((8,8,15,15),outline=c["ink"]); draw.rectangle((10,10,13,13),fill=c["base"])
+            img=img.resize((img.width*4,img.height*4),Image.Resampling.NEAREST)
+            dest=root/(slot+".png"); img.save(dest,optimize=True)
+            sources[barart.rel(slot)]=dest
+        items=root/"items.json"; items.write_bytes(archive.dump(dict(format="scene.items/1",style="paper",
+            rules={"folder":{"color":phases["day"]["accent"]},"code":{"color":phases["day"]["signal"]},
+                   "image":{"color":phases["night"]["accent"]}})))
+        sources[archive.FILES["items"]]=items
+        manifest=dict(format=archive.FMT3,id="blockwild-wayfarer",name=skin["name"],version="1.0.0",
+                      author="ScenePack",license="MIT",
+                      components=dict(desktop={},bars={"art":sorted(slots)},apps={},items={},finder={"dark":True},
+                         terminal={"fg":phases["night"]["ink"],"bg":phases["night"]["base"],"cursor":phases["night"]["accent"]},
+                         chrome={"images":1}))
+        return archive.build(manifest,sources,Path(output))
+
+
+def install_icon_data(path,phases):
+    """Original standard icons in the private XDG data tree; no host install."""
+    info={}
+    data=phase_doc(phases)
+    for mode in palette.MODES:
+        row=icon_theme.export(data,mode,path/"icon-exports"/mode)
+        info[mode]=row["theme"]
+    return info
+
+
+def prepare_into(path,package,raw,manifest,original_digest,phase,full_export=True):
+    report,phases=plan(package,raw,manifest,original_digest,phase)
+    # Called only on an exclusively created private destination.
+    dest=path/"source.scenepack"
+    snapshot_file(package,dest)
+    source_info=world_scene.materialize(path/"assets",dest)
+    require(source_info["phases"]==phases,"Renderer and plan palette disagree.")
+    art=path/"assets"/"bar-art"; art.mkdir()
+    import barart
+    if "bars" in manifest["components"]:
+        _,slots=barart.load(raw/archive.FILES["bars"])
+        for name in slots:
+            # Shared known semantic slots only; Mac bundle-specific aliases remain in source.
+            if name in barart.SLOTS:
+                shutil.copyfile(raw/barart.rel(name),art/(name+".png"))
+    icons=install_icon_data(path,phases)
+    if full_export:
+        app_exports.export(phase_doc(phases),path/"app-themes")
+        native_export.export(dest,path/"native")
+        if "chrome" in manifest["components"]:
+            # Reuse trusted exporter, explicitly scoped to this new private path.
+            from adapters import chrome
+            opts=dict(manifest["components"]["chrome"],palette=phases[phase])
+            chrome._render(path/"chrome",raw/archive.FILES["chrome"],opts)
+    report["generated"]={"phase_assets":"assets","bar_art":"assets/bar-art",
+                        "icon_themes":icons,"app_themes":"app-themes" if full_export else None,
+                        "plasma_preview":"native" if full_export else None,
+                        "chrome":"chrome" if full_export and "chrome" in manifest["components"] else None}
+    report["source_pack"]="source.scenepack"
+    report["generated_files"]={str(x.relative_to(path)):archive.digest(x) for x in path.rglob("*")
+                               if x.is_file() and not x.is_symlink()}
+    world_scene.atomic_json(path/"ecosystem.json",report)
+    return report
+
+
+def prepare(file,path,phase="day",full_export=True):
+    path=Path(path).absolute()
+    require(path.resolve()==path and not os.path.lexists(path),"Choose a new non-symlink directory.")
+    with source(file) as inputs:
+        path.mkdir(mode=0o700)
+        identity=path.stat()
+        try: return prepare_into(path,*inputs,phase,full_export)
+        except BaseException:
+            if path.exists() and not path.is_symlink() and path.stat().st_ino==identity.st_ino and path.stat().st_dev==identity.st_dev:
+                shutil.rmtree(path)
+            raise
+
+
+def app_args(p):
+    p.add_argument("--phase",choices=PHASES,default="day")
+    p.add_argument("--apps",nargs="+",default=[])
+    p.add_argument("--target",action="append",default=[])
+    p.add_argument("--adapter",type=Path,action="append",default=[])
+
+
+def main(argv):
+    p=argparse.ArgumentParser(prog="scenepack ecosystem",description=__doc__)
+    sub=p.add_subparsers(dest="command",required=True)
+    demo=sub.add_parser("demo",help="Create a real portable original Blockwild ScenePack")
+    demo.add_argument("output",type=Path)
+    for name in ("plan","apply-apps"):
+        cmd=sub.add_parser(name)
+        cmd.add_argument("file",type=Path); app_args(cmd)
+        if name=="apply-apps": cmd.add_argument("--expect",required=True)
+    cmd=sub.add_parser("prepare",help="Import once, generate a private complete ecosystem and coverage report")
+    cmd.add_argument("file",type=Path); cmd.add_argument("output",type=Path); cmd.add_argument("--phase",choices=PHASES,default="day")
+    run=sub.add_parser("launch",help="Import and start genuine isolated Wayland desktop, hotbar and catalog")
+    run.add_argument("file",type=Path); run.add_argument("session",type=Path)
+    run.add_argument("--headless",action="store_true"); run.add_argument("--size",default="1280x720"); run.add_argument("--time")
+    args=p.parse_args(argv)
+    if args.command=="demo": return {"path":str(args.output),"manifest":pack_demo(args.output)}
+    if args.command=="prepare": return prepare(args.file,args.output,args.phase)
+    if args.command=="launch":
+        import world_session
+        args.pack=args.file; args.ecosystem=True
+        return world_session.run_session(args)
+    from app_cli import _target_args
+    targets=_target_args(args.target)
+    require(set(targets)<=set(args.apps),"Target overrides must be explicitly selected.")
+    with source(args.file) as inputs:
+        report,phases=plan(*inputs,args.phase,args.apps,targets,args.adapter)
+        if args.command=="plan": return report
+        require(args.apps and report["digest"]==args.expect and report["apps"]["ready"],
+                "Select apps explicitly and supply exact fresh ecosystem plan digest.")
+        return {"source_sha256":report["source_sha256"],"phase":args.phase,
+                "transaction":app_transactions.apply(app_registry.registry(args.adapter),phase_doc(phases,args.phase),
+                   world_scene.MODE[args.phase],args.apps,report["apps"]["digest"],targets)}

@@ -1,0 +1,261 @@
+#!/usr/bin/env python3
+"""Trusted GTK3 + Wayland layer-shell hotbar and application inventory.
+
+Only the portable skin's validated pixels and semantic colors enter CSS or
+images. Actions are fixed local controls or user-selected installed desktop
+entries (never a command or application path from a theme).
+"""
+from pathlib import Path
+import argparse
+import hashlib
+import os
+import sys
+import subprocess
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"pack")); sys.path.insert(0,str(ROOT/"linux"))
+
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Gio, Pango
+import world_session as session
+import world_scene as scene
+
+def text_label(value,css=""):
+    label=Gtk.Label(label=str(value))
+    if css: label.get_style_context().add_class(css)
+    return label
+
+
+def btn(label, handler, css=""):
+    b=Gtk.Button(label=label)
+    if css: b.get_style_context().add_class(css)
+    b.connect("clicked",lambda *_:handler())
+    return b
+
+
+def safe_action(action):
+    def call():
+        try: action()
+        except (OSError,ValueError,RuntimeError,subprocess.SubprocessError,GLib.Error) as error:
+            print("ScenePack shell action:",str(error)[:200],file=sys.stderr,flush=True)
+    return call
+
+
+class Style:
+    def __init__(self,path):
+        self.path=path
+        self.doc=scene.read_document(path/"assets")
+        self.report=session.read_json(path/"ecosystem.json")
+        self.provider=Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),self.provider,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.phase=None
+        self.images=[]
+        self.bar=None
+
+    def icon_path(self,role,phase):
+        root=self.path/"assets"/"bar-art"
+        dark=scene.MODE[phase]=="dark"
+        for name in ((role+"-dark",role) if dark else (role,)):
+            p=root/(name+".png")
+            if p.is_file() and not p.is_symlink(): return p
+        return None
+
+    def icon(self,role,fallback):
+        image=Gtk.Image()
+        self.images.append((image,role,fallback))
+        self.fill_image(image,role,fallback,self.phase or "day")
+        return image
+
+    def fill_image(self,image,role,fallback,phase):
+        p=self.icon_path(role,phase)
+        if p:
+            image.set_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(str(p),40,40,True))
+        else:
+            image.set_from_icon_name(fallback,Gtk.IconSize.DIALOG)
+            image.set_pixel_size(36)
+
+    def refresh(self,snap):
+        phase=snap["phase"]
+        if phase==self.phase: return
+        colors=self.doc["phases"][phase]
+        base,surface,accent,signal,ink=(colors[r] for r in scene.ROLES)
+        art=self.icon_path("dock",phase)
+        tile=self.icon_path("slot",phase)
+        # Absolute fixed paths are safe (path_ok checks every component).
+        backdrop=f'background-image:url("{art.as_uri()}"); background-size:100% 100%;' if art else ""
+        slot=f'background-image:url("{tile.as_uri()}"); background-size:100% 100%;' if tile else ""
+        css=f"""
+            window, box, grid {{ background-color:{base}; color:{ink}; }}
+            .hotbar {{ background-color:{base}; border-top:3px solid {accent}; }}
+            .inventory {{ background-color:{surface}; border:2px solid {accent}; }}
+            .hotbarstrip {{ background-color:{surface}; {backdrop} border:2px solid {accent}; padding:4px; }}
+            .slot {{ background-color:{base}; {slot} border:2px solid {accent}; border-radius:0; padding:4px 12px; min-width:60px; }}
+            .slot:hover {{ border-color:{signal}; }}
+            .heading {{ color:{accent}; font-size:20px; font-weight:bold; }}
+            .badge {{ color:{signal}; font-size:12px; font-weight:bold; }}
+            .small {{ font-size:11px; }}
+            label {{ color:{ink}; }}
+            button, entry, list, row, scrolledwindow {{ background-image:none; background-color:{surface}; color:{ink}; border-color:{accent}; border-radius:2px; }}
+            button {{ border:1px solid {accent}; padding:5px 9px; }}
+            button:hover, button:focus {{ background-color:{accent}; color:{base}; }}
+            button:hover label, button:focus label {{ color:{base}; }}
+            button:disabled {{ background-color:{base}; color:{ink}; opacity:.65; }}
+            entry {{ border:1px solid {accent}; padding:7px; }}
+            .active {{ background-color:{accent}; color:{base}; }}
+            .active label {{ color:{base}; }}
+        """
+        self.provider.load_from_data(css.encode())
+        Gtk.Settings.get_default().set_property("gtk-icon-theme-name",self.report["generated"]["icon_themes"][scene.MODE[phase]])
+        for image,role,fallback in self.images: self.fill_image(image,role,fallback,phase)
+        self.phase=phase
+
+    def snapshot(self):
+        snap=session.read_json(self.path/"phase.json")
+        if snap["phase"] not in scene.PHASES: raise ValueError("Invalid native shell phase.")
+        return snap
+
+
+class Hotbar:
+    def __init__(self,path,data):
+        gi.require_version("GtkLayerShell","0.1")
+        from gi.repository import GtkLayerShell as layer
+        if not layer.is_supported(): raise RuntimeError("This Wayland compositor does not support layer-shell.")
+        self.path,self.data=path,data
+        self.style=Style(path)
+        win=self.win=Gtk.Window(title="ScenePack · Wayfarer hotbar")
+        win.get_style_context().add_class("hotbar")
+        win.set_decorated(False)
+        layer.init_for_window(win)
+        layer.set_namespace(win,"scenepack-hotbar")
+        layer.set_layer(win,layer.Layer.TOP)
+        for edge in (layer.Edge.BOTTOM,layer.Edge.LEFT,layer.Edge.RIGHT): layer.set_anchor(win,edge,True)
+        layer.auto_exclusive_zone_enable(win)
+        if hasattr(layer,"set_keyboard_mode"): layer.set_keyboard_mode(win,layer.KeyboardMode.NONE)
+        outer=Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,spacing=12)
+        outer.set_margin_top(5); outer.set_margin_bottom(5); outer.set_margin_start(14); outer.set_margin_end(14)
+        win.add(outer)
+        brand=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=3)
+        brand.pack_start(text_label(self.style.doc["name"],"heading"),False,False,0)
+        self.phase_label=text_label("","badge"); brand.pack_start(self.phase_label,False,False,0)
+        outer.pack_start(brand,False,False,0)
+        middle=Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,spacing=4); middle.set_halign(Gtk.Align.CENTER)
+        middle.get_style_context().add_class("hotbarstrip")
+        outer.pack_start(middle,True,True,0)
+        actions=[("1","Terminal","terminal","utilities-terminal",lambda:session.open_terminal(path,data)),
+                 ("2","Inventory","grid","applications-utilities",lambda:session.open_catalog(path,data)),
+                 ("3","World","settings","preferences-desktop",lambda:session.open_catalog(path,data)),
+                 ("4","Time","settings","preferences-system",lambda:session.clock_set(path,"auto"))]
+        for index,name,role,fallback,action in actions:
+            b=Gtk.Button(); b.get_style_context().add_class("slot")
+            box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=2)
+            box.pack_start(self.style.icon(role,fallback),False,False,0)
+            box.pack_start(text_label(index+" · "+name,"small"),False,False,0); b.add(box)
+            b.set_tooltip_text(name)
+            b.connect("clicked",lambda _,fn=safe_action(action):fn())
+            middle.pack_start(b,False,False,0)
+        right=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=5)
+        right.pack_start(text_label("WORKSPACES","small"),False,False,0)
+        row=Gtk.Box(spacing=4); self.workspaces={}
+        for n in range(1,4):
+            b=btn(str(n),safe_action(lambda n=n:session.ipc(data["socket"],f"workspace number {n}")))
+            self.workspaces[n]=b; row.pack_start(b,False,False,0)
+        right.pack_start(row,False,False,0); outer.pack_end(right,False,False,0)
+        win.connect("destroy",Gtk.main_quit)
+        win.show_all()
+        self.last=None
+        self.tick(); GLib.timeout_add(500,self.tick)
+
+    def tick(self):
+        try:
+            snap=self.style.snapshot()
+            self.style.refresh(snap)
+            self.phase_label.set_text(snap["phase"].upper()+" · "+snap["time"]+" · "+snap["mode"].upper())
+            workspaces=session.ipc(self.data["socket"],kind="get_workspaces")
+            selected=[w["num"] for w in workspaces if w.get("focused")]
+            for n,b in self.workspaces.items():
+                ctx=b.get_style_context()
+                if n in selected: ctx.add_class("active")
+                else: ctx.remove_class("active")
+            if self.win.get_mapped() and self.win.get_window():
+                art=self.style.icon_path("terminal",snap["phase"])
+                evidence=dict(mapped=True,phase=snap["phase"],workspace=selected[0] if selected else None,
+                              palette=self.style.doc["phases"][snap["phase"]],
+                              icon_sha256=hashlib.sha256(art.read_bytes()).hexdigest() if art else None,
+                              width=self.win.get_allocated_width(),height=self.win.get_allocated_height())
+                if evidence!=self.last:
+                    scene.atomic_json(self.path/"hotbar.json",evidence); self.last=evidence
+        except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):
+            # compositor may have shut down; no stale host state is affected.
+            return False
+        return True
+
+
+class Catalog:
+    def __init__(self,path,data):
+        self.path,self.data=path,data
+        self.style=Style(path)
+        win=self.win=Gtk.Window(title="ScenePack · Inventory")
+        win.set_default_size(650,450)
+        win.get_style_context().add_class("inventory")
+        win.connect("destroy",Gtk.main_quit)
+        box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=12)
+        for side in ("top","bottom","start","end"): getattr(box,"set_margin_"+side)(14)
+        win.add(box)
+        box.pack_start(text_label(self.style.doc["name"]+" · INVENTORY","heading"),False,False,0)
+        self.phase=text_label("","badge"); box.pack_start(self.phase,False,False,0)
+        actions=Gtk.Box(spacing=8)
+        actions.pack_start(btn("Open terminal",safe_action(lambda:session.open_terminal(path,data))),False,False,0)
+        actions.pack_start(btn("Follow clock",safe_action(lambda:session.clock_set(path,"auto"))),False,False,0)
+        for name,start in scene.SCHEDULE:
+            when=f"{start//60:02d}:{start%60:02d}"
+            actions.pack_start(btn(name.title(),safe_action(lambda when=when:session.clock_set(path,when))),False,False,0)
+        box.pack_start(actions,False,False,0)
+        box.pack_start(text_label("LOCAL APPLICATIONS · launch only after you select an installed app","small"),False,False,0)
+        self.search=Gtk.SearchEntry(); self.search.set_placeholder_text("Find an installed application")
+        box.pack_start(self.search,False,False,0)
+        scroll=Gtk.ScrolledWindow(); self.list=Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        scroll.add(self.list); box.pack_start(scroll,True,True,0)
+        self.rows=[]
+        # Desktop metadata belongs to the actual host's installed app catalog,
+        # not the skin. Keep D-Bus activation unsupported in isolated sessions.
+        installed=sorted((a for a in Gio.AppInfo.get_all() if a.should_show() and a.get_id()),key=lambda a:(a.get_display_name().casefold(),a.get_id()))
+        for app in installed[:160]:
+            if not isinstance(app,Gio.DesktopAppInfo): continue
+            row=Gtk.ListBoxRow(); item=Gtk.Box(spacing=10)
+            icon=app.get_icon(); img=Gtk.Image.new_from_gicon(icon,Gtk.IconSize.DIALOG) if icon else Gtk.Image.new_from_icon_name("applications-utilities",Gtk.IconSize.DIALOG)
+            img.set_pixel_size(32); item.pack_start(img,False,False,0)
+            info=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=3)
+            name=app.get_display_name()
+            label=text_label(name); label.set_xalign(0); label.set_ellipsize(Pango.EllipsizeMode.END); info.pack_start(label,False,False,0)
+            sub=text_label(app.get_id(),"small"); sub.set_xalign(0); sub.set_ellipsize(Pango.EllipsizeMode.END); info.pack_start(sub,False,False,0)
+            item.pack_start(info,True,True,0)
+            launch=btn("Launch",safe_action(lambda app=app: app.launch([],None)))
+            if app.get_boolean("DBusActivatable") or app.get_boolean("Terminal"):
+                launch.set_sensitive(False); launch.set_tooltip_text("Requires host D-Bus or terminal launch, not supported here.")
+            item.pack_end(launch,False,False,0); row.add(item); self.list.add(row)
+            self.rows.append((row,(name+" "+app.get_id()).casefold()))
+        if not self.rows: self.list.add(text_label("No installed GUI applications discovered. Terminal and workspace controls are still available."))
+        self.search.connect("search-changed",lambda *_:self.list.invalidate_filter())
+        self.list.set_filter_func(lambda row: next((self.search.get_text().casefold() in value for rr,value in self.rows if rr==row),True))
+        win.show_all()
+        self.tick(); GLib.timeout_add(500,self.tick)
+    def tick(self):
+        try:
+            snap=self.style.snapshot(); self.style.refresh(snap)
+            self.phase.set_text(snap["phase"].upper()+" · "+snap["time"]+" · "+snap["mode"].upper())
+        except (OSError,ValueError,RuntimeError): return False
+        return True
+
+
+def main():
+    p=argparse.ArgumentParser(); p.add_argument("component",choices=["hotbar","catalog"]); p.add_argument("session",type=Path)
+    args=p.parse_args(); path,data=session.get_session(args.session)
+    GLib.set_prgname("scenepack."+args.component)
+    if args.component=="hotbar": Hotbar(path,data)
+    else: Catalog(path,data)
+    Gtk.main()
+
+if __name__=="__main__":
+    main()

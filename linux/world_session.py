@@ -168,8 +168,15 @@ def boot_env(path,headless):
     return env
 
 def run_session(args):
+    ecosystem_mode=getattr(args,"ecosystem",False)
     need(os.geteuid()!=0,"run the nested desktop as a regular user, never root")
     tools()
+    if ecosystem_mode:
+        try:
+            import gi
+            gi.require_version("Gtk","3.0"); gi.require_version("GtkLayerShell","0.1")
+        except (ImportError,ValueError) as error:
+            raise ValueError("Native ecosystem needs python3-gi, gir1.2-gtk-3.0 and gir1.2-gtklayershell-0.1.") from error
     need(SIZE_RE.fullmatch(args.size),"size must be WIDTHxHEIGHT, 600–2599 by 400–1499")
     path=path_ok(args.session)
     need(not os.path.lexists(path),"choose a new session directory; nothing is overwritten")
@@ -177,11 +184,21 @@ def run_session(args):
     req={"mode":"preview","time":args.time} if args.time else {"mode":"auto"}
     snap=scene.snapshot(req)
     path.mkdir(mode=0o700)
-    doc=scene.materialize(path/"assets",args.pack)
+    if ecosystem_mode:
+        import ecosystem
+        with ecosystem.source(args.pack) as inputs:
+            report=ecosystem.prepare_into(path,*inputs,snap["phase"])
+        doc=scene.read_document(path/"assets")
+    else:
+        doc=scene.materialize(path/"assets",args.pack)
     scene.atomic_json(path/"clock.json",req)
     scene.atomic_json(path/"phase.json",snap)
     file=path/"sway.conf"; file.write_text(config(path,snap["phase"],doc["phases"][snap["phase"]],args.size))
     env=boot_env(path,args.headless)
+    if ecosystem_mode:
+        icon_dir=path/"data"/"icons"; icon_dir.mkdir()
+        for mode,name in report["generated"]["icon_themes"].items():
+            shutil.copytree(path/"icon-exports"/mode/name,icon_dir/name)
     stopping=False
     def stop(*_):
         nonlocal stopping
@@ -190,6 +207,7 @@ def run_session(args):
     with (path/"sway.log").open("w") as log:
         # A nested compositor, never DRM/TTY or a login manager.
         proc=subprocess.Popen(["sway","-c",str(file)],env=env,stdout=log,stderr=log,start_new_session=True)
+        shell=None
         try:
             sock=None
             deadline=time.monotonic()+15
@@ -204,9 +222,23 @@ def run_session(args):
                 time.sleep(.1)
             need(sock is not None,"nested compositor failed to start; inspect "+str(path/"sway.log"))
             scene.atomic_json(path/"session.json",dict(socket=str(sock),display=display,pid=proc.pid,backend=env["WLR_BACKENDS"]))
+            if ecosystem_mode:
+                data=read_json(path/"session.json")
+                shell_log=(path/"hotbar.log").open("w")
+                try:
+                    shell=subprocess.Popen([sys.executable,"-I","-B",str(ROOT/"linux/native_shell.py"),"hotbar",str(path)],
+                                           env=child_env(path,data),stdout=shell_log,stderr=shell_log)
+                finally: shell_log.close()
+                deadline=time.monotonic()+12
+                while time.monotonic()<deadline and shell.poll() is None and not (path/"hotbar.json").exists():
+                    time.sleep(.1)
+                need(shell.poll() is None and (path/"hotbar.json").exists(),
+                     "Native hotbar failed to map; inspect "+str(path/"hotbar.log"))
             print(json.dumps({"session":str(path),"backend":env["WLR_BACKENDS"],"status":"running"}),flush=True)
             old=snap["phase"]; previous=snap
             while proc.poll() is None and not stopping:
+                if shell is not None and shell.poll() is not None:
+                    raise RuntimeError("Native ecosystem hotbar exited; inspect hotbar.log")
                 try:
                     snap=scene.snapshot(clock_request(path))
                     if snap!=previous: 
@@ -218,6 +250,10 @@ def run_session(args):
                 time.sleep(.5)
             if proc.poll() not in (None,0): raise RuntimeError("nested Sway closed unexpectedly; inspect sway.log")
         finally:
+            if shell is not None and shell.poll() is None:
+                shell.terminate()
+                try: shell.wait(timeout=3)
+                except subprocess.TimeoutExpired: shell.kill(); shell.wait()
             if proc.poll() is None:
                 try:
                     os.killpg(proc.pid,signal.SIGTERM); proc.wait(timeout=6)
@@ -244,6 +280,12 @@ def child_env(path,data):
 def open_terminal(path,data):
     # Fixed executable; no arbitrary theme-supplied command. A real shell opens as a client.
     subprocess.Popen(["foot","--app-id=scenepack.terminal","--config",str(phase_config(path,".ini"))],env=child_env(path,data),start_new_session=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+
+def open_catalog(path,data):
+    need((path/"ecosystem.json").is_file(),"Inventory requires ecosystem launch.")
+    subprocess.Popen([sys.executable,"-I","-B",str(ROOT/"linux/native_shell.py"),"catalog",str(path)],
+        env=child_env(path,data),start_new_session=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+
 
 def clock_set(path,when):
     req={"mode":"auto"} if when=="auto" else {"mode":"preview","time":when}
@@ -316,7 +358,7 @@ def main(argv=None):
     run=sub.add_parser("run",help="start an opt-in nested Sway session; foreground process")
     run.add_argument("session",type=Path); run.add_argument("--pack",type=Path); run.add_argument("--headless",action="store_true")
     run.add_argument("--size",default="1280x720"); run.add_argument("--time")
-    for mode in ("status","terminal","menu","exit","bar","set","workspace","screenshot"):
+    for mode in ("status","terminal","catalog","menu","exit","bar","set","workspace","screenshot"):
         p=sub.add_parser(mode); p.add_argument("session",type=Path)
         if mode=="set": p.add_argument("time",help="HH:MM preview or auto")
         if mode=="workspace": p.add_argument("number",type=int,choices=range(1,10))
@@ -336,6 +378,7 @@ def main(argv=None):
     if args.command=="status": print(json.dumps(status(path,data),ensure_ascii=False,indent=2))
     elif args.command=="set": clock_set(path,args.time)
     elif args.command=="terminal": open_terminal(path,data)
+    elif args.command=="catalog": open_catalog(path,data)
     elif args.command=="menu": menu(path,data)
     elif args.command=="exit": ipc(data["socket"],"exit")
     elif args.command=="workspace": ipc(data["socket"],f"workspace number {args.number}")

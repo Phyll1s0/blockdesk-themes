@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import io
+import importlib.util
 import json
 import math
 import os
@@ -175,6 +176,39 @@ def role_palette(rows, mode):
     return dict(zip(ROLES, map(hex_rgb, (base, surface, accent, signal, ink))))
 
 
+def portable_colors():
+    """Load scene.colors/1 explicitly; archive imports palette by name on both OSes."""
+    spec=importlib.util.spec_from_file_location("scene_portable_colors", ROOT/"pack"/"palette.py")
+    module=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def load(path):
+    # archive.asset() must validate the *portable* apps/palette.json schema.
+    # Keep Linux scene.palette/1 drafts separate.
+    return portable_colors().load(path)
+
+
+def authored_phases(data):
+    """Preserve authored day/night tokens if readable; derive twilight locally."""
+    values=portable_colors().validate(data)
+    result={}
+    for phase,mode,weight in (("day","light",0),("night","dark",0),
+                             ("dawn","dark",.30),("dusk","dark",.13)):
+        c=dict(values[mode])
+        if weight:
+            for role in ("accent","signal"):
+                c[role]=hex_rgb(mix(rgb(c[role]),rgb(values["light"][role]),weight))
+        # A portable Mac accent can pass its 3:1 UI requirement but fail Linux
+        # as an interactive foreground. Adjust generated copies, not authored data.
+        bgs=tuple(rgb(c[role]) for role in ("base","surface"))
+        for role in TEXT_ROLES:
+            c[role]=hex_rgb(readable(rgb(c[role]),mode,bgs))
+        result[phase]=c
+    return result
+
+
 def source(path):
     if path.suffix.lower() == ".scenepack":
         with tempfile.TemporaryDirectory() as tmp:
@@ -185,7 +219,8 @@ def source(path):
             day = base64.b64decode(scene["png"], validate=True) if "png" in scene else (ROOT / "Orbit.png").read_bytes()
             night = base64.b64decode(scene["nightPng"], validate=True) if "nightPng" in scene else day
             return dict(name=manifest["name"], light=day, dark=night,
-                        hotspots=scene.get("hotspots", []), original=scene["palette"])
+                        hotspots=scene.get("hotspots", []), original=scene["palette"],
+                        authored=load(root / archive.FILES["apps"]) if "apps" in manifest["components"] else None)
     archive.need(path.suffix.lower() == ".png" and path.is_file()
                  and 0 < path.stat().st_size <= 12*1024*1024, "请选择 .scenepack 或不超过 12 MiB 的 PNG。")
     data = path.read_bytes()
@@ -196,7 +231,11 @@ def source(path):
 def extract(material):
     light = clusters(material["light"])
     dark = light if material["dark"] == material["light"] else clusters(material["dark"])
-    draft = dict(format=FORMAT, light=role_palette(light, "light"), dark=role_palette(dark, "dark"))
+    if material.get("authored"):
+        phases=authored_phases(material["authored"])
+        draft=dict(format=FORMAT,light=phases["day"],dark=phases["night"])
+    else:
+        draft = dict(format=FORMAT, light=role_palette(light, "light"), dark=role_palette(dark, "dark"))
     validate(draft, require_readable=True)
     swatches = {mode: [dict(color=hex_rgb(color), share=round(weight, 4))
                        for color, weight in rows] for mode, rows in (("light", light), ("dark", dark))}
