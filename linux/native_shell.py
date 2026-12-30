@@ -21,6 +21,7 @@ gi.require_version("Gdk", "3.0")
 from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Gio, Pango
 import world_session as session
 import world_scene as scene
+import component_style
 
 def text_label(value,css=""):
     label=Gtk.Label(label=str(value))
@@ -49,10 +50,11 @@ class Style:
         self.doc=scene.read_document(path/"assets")
         self.report=session.read_json(path/"ecosystem.json")
         self.provider=Gtk.CssProvider()
-        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),self.provider,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),self.provider,Gtk.STYLE_PROVIDER_PRIORITY_USER+1)
         self.phase=None
         self.images=[]
         self.bar=None
+        self.dock_evidence=None
 
     def icon_path(self,role,phase):
         root=self.path/"assets"/"bar-art"
@@ -70,11 +72,14 @@ class Style:
 
     def fill_image(self,image,role,fallback,phase):
         p=self.icon_path(role,phase)
+        size=40
+        dock=self.report.get("native_dock",{}).get(phase,{}).get("style",{})
+        if type(dock.get("size")) is int and 16<=dock["size"]<=64:size=dock["size"]
         if p:
-            image.set_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(str(p),40,40,True))
+            image.set_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(str(p),size,size,True))
         else:
             image.set_from_icon_name(fallback,Gtk.IconSize.DIALOG)
-            image.set_pixel_size(36)
+            image.set_pixel_size(size)
 
     def refresh(self,snap):
         phase=snap["phase"]
@@ -106,6 +111,9 @@ class Style:
             .active {{ background-color:{accent}; color:{base}; }}
             .active label {{ color:{base}; }}
         """
+        if self.report.get("native_dock"):
+            custom,self.dock_evidence=component_style.css_for(self.report["native_dock"][phase],colors,self.path/"assets"/"v4-dock")
+            css+=custom
         self.provider.load_from_data(css.encode())
         Gtk.Settings.get_default().set_property("gtk-icon-theme-name",self.report["generated"]["icon_themes"][scene.MODE[phase]])
         for image,role,fallback in self.images: self.fill_image(image,role,fallback,phase)
@@ -183,10 +191,13 @@ class Hotbar:
                 else: ctx.remove_class("active")
             if self.win.get_mapped() and self.win.get_window():
                 art=self.style.icon_path("terminal",snap["phase"])
+                native_bg=self.win.get_style_context().get_background_color(Gtk.StateFlags.NORMAL)
+                background="#%02X%02X%02X"%(round(native_bg.red*255),round(native_bg.green*255),round(native_bg.blue*255))
                 evidence=dict(mapped=True,phase=snap["phase"],workspace=selected[0] if selected else None,
                               palette=self.style.doc["phases"][snap["phase"]],
                               icon_sha256=hashlib.sha256(art.read_bytes()).hexdigest() if art else None,
-                              width=self.win.get_allocated_width(),height=self.win.get_allocated_height())
+                              width=self.win.get_allocated_width(),height=self.win.get_allocated_height(),
+                              v4_dock=self.style.dock_evidence, actual_background=background)
                 if evidence!=self.last:
                     scene.atomic_json(self.path/"hotbar.json",evidence); self.last=evidence
         except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):
@@ -211,7 +222,7 @@ class Catalog:
         actions=Gtk.Box(spacing=8)
         actions.pack_start(btn("Open terminal",safe_action(lambda:session.open_terminal(path,data))),False,False,0)
         actions.pack_start(btn("Follow clock",safe_action(lambda:session.clock_set(path,"auto"))),False,False,0)
-        for name,start in scene.SCHEDULE:
+        for name,start in scene.schedule_for(self.style.doc):
             when=f"{start//60:02d}:{start%60:02d}"
             actions.pack_start(btn(name.title(),safe_action(lambda when=when:session.clock_set(path,when))),False,False,0)
         box.pack_start(actions,False,False,0)

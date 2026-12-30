@@ -212,6 +212,11 @@ BUILTINS = {
         builtin("alacritty", "Alacritty", "toml", ("alacritty/alacritty.toml",), ALACRITTY,
                 ("https://github.com/alacritty/alacritty/blob/master/extra/man/alacritty.5.scd",),
                 ("alacritty",), ("Alacritty.desktop", "alacritty.desktop")),
+        builtin("rio", "Rio Terminal (inline colors)", "toml", ("rio/config.toml",),
+                [bind(["colors", "background"],"base"),bind(["colors", "foreground"],"ink"),
+                 bind(["colors", "cursor"],"accent")],
+                ("https://rioterm.com/docs/config","https://rioterm.com/docs/default-colors"),
+                ("rio",), ("rio.desktop","com.raphaelamorim.rio.desktop")),
         builtin("foot", "Foot (legacy [colors])", "foot-ini", ("foot/foot.ini",), foot_bindings("colors"),
                 ("https://manpages.debian.org/trixie/foot/foot.ini.5.en.html",),
                 ("foot",), ("foot.desktop", "foot-server.desktop")),
@@ -294,6 +299,12 @@ def color_map(doc, mode):
 
 
 def edit(spec, data, colors):
+    if spec["id"]=="rio":
+        text,_=fmt.decode(data)
+        tree=fmt.parse("toml",text)
+        need(not os.environ.get("RIO_CONFIG_HOME"),"Rio custom RIO_CONFIG_HOME is set; automatic config selection refused.")
+        need("theme" not in tree and "adaptive-theme" not in tree and "platform" not in tree and
+             "platforms" not in tree,"Rio theme/adaptive/platform override detected; retain existing appearance or select manually.")
     if spec["parser"]=="foot-ini":
         text,_=fmt.decode(data)
         tree=fmt.parse("foot-ini",text)

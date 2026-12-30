@@ -41,7 +41,7 @@
         "layout": "bottom",
         "shape": "pixel",
         "radius": 0,
-        "size": 72,
+        "size": 56,
         "border": 3,
         "spacing": 8,
         "opacity": 0.96,
@@ -53,13 +53,12 @@
         }
       },
       "assets": {
-        "frame": "assets/wy-frame-day.png",
-        "icon": "assets/wy-compass.png"
+        "background": "assets/wy-frame-day.png"
       },
       "variants": {
         "night": {
           "assets": {
-            "frame": "assets/wy-frame-night.png"
+            "background": "assets/wy-frame-night.png"
           },
           "style": {
             "colors": {

@@ -1,0 +1,89 @@
+{
+  "bytes": 443853,
+  "components": [
+    "apps",
+    "bars",
+    "chrome",
+    "desktop",
+    "finder",
+    "items",
+    "terminal"
+  ],
+  "contrast": {
+    "editor": {
+      "dark": 9.07,
+      "light": 7.01
+    },
+    "general": {
+      "dark": 9.07,
+      "light": 7.01
+    },
+    "reading": {
+      "dark": 9.07,
+      "light": 7.01
+    },
+    "terminal": {
+      "dark": 9.07,
+      "light": 7.01
+    }
+  },
+  "format": "scene.pack/3",
+  "installed": false,
+  "not_included": [
+    "boot",
+    "greeter",
+    "lock",
+    "entry",
+    "arbitrary-app-interiors"
+  ],
+  "pack": "garden.scenepack",
+  "preview": "artwork-preview.jpg",
+  "preview_kind": "composed artwork from exact source files; not a running desktop",
+  "recipe": {
+    "accent": null,
+    "format": "scene.creator/1",
+    "name": "Paper Garden",
+    "seed": 1,
+    "style": "garden"
+  },
+  "sha256": "8a2dc02b09f84fe2b001b2ea8202e8261be2c301567c32c0ae10a5119beb2374",
+  "v4_assets": 18,
+  "v4_components": [
+    "app-icons",
+    "control-center",
+    "desktop",
+    "dock",
+    "file-manager",
+    "greeter",
+    "launcher",
+    "lock",
+    "notification",
+    "panel",
+    "terminal",
+    "toolkit",
+    "window"
+  ],
+  "v4_coverage": {
+    "greeter": "static preview data only",
+    "host_activation": "not performed",
+    "lock": "static preview data only"
+  },
+  "v4_original_phase_art": true,
+  "v4_pack": "garden-v4.scenepack",
+  "v4_projection_loss": [
+    "app-icons",
+    "control-center",
+    "desktop",
+    "dock",
+    "file-manager",
+    "greeter",
+    "launcher",
+    "lock",
+    "notification",
+    "panel",
+    "terminal",
+    "toolkit",
+    "window"
+  ],
+  "v4_sha256": "4ea29094e023d158bcd6da4836a394992eeae5ab8476a34d84592ff4e84556eb"
+}

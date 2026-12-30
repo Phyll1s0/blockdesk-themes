@@ -1,0 +1,89 @@
+{
+  "bytes": 707683,
+  "components": [
+    "apps",
+    "bars",
+    "chrome",
+    "desktop",
+    "finder",
+    "items",
+    "terminal"
+  ],
+  "contrast": {
+    "editor": {
+      "dark": 11.3,
+      "light": 9.23
+    },
+    "general": {
+      "dark": 11.3,
+      "light": 9.23
+    },
+    "reading": {
+      "dark": 11.3,
+      "light": 9.23
+    },
+    "terminal": {
+      "dark": 11.3,
+      "light": 9.23
+    }
+  },
+  "format": "scene.pack/3",
+  "installed": false,
+  "not_included": [
+    "boot",
+    "greeter",
+    "lock",
+    "entry",
+    "arbitrary-app-interiors"
+  ],
+  "pack": "orbit.scenepack",
+  "preview": "artwork-preview.jpg",
+  "preview_kind": "composed artwork from exact source files; not a running desktop",
+  "recipe": {
+    "accent": null,
+    "format": "scene.creator/1",
+    "name": "Orbit Observatory",
+    "seed": 1,
+    "style": "orbit"
+  },
+  "sha256": "a068e55b120e8020493e46d9283ee224d14463ba818dc5473ccca1329f0fb5b0",
+  "v4_assets": 18,
+  "v4_components": [
+    "app-icons",
+    "control-center",
+    "desktop",
+    "dock",
+    "file-manager",
+    "greeter",
+    "launcher",
+    "lock",
+    "notification",
+    "panel",
+    "terminal",
+    "toolkit",
+    "window"
+  ],
+  "v4_coverage": {
+    "greeter": "static preview data only",
+    "host_activation": "not performed",
+    "lock": "static preview data only"
+  },
+  "v4_original_phase_art": true,
+  "v4_pack": "orbit-v4.scenepack",
+  "v4_projection_loss": [
+    "app-icons",
+    "control-center",
+    "desktop",
+    "dock",
+    "file-manager",
+    "greeter",
+    "launcher",
+    "lock",
+    "notification",
+    "panel",
+    "terminal",
+    "toolkit",
+    "window"
+  ],
+  "v4_sha256": "ea300ce02855dc92fe46be40fb0199b74e0679a65bb7dad96d77d839997a5c32"
+}

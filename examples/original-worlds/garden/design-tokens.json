@@ -1,0 +1,40 @@
+{
+  "font": "serif",
+  "format": "scene.creator.tokens/1",
+  "icon": "medallion",
+  "material": "layered paper",
+  "motif": "ink hills / reed leaves / moon gate",
+  "motion": "subtle",
+  "phases": {
+    "dawn": {
+      "accent": "#496C58",
+      "base": "#BFBFB4",
+      "ink": "#374D3F",
+      "signal": "#92543E",
+      "surface": "#B5BDAC"
+    },
+    "day": {
+      "accent": "#305F51",
+      "base": "#F4EDDF",
+      "ink": "#374D3F",
+      "signal": "#984D37",
+      "surface": "#E1E3CF"
+    },
+    "dusk": {
+      "accent": "#B8CBB2",
+      "base": "#626E69",
+      "ink": "#EEF1DA",
+      "signal": "#E4BDAC",
+      "surface": "#5F7166"
+    },
+    "night": {
+      "accent": "#C1D5A1",
+      "base": "#172C2C",
+      "ink": "#EEF1DA",
+      "signal": "#ECA884",
+      "surface": "#28453D"
+    }
+  },
+  "radius": 20,
+  "shape": "rounded"
+}

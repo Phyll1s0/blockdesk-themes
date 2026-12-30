@@ -1,0 +1,40 @@
+{
+  "font": "serif",
+  "format": "scene.creator.tokens/1",
+  "icon": "stepped",
+  "material": "brass and stained glass",
+  "motif": "sunburst / stepped arches / glasswork",
+  "motion": "none",
+  "phases": {
+    "dawn": {
+      "accent": "#755334",
+      "base": "#C1B5A7",
+      "ink": "#3E2D27",
+      "signal": "#7C4E4A",
+      "surface": "#BCA990"
+    },
+    "day": {
+      "accent": "#74482D",
+      "base": "#F2E6D0",
+      "ink": "#3E2D27",
+      "signal": "#77473D",
+      "surface": "#E2CFAB"
+    },
+    "dusk": {
+      "accent": "#D7BF9D",
+      "base": "#6B6060",
+      "ink": "#FFF0DB",
+      "signal": "#E0BBBC",
+      "surface": "#7A6761"
+    },
+    "night": {
+      "accent": "#E6C17C",
+      "base": "#251B27",
+      "ink": "#FFF0DB",
+      "signal": "#F2A8B0",
+      "surface": "#45323B"
+    }
+  },
+  "radius": 2,
+  "shape": "rectangle"
+}

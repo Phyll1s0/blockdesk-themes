@@ -1,5 +1,7 @@
 # 景匣 ScenePack
 
+> 新实验分支 [SkinPack Next](docs/SKINPACK-NEXT.md)：可扩展 v4 包格式、三套原创世界生成、一键原生预览及受控应用适配。旧 Mac 1.7 仍用 v3。
+
 > Linux 实验分支：新增四时相原生 Qt 预览、按时间驱动的 Plasma/登录背景组件和独立 Wayland 桌面原型（headless 真合成器 CI 通过；实体图形会话待验证）。保留 GNOME 静态、通用应用适配和主题导出。[Linux 使用说明](linux/README.md) · [World Session](linux/WORLD_SESSION.md) · [四时相 demo](linux/demo/Blockwild-Clock-Contact-Sheet.jpg)。以下是完整 macOS 1.7 版本。
 
 [下载景匣 1.7.0 · Apple 芯片](https://github.com/Phyll1s0/scene-pack/releases/download/v1.7.0/ScenePack-Mac-arm64.zip) · [试用潮汐电台](https://github.com/Phyll1s0/scene-pack/releases/download/v1.7.0/Tidal-Radio.scenepack) · [离线演示](https://github.com/Phyll1s0/scene-pack/releases/download/v1.7.0/Tidal-Radio.html) · [下载创作 Skill](https://github.com/Phyll1s0/scene-pack/releases/download/v1.7.0/scene-pack.zip)
