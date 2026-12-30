@@ -1,4 +1,4 @@
 interface:
   display_name: "景匣 ScenePack"
-  short_description: "让上下栏、文件图标和应用配色呼应画面，按需制作可分享的 Mac 主题"
-  default_prompt: "用 $scene-pack 看看我的画面，为它设计一套日夜桌面、上沿淡纹和 Dock。先做通用外观，再按需要细调常用软件，交付能预览和直接导入的主题包。"
+  short_description: "把原创风格或画面做成跨组件、可直接导入的主题包"
+  default_prompt: "用 $scene-pack 将我的想法做成统一的桌面世界，先验证通用包、预览与组件覆盖，再按实际系统能力启用；导入时不依赖 AI。"

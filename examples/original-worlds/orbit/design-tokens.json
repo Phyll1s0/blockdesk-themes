@@ -1,0 +1,40 @@
+{
+  "font": "mono",
+  "format": "scene.creator.tokens/1",
+  "icon": "rounded-square",
+  "material": "machined enamel",
+  "motif": "rings / telemetry / orbital survey",
+  "motion": "subtle",
+  "phases": {
+    "dawn": {
+      "accent": "#2A6D75",
+      "base": "#B4BFC3",
+      "ink": "#183D47",
+      "signal": "#96532E",
+      "surface": "#ABBDC4"
+    },
+    "day": {
+      "accent": "#125968",
+      "base": "#E8F2F2",
+      "ink": "#183D47",
+      "signal": "#954520",
+      "surface": "#D6E8EA"
+    },
+    "dusk": {
+      "accent": "#A1D3D1",
+      "base": "#596572",
+      "ink": "#E9F6F8",
+      "signal": "#E8C2A6",
+      "surface": "#5F7282"
+    },
+    "night": {
+      "accent": "#8BE5D8",
+      "base": "#101D30",
+      "ink": "#E9F6F8",
+      "signal": "#F5B378",
+      "surface": "#21354D"
+    }
+  },
+  "radius": 7,
+  "shape": "rectangle"
+}

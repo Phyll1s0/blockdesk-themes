@@ -1,0 +1,89 @@
+{
+  "bytes": 380688,
+  "components": [
+    "apps",
+    "bars",
+    "chrome",
+    "desktop",
+    "finder",
+    "items",
+    "terminal"
+  ],
+  "contrast": {
+    "editor": {
+      "dark": 10.57,
+      "light": 8.54
+    },
+    "general": {
+      "dark": 10.57,
+      "light": 8.54
+    },
+    "reading": {
+      "dark": 10.57,
+      "light": 8.54
+    },
+    "terminal": {
+      "dark": 10.57,
+      "light": 8.54
+    }
+  },
+  "format": "scene.pack/3",
+  "installed": false,
+  "not_included": [
+    "boot",
+    "greeter",
+    "lock",
+    "entry",
+    "arbitrary-app-interiors"
+  ],
+  "pack": "atelier.scenepack",
+  "preview": "artwork-preview.jpg",
+  "preview_kind": "composed artwork from exact source files; not a running desktop",
+  "recipe": {
+    "accent": null,
+    "format": "scene.creator/1",
+    "name": "Brass Atelier",
+    "seed": 1,
+    "style": "atelier"
+  },
+  "sha256": "16fdaa0f485e802c5013fe4e6ace05b42ac41f6625f8dbe1af25090175382687",
+  "v4_assets": 18,
+  "v4_components": [
+    "app-icons",
+    "control-center",
+    "desktop",
+    "dock",
+    "file-manager",
+    "greeter",
+    "launcher",
+    "lock",
+    "notification",
+    "panel",
+    "terminal",
+    "toolkit",
+    "window"
+  ],
+  "v4_coverage": {
+    "greeter": "static preview data only",
+    "host_activation": "not performed",
+    "lock": "static preview data only"
+  },
+  "v4_original_phase_art": true,
+  "v4_pack": "atelier-v4.scenepack",
+  "v4_projection_loss": [
+    "app-icons",
+    "control-center",
+    "desktop",
+    "dock",
+    "file-manager",
+    "greeter",
+    "launcher",
+    "lock",
+    "notification",
+    "panel",
+    "terminal",
+    "toolkit",
+    "window"
+  ],
+  "v4_sha256": "13e5f0b6370931d4f16eca04906c58354ac7a1fa119eacf34dfdcb7bd37e2cbb"
+}
