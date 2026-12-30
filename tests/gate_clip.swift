@@ -54,6 +54,8 @@ import MetalKit
             let cfg=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.bgra8Unorm,width:128,height:80,mipmapped:false)
             cfg.usage=[.renderTarget,.shaderRead];cfg.storageMode = .shared
             let canvas=renderer.device.makeTexture(descriptor:cfg)!
+            guard let still=film.opening else{fatalError("Missing opaque opening still")}
+            precondition(still.width<=1920 && still.height<=1080 && still.alphaInfo == .noneSkipLast)
             var colors=Set<Data>(),pts=Set<Double>()
             for index in 0...32{
                 let t=Double(index)/32
@@ -62,7 +64,10 @@ import MetalKit
                 precondition(renderer.draw(canvas,t,frame:frame))
                 var pixels=[UInt8](repeating:0,count:128*80*4)
                 canvas.getBytes(&pixels,bytesPerRow:128*4,from:MTLRegionMake2D(0,0,128,80),mipmapLevel:0)
-                if index==0 || index==32{precondition(pixels.allSatisfy{$0==0})}
+                if index==32{precondition(pixels.allSatisfy{$0==0})}
+                if index<=28{
+                    precondition(stride(from:3,to:pixels.count,by:4).allSatisfy{pixels[$0]==255})
+                }
                 if (3...27).contains(index){
                     precondition(pixels[3]==255)
                     colors.insert(Data(pixels))
@@ -70,7 +75,7 @@ import MetalKit
                 try await Task.sleep(nanoseconds:15_000_000)
             }
             precondition(pts.count>8 && colors.count>2)
-            print("PASS · Metal replay, moving source, transparent ends, sample times",pts.count)
+            print("PASS · Metal replay, opaque opening through 87.5%, transparent ending, sample times",pts.count)
         }
         do{
             try await store.save(source,cut:cut,key:key,expected:first,stillSelected:{false},recycle:recycle)

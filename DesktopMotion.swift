@@ -57,6 +57,8 @@ enum DesktopMotion: String {
         var unlockGate:Bool?
         var gateFrames:Int?
         var gateVideo:Bool?
+        var gateOpeningReady:Bool?
+        var gateFirstFrameMS:Int?
         // Only a running host can attest to the decoded art, as distinct
         // from how many files the importer saved.
         var barLayers,expectedBarLayers:Int?

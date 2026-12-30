@@ -2,6 +2,7 @@ import Foundation
 import AVFoundation
 import CryptoKit
 import Metal
+import VideoToolbox
 
 // The local editor and the explicitly enabled pack component both produce
 // private copies. Playback never follows a URL supplied by a theme.
@@ -317,6 +318,24 @@ final class GateFilm:@unchecked Sendable {
     private let lock=NSLock()
     private var frames:[Frame],filling=false,ended=false
     let url:URL,duration:Double
+    let opening:CGImage?
+    // Retain only a bounded, standalone first frame after releasing a warm
+    // decoder. Do not hold on to a pixel buffer, security scope or video track.
+    private static func still(_ sample:CMSampleBuffer)->CGImage?{
+        guard let buffer=CMSampleBufferGetImageBuffer(sample) else{return nil}
+        var image:CGImage?
+        guard VTCreateCGImageFromCVPixelBuffer(buffer,options:nil,imageOut:&image)==noErr,
+              let image else{return nil}
+        let scale=min(1,1920.0/Double(image.width),1080.0/Double(image.height))
+        let w=max(1,Int((Double(image.width)*scale).rounded()))
+        let h=max(1,Int((Double(image.height)*scale).rounded()))
+        guard let space=CGColorSpace(name:CGColorSpace.sRGB),
+              let context=CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:0,space:space,
+                                    bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue) else{return nil}
+        context.interpolationQuality = .high
+        context.draw(image,in:CGRect(x:0,y:0,width:w,height:h))
+        return context.makeImage()
+    }
     init(url:URL,device:MTLDevice) async throws {
         let read=try await GateReader(url)
         var temp:CVMetalTextureCache?
@@ -325,6 +344,7 @@ final class GateFilm:@unchecked Sendable {
             throw GateClipError("无法读取首帧，已保留当前设置。")
         }
         self.url=url
+        opening=Self.still(sample)
         cache=temp
         reader=read
         duration=read.seconds
