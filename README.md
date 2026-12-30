@@ -1,6 +1,6 @@
 # 景匣 ScenePack
 
-[下载景匣 1.5.0 · Apple 芯片](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.5.0/ScenePack-Mac-arm64.zip) · [创作 Skill](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.5.0/scene-pack.zip) · [潮汐电台主题包](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.5.0/Tidal-Radio.scenepack) · [离线演示](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.5.0/Tidal-Radio.html)
+[下载景匣 1.5.0 · Apple 芯片](https://github.com/Phyll1s0/scene-pack/releases/download/v1.5.0/ScenePack-Mac-arm64.zip) · [创作 Skill](https://github.com/Phyll1s0/scene-pack/releases/download/v1.5.0/scene-pack.zip) · [潮汐电台主题包](https://github.com/Phyll1s0/scene-pack/releases/download/v1.5.0/Tidal-Radio.scenepack) · [离线演示](https://github.com/Phyll1s0/scene-pack/releases/download/v1.5.0/Tidal-Radio.html)
 
 在画面上把一个方框拖到灯塔，选「终端」，这座灯塔就能打开终端。换一套桌面，再切回来，灯塔还在原来的位置，海面上也还是你选的星光。
 
@@ -12,7 +12,7 @@
 
 ## 先试试潮汐电台
 
-下载上面的离线演示，双击 `Tidal-Radio.html`。也可以[下载源码](https://github.com/Phyll1s0/blockdesk-themes/archive/refs/heads/main.zip)，解压后打开 `demo/index.html`。点海边小屋打开访达，点灯塔看终端，点天线看浏览器。按 **D** 切换白天和夜晚，按 **A** 对比纯色背景。网页里的窗口和文件都是示例，可以离线玩。
+下载上面的离线演示，双击 `Tidal-Radio.html`。也可以[下载源码](https://github.com/Phyll1s0/scene-pack/archive/refs/heads/main.zip)，解压后打开 `demo/index.html`。点海边小屋打开访达，点灯塔看终端，点天线看浏览器。按 **D** 切换白天和夜晚，按 **A** 对比纯色背景。网页里的窗口和文件都是示例，可以离线玩。
 
 ![潮汐电台，极光映在海面，灯塔的光束扫过海湾](docs/tidal-radio.gif)
 
@@ -25,8 +25,8 @@
 **从源码安装**　下面的命令还会安装 `scenepack` 命令行工具，并登记卸载时需要检查的文件。升级时请继续使用原来的安装方式。
 
 ```sh
-git clone --depth 1 https://github.com/Phyll1s0/blockdesk-themes.git
-cd blockdesk-themes
+git clone --depth 1 https://github.com/Phyll1s0/scene-pack.git
+cd scene-pack
 bash install.sh
 ~/.local/bin/scenepack demo
 ```

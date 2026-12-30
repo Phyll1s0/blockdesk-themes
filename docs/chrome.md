@@ -53,6 +53,6 @@ python3 skills/blockdesk-theme/scripts/theme.py chrome Sixth.blockskin my-chrome
 
 ## 旧版示例
 
-[茶楼与日蚀 v0.10.0](https://github.com/Phyll1s0/blockdesk-themes/releases/tag/v0.10.0) 的独立 Chrome 包解压后，可以打开 `newtab/index.html` 预览。
+[茶楼与日蚀 v0.10.0](https://github.com/Phyll1s0/scene-pack/releases/tag/v0.10.0) 的独立 Chrome 包解压后，可以打开 `newtab/index.html` 预览。
 
 ![茶楼与日蚀](scenes.png)
