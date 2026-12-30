@@ -17,7 +17,12 @@ def verify_bundle(path):
     subprocess.run(['/usr/bin/codesign', '--verify', '--strict', '--deep', path], check=True)
 
 
-def inspect_targets(keys):
+def check_destination(target):
+    parent = next(p for p in target.parents if p.exists())
+    need(parent.is_dir() and os.access(parent, os.W_OK), f'没有写入权限，请检查 {parent}')
+
+
+def inspect_targets(keys, *, defer_access=False):
     recorded = uninstall.installed()
     previous = {}
     for key in keys:
@@ -36,10 +41,30 @@ def inspect_targets(keys):
             else:
                 need((target / 'scripts/compat/scripts/theme.py').is_file(),
                      f'无法识别旧技能，请先移开 {target}')
-        parent = next(p for p in target.parents if p.exists())
-        need(parent.is_dir() and os.access(parent, os.W_OK), f'没有写入权限，请检查 {parent}')
+        if not defer_access or old is None or key not in recorded:
+            check_destination(target)
         previous[key] = old
     return previous
+
+
+def changed_sources(sources, previous):
+    """Keep verified, already managed files in place. Do not infer identity from a version."""
+    recorded = uninstall.installed()
+    changes = {}
+    for key, src in sources.items():
+        dest, old = uninstall.TARGETS[key], previous[key]
+        uninstall._no_links(dest)
+        if old is not None:
+            need(uninstall.signature(key) == old, f'构建期间文件有变，保留 {dest}')
+            if recorded.get(key) == old and uninstall.signature(key, src) == old:
+                if key in uninstall.BUNDLES:
+                    verify_bundle(dest)
+                continue
+        else:
+            need(not os.path.lexists(dest), f'目标位置已被占用 {dest}')
+        check_destination(dest)
+        changes[key] = src
+    return changes
 
 
 def install(sources, previous, trash=uninstall._trash):
@@ -105,9 +130,9 @@ def main():
     need(int(version.split('.')[0]) >= 14, '需要 macOS 14 或更新版本。')
     uninstall._safe_state()
     keys = ['app', 'cli'] + (['skill'] if args.with_skill else [])
-    previous = inspect_targets(keys)
+    previous = inspect_targets(keys, defer_access=True)
     for key, digest in previous.items():
-        print('更新，旧版移到废纸篓' if digest else '安装', uninstall.TARGETS[key], flush=True)
+        print('检查更新' if digest else '安装', uninstall.TARGETS[key], flush=True)
     legacy = uninstall.TARGETS['workshop']
     old_host = inspect_targets(['workshop'])['workshop'] if os.path.lexists(legacy) else None
     if old_host:
@@ -119,13 +144,21 @@ def main():
         subprocess.run(['/bin/bash', ROOT / 'pack/build.sh', out], cwd=ROOT, check=True)
         sources = {k: out / uninstall.TARGETS[k].name for k in keys}
         sources['cli'] = ROOT / 'scripts/scenepack'
+        verify_bundle(sources['app'])
+        changes = changed_sources(sources, previous)
+        if not old_host and 'app' not in changes:
+            if not changes:
+                print('所选组件都已是当前版本，无需重新安装。')
+                return
+            install(changes, previous)
+            print('已更新 ' + '、'.join(uninstall.TARGETS[k].name for k in changes) + '。景匣和桌面保持原样。')
+            return
         if subprocess.run(['/usr/bin/pgrep', '-u', str(os.getuid()), '-f',
                            r'^/Applications/景匣\.app/Contents/MacOS/Scene( |$)'],
                           stdout=subprocess.DEVNULL).returncode == 0:
             raise ValueError('景匣仍在运行，请退出后再更新。')
         helper = Path('Contents/Helpers/SceneDesktop.app/Contents/MacOS/Workshop')
         host = sources['app'] / helper
-        verify_bundle(sources['app'])
         if old_host:
             status = subprocess.check_output([legacy / 'Contents/MacOS/Workshop', '--status'], text=True, timeout=10)
             need('Login enabled' not in status and 'Login requiresApproval' not in status,
@@ -136,7 +169,8 @@ def main():
         if running:
             subprocess.run([host, '--quit-and-restore'], check=True, timeout=20)
         try:
-            install(sources, previous)
+            if changes:
+                install(changes, previous)
             if old_host:
                 need(uninstall.signature('workshop') == old_host, '旧版桌面已被修改，已保留。')
                 uninstall._trash(legacy)
