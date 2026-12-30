@@ -1,0 +1,245 @@
+{
+  "format": "scene.pack/4",
+  "id": "blockwild-wayfarer-v4",
+  "name": "Blockwild · Wayfarer V4",
+  "version": "1.0.0",
+  "author": "ScenePack",
+  "license": "MIT",
+  "base": "base.scenepack",
+  "phases": {
+    "dawn": "05:30",
+    "day": "08:00",
+    "dusk": "17:00",
+    "night": "20:00"
+  },
+  "components": {
+    "desktop": {
+      "style": {
+        "motion": "subtle",
+        "colors": {
+          "background": "base",
+          "foreground": "ink"
+        }
+      }
+    },
+    "panel": {
+      "style": {
+        "layout": "top",
+        "shape": "pixel",
+        "size": 32,
+        "border": 2,
+        "spacing": 6,
+        "colors": {
+          "background": "base",
+          "foreground": "ink",
+          "indicator": "accent"
+        }
+      }
+    },
+    "dock": {
+      "style": {
+        "layout": "bottom",
+        "shape": "pixel",
+        "radius": 0,
+        "size": 72,
+        "border": 3,
+        "spacing": 8,
+        "opacity": 0.96,
+        "colors": {
+          "background": "surface",
+          "foreground": "ink",
+          "border": "accent",
+          "indicator": "signal"
+        }
+      },
+      "assets": {
+        "frame": "assets/wy-frame-day.png",
+        "icon": "assets/wy-compass.png"
+      },
+      "variants": {
+        "night": {
+          "assets": {
+            "frame": "assets/wy-frame-night.png"
+          },
+          "style": {
+            "colors": {
+              "border": "signal"
+            }
+          }
+        }
+      }
+    },
+    "launcher": {
+      "style": {
+        "layout": "grid",
+        "shape": "pixel",
+        "radius": 0,
+        "border": 2,
+        "spacing": 12,
+        "font": "pixel",
+        "colors": {
+          "background": "surface",
+          "foreground": "ink",
+          "border": "accent"
+        }
+      },
+      "assets": {
+        "frame": "assets/wy-frame-day.png",
+        "icon": "assets/wy-compass.png"
+      },
+      "variants": {
+        "night": {
+          "assets": {
+            "frame": "assets/wy-frame-night.png"
+          }
+        }
+      }
+    },
+    "notification": {
+      "style": {
+        "shape": "pixel",
+        "border": 2,
+        "spacing": 8,
+        "motion": "subtle",
+        "colors": {
+          "background": "surface",
+          "foreground": "ink",
+          "accent": "#EAAD50"
+        }
+      },
+      "assets": {
+        "frame": "assets/wy-frame-day.png"
+      },
+      "variants": {
+        "night": {
+          "assets": {
+            "frame": "assets/wy-frame-night.png"
+          }
+        }
+      }
+    },
+    "control-center": {
+      "style": {
+        "layout": "grid",
+        "shape": "pixel",
+        "spacing": 10,
+        "border": 2,
+        "colors": {
+          "background": "surface",
+          "foreground": "ink",
+          "accent": "signal"
+        }
+      },
+      "assets": {
+        "icon": "assets/wy-compass.png"
+      }
+    },
+    "window": {
+      "style": {
+        "shape": "pixel",
+        "border": 3,
+        "spacing": 6,
+        "colors": {
+          "border": "accent",
+          "foreground": "ink",
+          "background": "surface",
+          "indicator": "signal"
+        }
+      }
+    },
+    "file-manager": {
+      "style": {
+        "layout": "grid",
+        "font": "system",
+        "colors": {
+          "background": "base",
+          "foreground": "ink",
+          "accent": "accent"
+        }
+      },
+      "assets": {
+        "icon": "assets/wy-compass.png"
+      }
+    },
+    "terminal": {
+      "style": {
+        "font": "mono",
+        "shape": "pixel",
+        "colors": {
+          "background": "base",
+          "foreground": "ink",
+          "accent": "signal"
+        }
+      }
+    },
+    "greeter": {
+      "style": {
+        "layout": "center",
+        "motion": "subtle",
+        "colors": {
+          "background": "base",
+          "foreground": "ink"
+        }
+      },
+      "assets": {
+        "thumbnail": "assets/wy-compass.png"
+      }
+    },
+    "lock": {
+      "style": {
+        "layout": "center",
+        "motion": "subtle",
+        "colors": {
+          "background": "base",
+          "foreground": "ink"
+        }
+      }
+    },
+    "boot": {
+      "style": {
+        "layout": "center",
+        "motion": "none",
+        "colors": {
+          "background": "base",
+          "foreground": "ink"
+        }
+      },
+      "assets": {
+        "icon": "assets/wy-compass.png"
+      }
+    },
+    "entry": {
+      "style": {
+        "layout": "center",
+        "motion": "subtle",
+        "colors": {
+          "background": "base",
+          "foreground": "ink"
+        }
+      }
+    },
+    "app-icons": {
+      "style": {
+        "shape": "pixel",
+        "size": 64
+      },
+      "assets": {
+        "thumbnail": "assets/wy-compass.png"
+      }
+    },
+    "toolkit": {
+      "style": {
+        "shape": "pixel",
+        "radius": 0,
+        "border": 2,
+        "spacing": 6,
+        "font": "system",
+        "colors": {
+          "background": "surface",
+          "foreground": "ink",
+          "accent": "accent"
+        }
+      }
+    }
+  }
+}
