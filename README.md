@@ -1,18 +1,16 @@
 # 景匣 ScenePack
 
-[下载景匣 1.5.0 · Apple 芯片](https://github.com/Phyll1s0/scene-pack/releases/download/v1.5.0/ScenePack-Mac-arm64.zip) · [创作 Skill](https://github.com/Phyll1s0/scene-pack/releases/download/v1.5.0/scene-pack.zip) · [潮汐电台主题包](https://github.com/Phyll1s0/scene-pack/releases/download/v1.5.0/Tidal-Radio.scenepack) · [离线演示](https://github.com/Phyll1s0/scene-pack/releases/download/v1.5.0/Tidal-Radio.html)
+[下载景匣 1.6.0 · Apple 芯片](https://github.com/Phyll1s0/scene-pack/releases/download/v1.6.0/ScenePack-Mac-arm64.zip) · [创作 Skill](https://github.com/Phyll1s0/scene-pack/releases/download/v1.6.0/scene-pack.zip) · [潮汐电台主题包](https://github.com/Phyll1s0/scene-pack/releases/download/v1.6.0/Tidal-Radio.scenepack) · [离线演示](https://github.com/Phyll1s0/scene-pack/releases/download/v1.6.0/Tidal-Radio.html)
 
-在画面上把一个方框拖到灯塔，选「终端」，这座灯塔就能打开终端。换一套桌面，再切回来，灯塔还在原来的位置，海面上也还是你选的星光。
+把一张海湾夜景放到桌面，点灯塔打开终端，再把海水的青色用到编辑器和聊天窗口。景匣会记住每套主题上次选了什么。想换一套，点卡片上的「启用」。想回到原来的 Mac，点右上角的「恢复原貌」。
 
-景匣是一个 Mac 应用。打开 `.scenepack`，就能预览桌面、Dock、访达、终端、Chrome 和锁屏动画。只喜欢访达的背景，就只勾访达。
+![景匣首页，打开主题包、恢复原貌和我的主题](docs/home.png)
 
-![景匣首页，潮汐电台的海湾夜景和三张预览卡片](docs/home.png)
-
-[安装景匣](#安装景匣) · [编辑桌面](#编辑桌面) · [自动化与锁屏](#自动化与锁屏) · [枫丹演示模板](examples/fontaine/README.md) · [撤销和卸载](#撤销和卸载) · [设计笔记](docs/research.md)
+[安装景匣](#安装景匣) · [切换主题](#切换主题) · [应用配色](#应用配色) · [分享主题](#分享主题) · [编辑桌面](#编辑桌面) · [自动化与锁屏](#自动化与锁屏) · [撤销和卸载](#撤销和卸载)
 
 ## 先试试潮汐电台
 
-下载上面的离线演示，双击 `Tidal-Radio.html`。也可以[下载源码](https://github.com/Phyll1s0/scene-pack/archive/refs/heads/main.zip)，解压后打开 `demo/index.html`。点海边小屋打开访达，点灯塔看终端，点天线看浏览器。按 **D** 切换白天和夜晚，按 **A** 对比纯色背景。网页里的窗口和文件都是示例，可以离线玩。
+下载上面的离线演示，双击 `Tidal-Radio.html`。也可以[下载源码](https://github.com/Phyll1s0/scene-pack/archive/refs/heads/main.zip)，解压后打开 `demo/index.html`。点海边小屋打开访达，点灯塔看终端，点天线看浏览器。按 **D** 切换白天和夜晚，按 **A** 对比纯色背景。点底部的「配色」，看看同一套颜色在聊天、代码和阅读里有什么区别。网页用的是示例数据，不会更改这台 Mac。离线演示里还能直接下载配色包。
 
 ![潮汐电台，极光映在海面，灯塔的光束扫过海湾](docs/tidal-radio.gif)
 
@@ -31,12 +29,54 @@ bash install.sh
 ~/.local/bin/scenepack demo
 ```
 
-最后一行打开潮汐电台的预览。右上角的日月按钮只切换预览。选好要改的项目，再点「导入所选」。景匣自带桌面和 Dock，平时打开「应用程序」里的「景匣」就行。
+最后一行打开潮汐电台的预览。右上角的日月按钮只切换预览。选好要改的项目，再点「应用所选」。景匣自带桌面和 Dock，平时打开「应用程序」里的「景匣」就行。
 
 - 想让 Codex 帮你做主题，安装命令改用 `bash install.sh --with-skill`。
 - 想先看安装位置，运行 `bash install.sh --dry-run`。请使用普通账户。
 - 升级时在仓库目录执行 `git pull --ff-only`，再运行原安装命令。安装器会编译并核对文件。已登记且内容相同的组件留在原位。只更新 Skill 或命令行时，景匣和桌面可以继续运行。
 - 如果应用本身有变化，请先退出景匣主窗口。安装器会把核验通过的旧版应用移至废纸篓。如果旧版湖畔工坊开启了登录启动，请先关掉该项。
+
+## 切换主题
+
+1. 双击 `.scenepack` 或拖到景匣里。先看效果。点「只收藏」会保存一份本机副本，桌面保持原样。
+2. 勾选要用的组件。选了桌面才会看到两种切换方式。**只改所选** 会留下其他效果。**切换整套** 会在新主题应用成功后，收起旧主题中这次没选的访达、终端、应用配色和系统墙纸效果。
+3. 点「应用所选」。景匣会记住这次的组件和软件，下次在「我的主题」点 **启用** 就能沿用。想改选择就点封面。
+
+**用完了，点首页右上角的「恢复原貌」。** 景匣会关闭自己的桌面和登录启动，恢复系统 Dock，逐项检查访达、终端、应用配色、解锁动画、墙纸和独立屏保。主题、视频和编辑记录都会保留。点「详情」看哪些已经恢复、哪些需要自己处理。锁屏姓名、密码验证和屏保时间保持原样。
+
+在 Chrome 里启用的扩展和主题，以及自己粘贴到 Codex、Slack 的配色，需要在原软件里切回。景匣不会接管这些软件的账户或修改浏览器内部文件。
+
+## 应用配色
+
+打开一套主题，点「应用配色」。先试试 **从画面取色**，再切换浅色和深色。点色块改颜色，点色号复制。想让代码窗口再暗一点，就在「代码」里改底色，聊天和阅读还能沿用原来的颜色。
+
+![应用配色，可以切换日夜、预览窗口描边并选择要改的软件](docs/app-colors.png)
+
+| 想改哪里 | 在景匣里怎么做 |
+| --- | --- |
+| 微信、飞书等普通窗口 | 勾选「窗口描边」，给前台窗口加一圈主题色。随景匣桌面运行，贴边或全屏时隐藏。聊天气泡、消息内容保持原样。 |
+| VS Code、Cursor、Windsurf、VSCodium、Antigravity | 单独勾选要改的编辑器，选明暗模式。景匣只添加缺少的配色，保留已有设置和注释。切换明暗需要重新应用。 |
+| Codex、Slack | 点「复制浅色」或「复制深色」，在对应软件的外观设置中导入。建议先保存自己的配色。 |
+| iTerm2、Typora、Ghostty、Zed | 在「本机应用」勾选后，景匣生成两套主题文件。在对应应用里选择 ScenePack Light 或 Dark。 |
+| Obsidian、其他自定义工具 | 可以导出 Obsidian 片段，或用「通用色板」生成 CSS 变量和 JSON 文件。 |
+
+点「查看路径」可以核对写入位置。回到预览后点「应用所选」才会写入。手动复制配色只会更新剪贴板。详见[每个应用怎么用](skills/scene-pack/references/applications.md)。
+
+## 分享主题
+
+打开主题包，点「另存主题」。文件会保存在你选的位置。接收者在自己的景匣里决定要适配哪些软件。下面三份文件来自同一个潮汐电台主题。
+
+| 下载示例 | 大小 | 带走什么 |
+| --- | ---: | --- |
+| [只分享配色](https://github.com/Phyll1s0/scene-pack/releases/download/v1.6.0/Tidal-Radio-Colors.scenepack) | 1,313 字节 | 日夜色板和代码、终端、阅读的局部调整 |
+| [日常分享](https://github.com/Phyll1s0/scene-pack/releases/download/v1.6.0/Tidal-Radio-Lite.scenepack) | 9.26 MB | 配色、桌面、访达、终端和 Chrome 的图片与设置 |
+| [完整主题](https://github.com/Phyll1s0/scene-pack/releases/download/v1.6.0/Tidal-Radio.scenepack) | 11.24 MB | 再加上包内的无声锁屏视频 |
+
+另存时可以勾选带上本机保存的热点、动效和 Dock 编辑。想让整套颜色更统一，还可以勾选让桌面、终端和 Chrome 沿用深色色板。这两个选项默认关闭。
+
+![另存主题，可选只分享配色、日常分享或完整主题](docs/share.png)
+
+景匣 1.6 可以直接打开 v1 旧包。用「另存主题」升级成 v2，文件后缀仍是 `.scenepack`。新包需要景匣 1.6 或更新版本。软件适配代码、个人应用列表和授权记录都留在本机。另存前请检查素材是否适合分享。
 
 ## 编辑桌面
 
@@ -85,7 +125,7 @@ bash install.sh
 
 **想让桌面每次登录都回来？** 在景匣首页点「自动化与锁屏」，开启 **登录后自动启动**。下次登录 Mac，景匣会载入上次使用的桌面和 Dock，管理窗口保持关闭。若显示「等待 macOS 确认」，点「去确认」，在系统设置里允许景匣桌面，回到景匣核对开关。
 
-关闭这个开关只影响以后的登录。想现在就恢复系统 Dock，点首页的「停止桌面」。这个开关和桌面菜单共用同一个登录项。换主题不会改变你的选择。
+关闭这个开关只影响以后的登录。想现在就恢复系统 Dock，点「更多 → 仅停止桌面」。这个开关和桌面菜单共用同一个登录项。换主题不会改变你的选择。
 
 **装主题要输 Mac 密码吗？** 在 macOS 27 上播放桌面、切换锁屏动画和解锁开门都不需要管理员密码或完全磁盘访问。选中桌面后按导入提示确认，景匣可以自动启动桌面、载入它的设置。运行时默认隐藏系统 Dock。
 
@@ -106,13 +146,15 @@ bash install.sh
 
 ## 撤销和卸载
 
-只想换回上一套，点首页的「撤销最近一次」。想从头开始，点「还原所有主题」。要连景匣一起移除，点「卸载景匣」，先看清单，再确认。
+只想停用就点「恢复原貌」。要撤回最后一批改动，点「撤销最近一次」。要逐批撤回并清理记录，选「更多 → 清理主题导入记录」。移除应用请选「更多 → 卸载景匣」，先看清单，再确认。
 
 安装器登记过的应用、命令、可选 Skill 和已核验的备份会移到废纸篓。遇到后改的文件、未知内容或尚未恢复的 Dock，景匣会保留相关资料并说明情况。个人主题源文件和另装的屏保不在清理范围内。**请先在 Chrome 移除景匣扩展并恢复原主题**，用过景匣屏保的用户也请先在系统设置里另选一款。
 
-命令行可先查看卸载范围。下面三行按需选一行。完整卸载前先退出景匣主窗口。
+命令行也能随时停用。以下命令按需单独执行，完整卸载前先退出景匣主窗口。
 
 ```sh
+~/.local/bin/scenepack off --dry-run
+~/.local/bin/scenepack off
 ~/.local/bin/scenepack uninstall --dry-run
 ~/.local/bin/scenepack uninstall --yes --themes-only
 ~/.local/bin/scenepack uninstall --yes
@@ -122,17 +164,20 @@ bash install.sh
 
 装好 [scene-pack Skill](skills/scene-pack/SKILL.md) 后，在新的 Codex 会话里告诉它你想要什么。
 
-> 用 $scene-pack 做一套海边夜市。白天访达用浅色遮阳棚，晚上用深蓝海面，把招牌留在窗口边角。先给我看日夜对照，再打成一个包，先不安装。
+> 用 $scene-pack 做一套海边夜市。白天访达用浅色遮阳棚，晚上用深蓝海面，把招牌留在窗口边角。先给我看日夜对照。给 VS Code 和 Codex 配好颜色，另存一份方便分享的小包，先不安装。
 
-也可以自己打包。下面的命令用仓库里的两张图做一份访达主题，最后一步只看导入计划。
+如果你没说常用软件，Skill 会先做通用版，按需问一次想重点做哪些应用。只要配色或已经选好软件时，就直接做。
+
+也可以自己打包。下面的命令先用一个颜色做小包，再用仓库里的两张图做一份访达主题，最后一步只看导入计划。
 
 ```sh
+~/.local/bin/scenepack design dusk.scenepack --id dusk --name 暮色 --accent '#318E9C'
 ~/.local/bin/scenepack create bay.scenepack --id bay --name 海湾 \
-  --finder demo/art/finder-day.png --finder-dark demo/art/finder.png
+  --finder demo/art/finder-day.png --finder-dark demo/art/finder.png --apps demo/harbor/palette.json
 ~/.local/bin/scenepack plan bay.scenepack
 ```
 
-[枫丹示例](examples/fontaine/README.md)演示了如何用自己的素材制作带热点的桌面、分时屏保和离线自动导览。仓库提供配色、热点和构建工具。游戏画面和录屏请自备。
+[下载枫丹配色](https://github.com/Phyll1s0/scene-pack/releases/download/v1.6.0/Fontaine-Colors.scenepack)可以直接试用湖水青和灯光金两套日夜配色。[枫丹示例](examples/fontaine/README.md)演示了如何用自己的素材制作带热点的桌面、分时屏保和离线自动导览。仓库提供配色、热点和构建工具。游戏画面和录屏请自备。
 
 ## 构建与检查
 
@@ -140,7 +185,8 @@ bash install.sh
 bash pack/build.sh .build/importer
 python3 -B demo/build_preview.py .build/Tidal-Radio.html
 bash demo/build.sh .build/tidal-radio
-python3 -I -B -m unittest discover -s tests -p 'scene_*.py'
+SCENEPACK_TEST_MOV="$PWD/demo/art/lock.mov" SCENEPACK_TEST_SKILL="$PWD/.build/importer/scene-pack" python3 -B -m unittest discover -s tests -p 'scene_*.py'
+bash tests/app_studio.sh .build/importer/景匣.app
 bash tests/motion.sh
 bash tests/studio.sh
 bash tests/gate_clip.sh
@@ -148,10 +194,10 @@ bash tests/gate_editor.sh
 bash tests/movie_preview.sh .build/tidal-radio/aerial.mov
 ```
 
-构建时请使用新的输出目录。内置示例含桌面、访达、终端、Chrome 和一段已转码的无声锁屏视频。第三行会从原片重新编码并生成五项主题包，需要硬件 HEVC 编码。只想展示网页时运行第二行即可。
+构建时请使用新的输出目录。内置示例含桌面、访达、终端、Chrome、应用配色和一段已转码的无声锁屏视频。第三行会从原片重新编码并生成六项主题包，需要硬件 HEVC 编码。只想展示网页时运行第二行即可。
 
 主题包使用 ZIP 封装，包含素材、清单和文件摘要。景匣不会运行主题包里的命令。摘要能检测文件损坏，无法证明作者身份，请只导入可信来源的主题。
 
-[导入器说明](pack/README.md) · [主题格式](skills/scene-pack/references/format.md) · [JSON Schema](skills/scene-pack/references/manifest.schema.json) · [海岸绘制代码](demo/harbor/Harbor.swift) · [早期版本](docs/legacy-workshop.md)
+[设计参考与实测](docs/research.md) · [导入器说明](pack/README.md) · [主题格式](skills/scene-pack/references/format.md) · [JSON Schema](skills/scene-pack/references/manifest.schema.json) · [海岸绘制代码](demo/harbor/Harbor.swift) · [早期版本](docs/legacy-workshop.md)
 
 [MIT 许可](LICENSE)适用于本项目可授权的代码、文档和原创潮汐电台素材。第三方角色、商标和应用图标归各自权利人所有。项目与相关游戏官方无关联。

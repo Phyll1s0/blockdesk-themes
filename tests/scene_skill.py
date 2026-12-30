@@ -1,0 +1,86 @@
+"""Exercise the source Skill and optionally its unzipped distribution as a user would."""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ROOT / 'skills/scene-pack'
+
+
+class SkillTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name).resolve()
+        self.roots = [SOURCE]
+        if os.environ.get('SCENEPACK_TEST_SKILL'):
+            self.roots.append(Path(os.environ['SCENEPACK_TEST_SKILL']).resolve())
+
+    def run_cli(self, skill, *args):
+        cli = skill / 'scripts/scene.py'
+        env = dict(os.environ, HOME=str(self.home), CFFIXED_USER_HOME=str(self.home))
+        result = subprocess.run([sys.executable, '-I', '-B', cli, *args], env=env, cwd=self.home,
+                                timeout=90, capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, (result.stdout + result.stderr)[-300:])
+        return json.loads(result.stdout)
+
+    def test_bundled_references_and_prompt(self):
+        for skill in self.roots:
+            for file in [skill / 'SKILL.md', *sorted((skill / 'references').glob('*.md'))]:
+                for ref in re.findall(r'\]\(([^)#\s]+)(?:#[^)]*)?\)', file.read_text(encoding='utf8')):
+                    if '://' not in ref:
+                        self.assertTrue((file.parent / ref).is_file(), (file.name, ref))
+            self.assertIn('$scene-pack',(skill/'agents/openai.yaml').read_text(encoding='utf8'))
+            self.assertIn('通用', (skill / 'SKILL.md').read_text(encoding='utf8'))
+            for name in ['manifest', 'palette']:
+                schema = json.loads((skill / 'references' / (name + '.schema.json')).read_bytes())
+                self.assertFalse(schema['additionalProperties'])
+
+    def test_design_share_read_and_no_install(self):
+        equivalent = []
+        for index, skill in enumerate(self.roots):
+            dest = self.home / str(index)
+            dest.mkdir()
+            file, colors = dest / '原包.scenepack', dest / '配色.scenepack'
+            args = ['--id','harbor','--name','港口','--palette',ROOT/'demo/harbor/palette.json',
+                    '--finder', ROOT/'demo/art/finder-day.png','--finder-dark', ROOT/'demo/art/finder.png']
+            self.run_cli(skill,'design',file,*args)
+            self.run_cli(skill,'share',file,colors,'--mode','colors')
+            info=self.run_cli(skill,'colors',colors)
+            self.assertEqual(info['format'],'scene.pack/2')
+            self.assertEqual(info['components'],['apps'])
+            self.assertLess(info['bytes'],2500)
+            self.assertGreaterEqual(min(info['contrast']['reading'].values()),4.5)
+            self.assertEqual(self.run_cli(skill,'check',file)['manifest']['license'],'local-only')
+            plan=self.run_cli(skill,'plan',colors,'--only','apps','--targets','common')
+            self.assertEqual(plan['rows'][0]['status'],'ready')
+            self.assertEqual(plan['digest'],info['digest'])
+            with zipfile.ZipFile(colors) as archive:
+                self.assertEqual(set(archive.namelist()),{'manifest.json','apps/palette.json'})
+                self.assertNotIn(bytes(self.home),archive.read('manifest.json'))
+            self.assertEqual(self.run_cli(skill,'library','list')['themes'],[])
+            self.assertFalse((self.home / 'Library/Application Support/Blockdesk Workshop').exists())
+            equivalent.append(colors.read_bytes())
+        self.assertEqual(equivalent[0],equivalent[-1])
+
+    def test_color_only_demo_is_reproducible(self):
+        for skill in self.roots:
+            output=self.home / ('fontaine-'+str(self.roots.index(skill))+'.scenepack')
+            scheme=ROOT/'examples/fontaine/palette.json'
+            self.run_cli(skill,'design',output,'--id','fontaine-colors','--name','枫丹 · 湖光',
+                         '--version','1.6.0','--license','MIT','--palette',scheme)
+            self.assertLess(output.stat().st_size,2200)
+            self.assertEqual(self.run_cli(skill,'colors',output)['colors'],json.loads(scheme.read_bytes()))
+            codes=self.run_cli(skill,'codes',scheme)
+            self.assertTrue(codes['dark']['codex'].startswith('codex-theme-v1:'))
+            self.assertEqual(len(codes['light']['slack'].split(',')),4)
+
+
+if __name__=='__main__':
+    unittest.main()

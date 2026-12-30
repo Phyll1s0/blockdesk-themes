@@ -270,7 +270,7 @@ def _verify_contents(folder, data):
             # the empty lock directory is allowed by the final walk below.
             need(receipt.get('changed') is False, '锁屏变更标记不匹配')
             continue
-        marker = {'finder':'finder-backup/receipt.json', 'desktop':'desktop.json',
+        marker = {'apps':engine.apps.JOURNAL, 'finder':'finder-backup/receipt.json', 'desktop':'desktop.json',
                   'chrome':'chrome.json', 'lock':engine.aerial.JOURNAL if step.get('adapter') == 'aerial'
                   else engine.saver.JOURNAL if step.get('adapter') == 'saver'
                   else engine.lock.JOURNAL}.get(key)
@@ -284,7 +284,10 @@ def _verify_contents(folder, data):
                     need(all(receipt.get(k) == v for k, v in journal.items()), '组件恢复记录不匹配')
                 else:
                     receipt = journal
-        if key == 'finder':
+        if key == 'apps':
+            if receipt:
+                engine.apps._record(folder/key,receipt)
+        elif key == 'finder':
             for field, name in (('image','background.png'), ('dark','background-dark.png'), ('host','previous-host')):
                 checked('finder/finder-backup/' + name, receipt.get('before', {}).get(field))
         elif key == 'terminal':
@@ -571,6 +574,8 @@ def _run(dry_run, themes_only):
         lines.append('请保留恢复资料并检查 ' + str(engine.STATE))
     if themes_only:
         lines.append('保留应用和工具。')
+    if EXISTS(engine.STATE.parent/'Themes'):
+        lines.append('保留「我的主题」中的本地副本，可在封面菜单里单独移除。')
     if report['chrome']:
         lines.append('Chrome 需手动移除景匣扩展，在「设置 → 外观」恢复主题，并按需重新显示页脚。')
     if report['saver']:

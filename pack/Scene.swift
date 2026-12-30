@@ -10,8 +10,8 @@ let accent=Color(red:0.38,green:0.91,blue:0.78)
 let ink=Color(red:0.053,green:0.072,blue:0.103)
 private let panel=Color(red:0.085,green:0.108,blue:0.14)
 private let engine=Bundle.main.resourceURL!.appendingPathComponent("Engine/pack.py")
-private let kindNames=["desktop":"桌面与 Dock","finder":"访达","terminal":"终端","chrome":"Chrome","lock":"动态锁屏"]
-private let symbol=["desktop":"macwindow","finder":"folder","terminal":"terminal","chrome":"globe","lock":"lock.display"]
+private let kindNames=["desktop":"桌面与 Dock","finder":"访达","terminal":"终端","chrome":"Chrome","lock":"动态锁屏","apps":"应用配色"]
+private let symbol=["desktop":"macwindow","finder":"folder","terminal":"terminal","chrome":"globe","lock":"lock.display","apps":"paintpalette"]
 struct Item:Decodable,Identifiable {
     let key,name,status,detail:String
     let image,folder,designFile:String?
@@ -30,13 +30,18 @@ struct Item:Decodable,Identifiable {
 struct Plan:Decodable{
     let name,version,id,digest,author,license:String
     let rows:[Item]
+    let format:String?
+    let style:AppStyles?
 }
 struct Recent:Decodable,Identifiable{let id,name,state:String;let keys:[String];let admin:Bool;let chromeKey,saverKey:String?;let nativeLock:Bool?}
 struct ResultInfo:Decodable{
-    let message,error:String?
+    let message,error,chromeKey,name:String?
+    let targets:[String]?
     let folders,preserved:[String]?
     let items:[Recent]?
     let admin,complete,chrome:Bool?
+    let checks:[OffStep]?
+    let problems:[String]?
 }
 struct Failure:LocalizedError{let reason:String;init(_ s:String){reason=s};var errorDescription:String?{reason}}
 func run(_ args:[String]) throws -> Data{
@@ -50,14 +55,14 @@ func run(_ args:[String]) throws -> Data{
     if task.terminationStatus != 0 {
         if let info=try? JSONDecoder().decode(ResultInfo.self,from:raw){
             if let error=info.error {throw Failure(error)}
-            if args.first=="uninstall" && info.complete != nil {return raw}
+            if info.complete != nil {return raw}
         }
         throw Failure("请检查 Mac 是否已安装命令行工具和 Python 3.9 或更高版本。")
     }
     return raw
 }
 private func quoted(_ s:String)->String{"'"+s.replacingOccurrences(of:"'",with:"'\\''")+"'"}
-private func fresh() throws ->URL{
+func fresh() throws ->URL{
     let dir=fs.temporaryDirectory.appendingPathComponent("Scene-"+UUID().uuidString,isDirectory:true)
     try fs.createDirectory(at:dir,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
     return dir
@@ -72,6 +77,37 @@ private func fresh() throws ->URL{
     @Published var note=""
     @Published var error=""
     @Published var history:[Recent]=[]
+    @Published var themes:[ThemeCard]=[]
+    @Published var replace=false
+    @Published var skipped=0
+    @Published var report:ResultInfo?
+    @Published var stylePage:StylePage?
+    @Published var appChoices=Set<String>()
+    @Published var appLook="dark"
+    @Published var exported:URL?
+    @Published var lastChrome:ChromeExport?
+    private var draft:URL?
+    func discardDraft(){if let draft{try? fs.removeItem(at:draft);self.draft=nil}}
+    func resetNote(){report=nil;note="";exported=nil}
+    func showStyles(_ page:StylePage = .apps){
+        guard available,plan?.style != nil else{return}
+        stylePage=page
+    }
+    func acceptColors(_ choice:Set<String>,look:String,copy:URL?,preview:Plan?,thumbs:URL?){
+        if let copy,let preview,let thumbs{
+            clearCache();discardDraft()
+            current=copy;draft=copy.deletingLastPathComponent()
+            plan=preview;cache=thumbs
+            note="新配色在预览中，应用或收藏后保留。"
+        }
+        appChoices=choice;appLook=look
+        if choice.isEmpty {selected.remove("apps")} else{selected.insert("apps")}
+        if plan?.rows.contains(where:{$0.key=="apps"})==true {active="apps";frame=0}
+        selected.formIntersection(ready)
+    }
+    var appNames:[String]{plan?.style?.targets.filter{appChoices.contains($0.key)}.map{$0.name} ?? []}
+    @Published var revision=0
+    private var refreshID=0
     @Published var editor:DesktopArt?
     @Published var assistant:ChromeExport?
     func editPreview(_ path:String) {
@@ -89,23 +125,61 @@ private func fresh() throws ->URL{
             guard let folder=plan.rows.first(where:{$0.key=="chrome"})?.folder else{return nil}
             return ChromeExport(id:URL(fileURLWithPath:folder).lastPathComponent,name:plan.name)
         }
+        if let lastChrome{return lastChrome}
         guard let recent=history.first(where:{$0.chromeKey != nil}),let key=recent.chromeKey else{return nil}
         return ChromeExport(id:key,name:recent.name)
     }
     var current:URL?
     var cache:URL?
     var item:Item?{plan?.rows.first{$0.id==active}}
-    var total:Int{plan?.rows.reduce(0){$0+$1.size} ?? 0}
-    var ready:Set<String>{Set(plan?.rows.filter{$0.status=="ready"}.map{$0.key} ?? [])}
+    var total:Int{plan?.style?.bytes ?? plan?.rows.reduce(0){$0+$1.size} ?? 0}
+    var ready:Set<String>{Set(plan?.rows.filter{["ready","same"].contains($0.status) && ($0.key != "apps" || !appChoices.isEmpty)}.map{$0.key} ?? [])}
+    var stored:ThemeCard?{themes.first{$0.id==plan?.digest}}
+    var replacing:Bool{replace && selected.contains("desktop")}
+    var missing:String{
+        let labels=["finder":"访达","terminal":"终端","lock":"锁屏","apps":"应用配色"]
+        return ["finder","terminal","apps","lock"].filter{!selected.contains($0)}.compactMap{labels[$0]}.joined(separator:"、")
+    }
+    var available:Bool{
+        busy.isEmpty && assistant==nil && editor==nil && stylePage==nil && NSApp.mainWindow?.attachedSheet==nil
+    }
+    func open(_ item:ThemeCard){
+        guard let file=item.source else{error="找不到对应的主题副本。";return}
+        load(file,card:item)
+    }
+    func activate(_ card:ThemeCard){
+        guard available else{return}
+        if !card.canActivate {open(card);return}
+        execute(["switch",card.id,"--revision",String(card.updated)],admin:false)
+    }
+    func saveOnly(){
+        guard available,let p=plan,let file=current else{return}
+        execute(["library","add",file.path,"--expect",p.digest],admin:false)
+    }
+    func forget(_ card:ThemeCard){
+        guard available else{return}
+        let alert=NSAlert()
+        alert.messageText="从主题库移除「"+card.name+"」？"
+        alert.informativeText="只有主题库里的副本会移到废纸篓。保留原文件、编辑记录和正在使用的效果。"
+        alert.addButton(withTitle:"取消")
+        alert.addButton(withTitle:"移除副本").hasDestructiveAction=true
+        if alert.runModal() == .alertSecondButtonReturn {
+            execute(["library","remove",card.id,"--yes"],admin:false)
+        }
+    }
+    func off(){
+        guard available else{return}
+        execute(["off"],admin:false)
+    }
     func home(){
         guard busy.isEmpty,assistant==nil,editor==nil,NSApp.mainWindow?.attachedSheet==nil else{return}
-        clearCache();current=nil;plan=nil;selected=[];note=""
+        clearCache();discardDraft();current=nil;plan=nil;selected=[];resetNote()
     }
     func sample(_ initial:String?=nil){
         guard let pack=Bundle.main.url(forResource:"Tidal-Radio",withExtension:"scenepack") else{
             error="内置主题缺失，请检查安装。";return
         }
-        load(pack,initial:initial)
+        load(pack,initial:initial,showStyle:initial=="apps")
     }
     func uninstall(themesOnly:Bool=false){
         guard busy.isEmpty,assistant==nil,editor==nil,NSApp.mainWindow?.attachedSheet==nil else{return}
@@ -119,7 +193,7 @@ private func fresh() throws ->URL{
                 busy=""
                 let alert=NSAlert()
                 alert.alertStyle = .warning
-                alert.messageText=themesOnly ? "还原所有已导入的主题？":"还原主题并卸载景匣？"
+                alert.messageText=themesOnly ? "还原并清理导入记录？":"还原主题并卸载景匣？"
                 alert.informativeText=report.message ?? ""
                 guard report.complete==true else{
                     alert.messageText="有项目需要先处理"
@@ -144,11 +218,11 @@ private func fresh() throws ->URL{
         pane.canChooseDirectories=false;pane.allowsMultipleSelection=false
         if pane.runModal() == .OK,let u=pane.url{load(u)}
     }
-    func load(_ u:URL,keep:Bool=false,initial:String?=nil){
+    func load(_ u:URL,keep:Bool=false,initial:String?=nil,card:ThemeCard?=nil,showStyle:Bool=false){
         guard busy.isEmpty,assistant==nil,editor==nil,NSApp.mainWindow?.attachedSheet==nil else{return}
         guard u.pathExtension.lowercased()=="scenepack",u.isFileURL else{error="请选择本地 .scenepack 文件。";return}
         busy="正在核对素材和本机状态";error=""
-        if !keep {note=""}
+        if !keep {resetNote()}
         Task{
             do{
                 let tmp=try fresh()
@@ -156,20 +230,55 @@ private func fresh() throws ->URL{
                     do{return try JSONDecoder().decode(Plan.self,from:run(["plan",u.path,"--thumbs",tmp.path]+LockGallery.flags))}
                     catch {try? fs.removeItem(at:tmp);throw error}
                 }.value
+                if let card,p.digest != card.key{
+                    try? fs.removeItem(at:tmp)
+                    throw Failure("主题库里的副本已改变，未应用。请重新打开原主题。")
+                }
+                let keepSelection=keep && plan?.digest==p.digest
+                if current != u {discardDraft()}
                 clearCache();cache=tmp;current=u;plan=p
+                if !keepSelection{
+                    let last=card ?? stored
+                    appChoices=Set(last?.targets ?? []).intersection(p.style?.targets.filter{$0.installed}.map{$0.key} ?? [])
+                    appLook=last?.look ?? (NSApp.effectiveAppearance.bestMatch(from:[.darkAqua,.aqua]) == .aqua ? "light":"dark")
+                }
                 if !keep || item == nil {active=initial ?? p.rows.first?.id ?? "desktop"}
+                if item==nil{active=p.rows.first?.id ?? "desktop"}
                 frame=0
-                if let initial{selected=ready.intersection([initial])}
-                else{selected=ready.subtracting(["lock","chrome"])}
+                if keepSelection{selected.formIntersection(ready)}
+                else if let initial{selected=ready.intersection([initial]);replace=false}
+                else if showStyle{selected=ready.intersection(["apps"]);replace=false}
+                else if let last=card ?? stored,!last.selected.isEmpty{
+                    selected=ready.intersection(last.selected)
+                    replace=last.replace && selected.count==last.selected.count
+                    if last.native != LockGallery.supported && selected.contains("lock"){
+                        selected.remove("lock");replace=false
+                    }
+                    if selected.count != last.selected.count {note="有组件暂时不可用，已只勾选可用项。"}
+                }else{
+                    selected=ready.subtracting(["lock","chrome","apps"])
+                    replace=selected.contains("desktop") && !p.rows.contains{$0.status=="blocked"}
+                }
+                if showStyle{stylePage = .apps}
             }catch{self.error=error.localizedDescription}
             busy="";refresh()
         }
     }
     func clearCache(){if let u=cache{try? fs.removeItem(at:u);cache=nil}}
     func refresh(){
+        refreshID+=1
+        let request=refreshID
         Task{
-            do{history=try await Task.detached{try JSONDecoder().decode(ResultInfo.self,from:run(["history"])).items ?? []}.value}
-            catch{self.error=error.localizedDescription}
+            do{
+                let data=try await Task.detached{
+                    let recent=try JSONDecoder().decode(ResultInfo.self,from:run(["history"])).items ?? []
+                    let shelf=try JSONDecoder().decode(ThemeShelf.self,from:run(["library","list"]))
+                    return (recent,shelf)
+                }.value
+                guard request==refreshID else{return}
+                history=data.0;themes=data.1.themes;skipped=data.1.skipped
+            }
+            catch{if request==refreshID{self.error=error.localizedDescription}}
         }
     }
     func confirm(_ title:String,_ info:String,_ button:String)->Bool{
@@ -182,16 +291,30 @@ private func fresh() throws ->URL{
         let keys=p.rows.filter{selected.contains($0.key)}.map{$0.key}
         let native=keys.contains("lock") && p.rows.contains{$0.key=="lock" && $0.nativeLock == true}
         let elevated = !native && p.rows.contains{$0.key=="lock" && keys.contains("lock") && $0.userSaver != true}
-        var text=p.rows.filter{keys.contains($0.key)}.map{$0.name}.joined(separator:"、")
+        var text="本次启用"+p.rows.filter{keys.contains($0.key)}.map{$0.name}.joined(separator:"、")+"。"
+        if replacing && !missing.isEmpty{text+="\n\n同时停用旧主题的"+missing+"效果，保留文件。"}
+        else if !replacing{text+="\n\n没选的项目保持原样。"}
+        if stored==nil {text+="主题库会在本机保存副本（"+weight(total)+"）。"}
         if keys.contains("desktop") && p.rows.contains(where:{$0.key=="desktop" && $0.start==true}){
             text+="\n\n将启动景匣桌面，运行时默认隐藏系统 Dock。可在景匣首页停止并恢复。"
         }
         if elevated{text+="\n\n会备份并替换共享航拍「红杉国家公园日出」，影响本机使用它的账户。请只在系统终端的 Password 提示处授权。"}
         if native{text+="\n\n将为当前账户设置动态系统墙纸，锁屏时播放。保留独立屏保、空闲计时和密码设置。可以撤销。"}
         else if keys.contains("lock") && !elevated{text+="\n\n只为当前账户安装屏保，保留现有选择。可在系统设置中切换。"}
+        if keys.contains("apps"){
+            let names=appNames.joined(separator:"、")
+            text+="\n\n应用配色 · "+names+"。只操作上述目标。"
+            if appChoices.contains("focus") {text+="窗口描边随景匣桌面运行。"}
+            if appChoices.contains(where:{["vscode","codium","cursor","antigravity","windsurf"].contains($0)}){text+="将向默认用户的 settings.json 添加配色，保留已有颜色。"}
+            if replacing {text+="会收起其他应用的景匣配色。"}
+        }
         if keys.contains("chrome"){text+="\n\n将生成 Chrome 文件。导入后可用安装助手逐项加载。"}
-        guard confirm("导入「"+p.name+"」的 "+String(keys.count)+" 项？",text,"导入") else{return}
-        execute(["apply",file.path,"--expect",p.digest]+(native ? ["--native-lock"]:[])+["--only"]+keys,admin:elevated)
+        guard confirm("应用「"+p.name+"」？",text,"应用") else{return}
+        var args=["apply",file.path,"--expect",p.digest,"--remember"]
+        if native{args.append("--native-lock")}
+        if replacing{args.append("--replace")}
+        if keys.contains("apps"){args+=["--look",appLook,"--targets"]+appChoices.sorted()}
+        execute(args+["--only"]+keys,admin:elevated)
     }
     func undo(){
         guard let latest=history.first else{return}
@@ -205,7 +328,11 @@ private func fresh() throws ->URL{
     func execute(_ args:[String],admin:Bool){
         guard busy.isEmpty else{return}
         let removing=args.first=="uninstall"
-        busy=admin ? "请在终端完成系统授权":(removing ? "正在恢复导入前的状态":"正在应用并核对");note=""
+        let stopping=args.first=="off"
+        let applying=args.first=="switch" || args.first=="apply"
+        let shelving=args.first=="library"
+        busy=admin ? "请在终端完成系统授权":(stopping ? "正在恢复 Mac 原貌":(removing ? "正在恢复导入前的状态":(shelving ? "正在更新主题库":"正在应用并核对")))
+        resetNote()
         Task{
             do{
                 var raw:Data
@@ -230,6 +357,11 @@ private func fresh() throws ->URL{
                 let status=try JSONDecoder().decode(ResultInfo.self,from:raw)
                 if let e=status.error{throw Failure(e)}
                 note=status.message ?? "已完成"
+                if let id=status.chromeKey,let name=status.name {lastChrome=ChromeExport(id:id,name:name)}
+                if removing || args.first=="undo"{lastChrome=nil}
+                if let targets=status.targets,targets.contains("common") || targets.contains("obsidian"){
+                    exported=FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Blockdesk Workshop/AppColors")
+                }
                 if removing {
                     busy=""
                     let done=NSAlert()
@@ -240,10 +372,20 @@ private func fresh() throws ->URL{
                     done.runModal()
                     if quit{NSApp.terminate(nil);return}
                 }
-                if status.folders?.first != nil{active="chrome"}
+                if stopping || applying || shelving {
+                    clearCache();discardDraft();current=nil;plan=nil;selected=[]
+                    if stopping{
+                        report=status
+                        note=status.complete==true ? "已恢复 Mac 原貌，主题和编辑都保留。":"有设置需要检查，详情中可查看原因。"
+                        if status.chrome==true {note+=" Chrome 请单独确认。"}
+                    }else if status.complete==false{
+                        self.error=note
+                    }
+                    busy="";revision+=1;refresh();return
+                }
                 busy="";refresh()
                 if let u=current{load(u,keep:true)}
-            }catch{busy="";self.error=error.localizedDescription;refresh()}
+            }catch{busy="";self.error=error.localizedDescription;revision+=1;refresh()}
         }
     }
 }
@@ -255,7 +397,13 @@ struct Preview:View{
         VStack(alignment:.leading,spacing:17){
             HStack{Button{m.home()}label:{Label("返回首页",systemImage:"chevron.left").font(.system(size:14,weight:.semibold)).foregroundStyle(accent)}.buttonStyle(.plain)
                 Spacer()
-                Text("主题版本   /   "+plan.version).font(.system(size:10,weight:.medium,design:.monospaced)).tracking(1).foregroundStyle(.secondary)}
+                Button{m.showStyles(.share)}label:{Label("另存主题",systemImage:"square.and.arrow.up")}.buttonStyle(.plain).foregroundStyle(accent)
+                if plan.format=="scene.pack/1"{
+                    Button{m.showStyles()}label:{Label("添加应用配色",systemImage:"paintpalette")}.buttonStyle(.plain).foregroundStyle(accent)
+                }else{
+                    Text("·").foregroundStyle(.secondary)
+                }
+                Text("v"+plan.version).font(.system(size:10,weight:.medium,design:.monospaced)).tracking(1).foregroundStyle(.secondary)}
             Spacer(minLength:4)
             VStack(alignment:.leading,spacing:6){
                 Text(plan.name).font(.system(size:31,weight:.semibold)).lineLimit(1).minimumScaleFactor(0.5)
@@ -265,7 +413,9 @@ struct Preview:View{
                 ZStack{
                     Color.black.opacity(0.45)
                     let index=(row.key=="finder" && row.pictures.count==1) ? 0:m.frame
-                    if row.pictures.indices.contains(index),let im=NSImage(contentsOfFile:row.pictures[index]){
+                    if row.key=="apps",let style=plan.style{
+                        PaletteCanvas(colors:style.colors,look:m.appLook,role:"general",border:m.appChoices.contains("focus"))
+                    }else if row.pictures.indices.contains(index),let im=NSImage(contentsOfFile:row.pictures[index]){
                         if row.key=="finder"{
                             FinderPreview(image:im,night:m.frame==1).id(m.frame)
                         }else{
@@ -287,6 +437,12 @@ struct Preview:View{
                     Spacer();Text(weight(row.size)).foregroundStyle(.secondary).monospacedDigit()
                 }
                 Text(row.detail).font(.system(size:13)).lineSpacing(3).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true).frame(minHeight:55,alignment:.topLeading)
+                if row.key=="apps"{
+                    HStack{
+                        Button{m.showStyles()}label:{Label("配色与应用…",systemImage:"paintpalette.fill")}.buttonStyle(.link)
+                        Text(m.appNames.joined(separator:"、")).lineLimit(1).foregroundStyle(.secondary)
+                    }
+                }
                 if let design=row.designFile, row.key=="desktop"{
                     Button{m.editPreview(design)}label:{Label("编辑这套桌面",systemImage:"slider.horizontal.3")}.buttonStyle(.link)
                 }
@@ -303,24 +459,27 @@ struct Preview:View{
 struct Content:View{
     @ObservedObject var m:Model
     @ViewState private var over=false
+    private var rowHeight:CGFloat{(m.plan?.rows.count ?? 0)>5 ? 43:49}
     private func choice(_ row:Item)->some View{
-        let flag=row.status=="ready"
+        let flag=m.ready.contains(row.key)
         return HStack(spacing:12){
-            Button{m.active=row.key;m.frame=0}label:{
+            Button{m.active=row.key;m.frame=0;if row.key=="apps" && row.status != "blocked"{m.showStyles()}}label:{
                 HStack(spacing:12){
                     Image(systemName:symbol[row.key] ?? "photo").font(.system(size:17)).foregroundStyle(m.active==row.key ? accent:.secondary).frame(width:24)
                     Text(row.name).font(.system(size:14,weight:.medium))
                     Spacer()
-                    Text(row.label).font(.system(size:12)).foregroundStyle(row.status=="same" ? accent:.white.opacity(0.55))
+                    Text(row.key=="apps" && row.status != "blocked" ? (m.appChoices.isEmpty ? "选应用…":"已选 "+String(m.appChoices.count)+" 项"):row.label).font(.system(size:12)).foregroundStyle(row.status=="same" ? accent:.white.opacity(0.55))
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
-            if flag{
+            if row.key=="apps" && m.appChoices.isEmpty && row.status != "blocked"{
+                Button{m.showStyles()}label:{Image(systemName:"chevron.right").frame(width:16)}.buttonStyle(.plain).accessibilityLabel("选择应用")
+            }else if flag{
                 Toggle("",isOn:Binding(get:{m.selected.contains(row.key)},set:{on in
                     if on {m.selected.insert(row.key)} else{m.selected.remove(row.key)}
                     m.active=row.key;m.frame=0
                 })).labelsHidden().toggleStyle(.checkbox).accessibilityLabel("导入"+row.name)
             }else{Image(systemName:row.status=="same" ? "checkmark.circle.fill":"info.circle").foregroundStyle(row.status=="same" ? accent:.secondary).frame(width:16)}
-        }.padding(.horizontal,13).frame(height:53).background(RoundedRectangle(cornerRadius:10).fill(m.active==row.key ? accent.opacity(0.11):.white.opacity(0.035)))
+        }.padding(.horizontal,13).frame(height:rowHeight).background(RoundedRectangle(cornerRadius:10).fill(m.active==row.key ? accent.opacity(0.11):.white.opacity(0.035)))
         .overlay(RoundedRectangle(cornerRadius:10).stroke(m.active==row.key ? accent.opacity(0.35):.clear))
         .help(row.detail)
     }
@@ -331,27 +490,51 @@ struct Content:View{
                 HStack(spacing:0){
                     Preview(m:m,plan:plan)
                     VStack(alignment:.leading,spacing:9){
-                        HStack{Text("选择组件").font(.title2.bold());Spacer()
-                            Button("换个包…"){m.choose()}.buttonStyle(.plain).foregroundStyle(accent)
-                        }.padding(.bottom,11)
+                        HStack{
+                            Text("选择组件").font(.title2.bold())
+                            Spacer()
+                            Button(m.selected==m.ready ? "清空":"全选可用"){m.selected=m.selected==m.ready ? []:m.ready}
+                                .disabled(m.ready.isEmpty)
+                            Divider().frame(height:13)
+                            Button("换个包…"){m.choose()}
+                        }.buttonStyle(.plain).foregroundStyle(accent).padding(.bottom,7)
                         ForEach(plan.rows){r in choice(r)}
-                        Spacer(minLength:5)
-                        if !m.note.isEmpty{
-                            ScrollView{Text(m.note).font(.caption).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading)}.frame(maxHeight:45)
-                        }else if m.ready.isEmpty{
-                            Text(plan.rows.allSatisfy{$0.status=="same"} ? "素材已匹配，无需重复写入。":"点击组件查看配置说明。").font(.callout).foregroundStyle(.secondary)
-                        }else{
-                            Button(m.selected==m.ready ? "清空选择":"选择全部可用项"){m.selected=m.selected==m.ready ? []:m.ready}.buttonStyle(.plain).foregroundStyle(accent)
+                        if m.selected.contains("desktop"){
+                            Picker("应用方式",selection:$m.replace){
+                                Text("切换整套").tag(true)
+                                Text("只改所选").tag(false)
+                            }.labelsHidden().pickerStyle(.segmented).padding(.top,5)
                         }
-                        Divider().padding(.vertical,5)
-                        HStack(spacing:14){
-                            Button{m.undo()}label:{Image(systemName:"arrow.uturn.backward.circle").font(.title2)}.buttonStyle(.plain).disabled(m.history.isEmpty).help("撤销上次导入")
-                            Button{if let f=m.current{m.load(f)}}label:{Image(systemName:"arrow.clockwise").font(.system(size:15))}.buttonStyle(.plain).help("重新检查")
-                            if let chrome=m.chrome{Button("安装到 Chrome"){m.assistant=chrome}.buttonStyle(.plain).foregroundStyle(accent)}
+                        VStack(alignment:.leading,spacing:5){
+                            Text(m.replacing ? (m.missing.isEmpty ? "切换到新主题，保留旧主题的文件和编辑。":"会收起旧主题的"+m.missing+"效果。"):"没选的项目保持原样。")
+                            if !m.note.isEmpty {
+                                Text(m.note).foregroundStyle(.orange)
+                            }else if m.selected.contains("lock") && LockGallery.supported{
+                                Text("将同时更换这台 Mac 的系统墙纸。")
+                            }else if m.selected.contains("chrome"){
+                                Text("Chrome 只导出文件，需在浏览器启用。")
+                            }else if m.stored==nil{
+                                Text("应用时自动收藏。也可以先存到本机，稍后再用。")
+                            }else{
+                                Text("应用后会记住选择，下次可在首页直接启用。")
+                            }
+                        }.font(.system(size:12)).foregroundStyle(.secondary).lineLimit(2)
+                            .fixedSize(horizontal:false,vertical:true).padding(.top,4)
+                        Spacer(minLength:4)
+                        Divider().padding(.bottom,4)
+                        HStack(spacing:13){
+                            Button{if let f=m.current{m.load(f,keep:true,card:m.stored)}}label:{Image(systemName:"arrow.clockwise").font(.system(size:14))}.buttonStyle(.plain).help("重新检查")
+                            if m.stored==nil {
+                                Button{m.saveOnly()}label:{Label("只收藏",systemImage:"bookmark")}.buttonStyle(.plain).help("存一份本地副本，不改动你的 Mac")
+                            }else if let chrome=m.chrome {
+                                Button("安装到 Chrome"){m.assistant=chrome}.buttonStyle(.plain).foregroundStyle(accent)
+                            }else{
+                                Label("已收藏",systemImage:"bookmark.fill").foregroundStyle(.secondary)
+                            }
                             Spacer()
                             Button{m.apply()}label:{
-                                Text(m.ready.isEmpty ? "无需导入":"导入所选  ·  \(m.selected.count)").font(.system(size:14,weight:.semibold)).frame(minWidth:119,minHeight:36)
-                                .foregroundStyle(m.selected.isEmpty ? Color.secondary:ink).background(m.selected.isEmpty ? .white.opacity(0.07):accent,in:RoundedRectangle(cornerRadius:10))
+                                Text(m.selected.isEmpty ? "请选择组件":"应用所选  ·  \(m.selected.count)").font(.system(size:14,weight:.semibold)).frame(minWidth:133,minHeight:38)
+                                .foregroundStyle(m.selected.isEmpty ? Color.secondary:ink).background(m.selected.isEmpty ? .white.opacity(0.07):accent,in:RoundedRectangle(cornerRadius:11))
                             }.buttonStyle(.plain).disabled(m.selected.isEmpty)
                         }
                     }.padding(.horizontal,26).padding(.top,43).padding(.bottom,24).frame(width:404)
@@ -366,6 +549,9 @@ struct Content:View{
                 HStack(spacing:14){ProgressView().controlSize(.small);Text(m.busy)}.padding(26).background(.ultraThickMaterial,in:RoundedRectangle(cornerRadius:18))
             }
         }.frame(width:920,height:600).environment(\.colorScheme,.dark).tint(accent)
+        .sheet(item:$m.stylePage){page in
+            if let plan=m.plan,let style=plan.style,let url=m.current{AppStudio(m:m,style:style,plan:plan,file:url,page:page)}
+        }
         .sheet(item:$m.editor){DesktopInspector(art:$0)}
         .sheet(item:$m.assistant){ChromeAssistant(theme:$0)}
         .onDrop(of:[UTType.fileURL],isTargeted:$over){ providers in
@@ -384,7 +570,8 @@ struct Content:View{
         appMenu.addItem(withTitle:"打开主题包…",action:#selector(openFile),keyEquivalent:"o").target=self
         appMenu.addItem(withTitle:"预览潮汐电台",action:#selector(openSample),keyEquivalent:"").target=self
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle:"还原所有主题…",action:#selector(resetThemes),keyEquivalent:"").target=self
+        appMenu.addItem(withTitle:"恢复 Mac 原貌",action:#selector(deactivate),keyEquivalent:"").target=self
+        appMenu.addItem(withTitle:"清理主题导入记录…",action:#selector(resetThemes),keyEquivalent:"").target=self
         appMenu.addItem(withTitle:"卸载景匣…",action:#selector(removeApp),keyEquivalent:"").target=self
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle:"退出景匣",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
@@ -401,6 +588,7 @@ struct Content:View{
         m.refresh()
     }
     @objc func openSample(){m.sample()}
+    @objc func deactivate(){m.off()}
     @objc func resetThemes(){m.uninstall(themesOnly:true)}
     @objc func removeApp(){m.uninstall()}
     @objc func openFile(){m.choose()}
@@ -410,10 +598,10 @@ struct Content:View{
         return true
     }
     func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply {
-        m.busy.isEmpty && m.editor==nil ? .terminateNow:.terminateCancel
+        m.busy.isEmpty && m.editor==nil && m.stylePage==nil ? .terminateNow:.terminateCancel
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool{true}
-    func applicationWillTerminate(_ n:Notification){m.clearCache()}
+    func applicationWillTerminate(_ n:Notification){m.clearCache();m.discardDraft()}
 }
 MainActor.assumeIsolated {
 let app=NSApplication.shared

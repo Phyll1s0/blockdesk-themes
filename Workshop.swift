@@ -67,6 +67,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var world:LakeWorld!
     private var status:NSStatusItem!
     private let nativeMenu=NativeMenuStyle()
+    private let focusTrim=FocusTrim()
     private var themedNative:Bool{!prefs.bool(forKey:"PlainSystemMenu")}
     private var loggingOut=false
     private var savedWallTargets:[String]{prefs.stringArray(forKey:"BackdropDisplays") ?? []}
@@ -134,6 +135,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let s=self,!s.paused else{return}
             let pt=NSEvent.mouseLocation,time=ProcessInfo.processInfo.systemUptime
             s.rails.forEach{$0.poll(pt,time)}
+            s.focusTrim.update(time,allowed:s.sleepReasons.isEmpty && !s.loggingOut && !s.present)
         }
         pointer.tolerance=0.006;pointerTimer=pointer
         RunLoop.main.add(pointer,forMode:.common)
@@ -447,6 +449,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         let enabled=canUpdateBackdrop && !paused && !loggingOut && !quiet && !conserve && motionEnabled && GateSettings.enabled
         let show=gate.observe(event,session:GateSession.current,enabled:enabled)
         if event==GateLatch.lock{
+            focusTrim.hide()
             GatePlayback.shared.stop()
             // Warm the pipeline while locked. No window is created here.
             if gate.armed{GatePlayback.shared.prepare()}
@@ -559,6 +562,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     func applicationDidBecomeActive(_ notification:Notification){syncHeader();refresh()}
     private func timeChanged(){
+        if canUpdateBackdrop && !paused && sleepReasons.isEmpty{focusTrim.reload()}
         guard !paused else{return}
         if canUpdateBackdrop && world?.tuning.look == .auto { syncAppearance(dark:SystemAppearance.isDark) }
         tick += 1
@@ -613,6 +617,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
     private func pause(){
+        focusTrim.hide()
         paused=true
         motion()
         syncNative()
@@ -935,6 +940,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     func applicationWillTerminate(_ notification:Notification){
         paused=true;present=false
+        focusTrim.stop()
         GatePlayback.shared.stop()
         syncHeader()
         cabinet?.close();mainWindow?.orderOut(nil)

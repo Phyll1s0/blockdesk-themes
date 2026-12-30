@@ -253,11 +253,14 @@ def _patch(raw, *, select=None, restore=None, owned=()):
             if _picked(group) not in owned:
                 continue
             saved = old[scope]
-            need(_slot(saved) == _slot(group) or _slot(group) == 'Desktop', CHANGED)
+            # The user can change the screen saver to Automatic after the
+            # initial import. Keep today's layout, restore only the artwork.
             content = saved[_slot(saved)]['Content']
         else:
             content = _desktop(select)
-        target = group[_slot(group)]
+        # Binary plists can intern a single dictionary for both scopes.
+        group = data[scope] = group.copy()
+        target = group[_slot(group)] = group[_slot(group)].copy()
         if target['Content'] != content:
             target.update(Content=content, LastSet=now, LastUse=now)
             changed = True
@@ -299,14 +302,15 @@ def _loaded(identifier):
 
 
 def _reload():
-    targets = _processes()
-    for wanted in [PLAYER, AGENT]:
-        for pid,exe in targets:
-            if exe == str(wanted) and (pid,exe) in _processes():
-                try:
-                    os.kill(pid, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
+    # On 27.3 terminating the player first can make the agent write its
+    # cached selection back over the new Index. Let it retire its own player.
+    for pid,exe in _processes():
+        if exe == str(AGENT) and (pid,exe) in _processes():
+            try:
+                os.kill(pid, signal.SIGTERM)
+                time.sleep(0.55)
+            except ProcessLookupError:
+                pass
 
 
 def _confirm(identifier):
@@ -393,6 +397,18 @@ def _restore_choice(index, backup, owned):
     if patched != now:
         _replace(index,now,patched)
         _reload()
+        _verify_choice(index,patched)
+
+
+def _verify_choice(index, expected):
+    """Wait for the relaunched agent and check both scopes, ignoring use dates."""
+    wanted=_index(expected)
+    def matches():
+        actual=_index(_read(index))
+        return all(_slot(actual[s])==_slot(wanted[s])
+                   and actual[s][_slot(actual[s])]['Content']['Choices'] ==
+                   wanted[s][_slot(wanted[s])]['Content']['Choices'] for s in SCOPES)
+    need(matches(),'系统没有保留墙纸选择，素材和恢复记录已保留。请重试。')
 
 
 def _transcode(movie, target):
@@ -632,12 +648,14 @@ def undo(receipt, folder):
         _replace(manifest,live,saved)
     if current!=restored or live!=saved:
         _reload()
+    if current!=restored:
+        _verify_choice(index,restored)
     for file,out in pending:
         os.rename(file,out)
     return '已收回景匣锁屏动画。' + ('原墙纸已恢复。' if current!=restored else '保留当前墙纸选择。')
 
 
-def restore_original(history):
+def restore_original(history, *, preview=False):
     """Deactivate the gallery without removing its video files or consuming undo."""
     manifest,index = _paths()
     ids = {r['id'] for r in _ours(_catalog(_read(manifest)))}
@@ -648,5 +666,9 @@ def restore_original(history):
         if _selected(_index(prefs)) not in ids:
             candidates.append((created,prefs))
     need(candidates, '未找到可验证的墙纸备份。请在系统设置里选用其他墙纸。')
-    _restore_choice(index,max(candidates,key=lambda x:x[0])[1],ids)
+    backup=max(candidates,key=lambda x:x[0])[1]
+    if preview:
+        _patch(_read(index),restore=backup,owned=ids)
+        return
+    _restore_choice(index,backup,ids)
     need(_selected(_index(_read(index))) not in ids, '尚未确认原墙纸，已保留动画。')

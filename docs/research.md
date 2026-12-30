@@ -1,16 +1,29 @@
-# 一张枫丹桌面，还能调什么
+# 从一套桌面到常用软件
 
-拿枫丹做演示时，最先遇到的两个问题是「白天的文件名看不清」和「怎么知道动画真的在跑」。在 1.3 里，换回枫丹时，桌面还得记得气泡的速度、提灯的位置和 Dock 的配色。
+## 先把同一个主题用在两台 Mac 上
 
-## 这次借鉴了什么
+设想一位作者用 VS Code 和 Slack，收到主题的朋友用 Cursor 和微信。两人想保留海湾夜景、湖水的青色和灯塔的橙色，各自安装的软件却不同。把每款软件的完整配置装进主题包，文件会越做越大，还容易带出作者自己的偏好。
 
-| 项目 | 值得借鉴的做法 | 景匣里的落点 |
+景匣 1.6 把两件事分开。作者在包里决定画面、日夜配色和少数用途的例外。使用者预览后在自己的 Mac 上选要改的软件。下面四个项目分别解决了这个过程中的一个问题。
+
+| 参考 | 在景匣里怎么用 | 实现和验证 |
 | --- | --- | --- |
-| [Scene](https://github.com/InsaneArts/Scene) | 改主题前列出受影响的应用，能撤回上一步，也能恢复原设置。 | 保留按组件导入，分开「撤销最近一次」「还原所有主题」和「卸载景匣」。完整卸载先列出会移动的文件。 |
-| [Deskworlds](https://github.com/chaseleantj/deskworlds) | 让桌面物件响应鼠标。用户看不到桌面时减少渲染。 | 点一下看涟漪，灯光跟着物件位置走。桌面不可见、低电量或系统减少动态效果时暂停，并写明原因。 |
-| [Codex Dream Skin](https://github.com/Fei-Away/Codex-Dream-Skin) | 在本地主题库用缩略图找主题，边看边调，保留应用原有控件。 | 首页展示当前主题，卡片直接通往访达和 Chrome。编辑器允许先预览，确认后只保存当前主题的设置。 |
-| [Aether](https://github.com/omacom/aether) | 在真实使用情境中预览调色，允许反复调整。 | 访达用文件名、日期和选中行检查两种配色。桌面预览和正式桌面共用粒子绘制代码。 |
-| [AuraFlow](https://github.com/mkanami/AuraFlow) | 气泡疏密和移动节奏可以独立调节，在预览区直接试互动。 | 提供混合、星光、气泡三种效果。密度可调到 25% 至 200%，速度可调到 50% 至 200%。 |
+| [Scene](https://github.com/InsaneArts/Scene) 的跨应用配色、按应用检查和还原 | 一套编辑器配色供 VS Code 及同类软件共用。先看目标文件再决定，撤回时只处理景匣写的片段。手动改过的地方保留。 | [生成目标](../pack/adapters/appfiles.py) · [设置改写](../pack/adapters/editor_colors.py) · [写入、切换与冲突测试](../tests/scene_styles.py) |
+| [Deskworlds](https://github.com/chaseleantj/deskworlds) 的桌面交互和节能 | 将交互范围从桌面延伸到正在用的窗口。可选描边只跟随普通前台窗口，避开贴边、全屏和弹窗。休眠、锁屏、过热和低电量时停下。 | [窗口定位](../FocusTrim.swift) · [渲染和多屏测试](../tests/motion.swift) |
+| [Codex Dream Skin](https://github.com/Fei-Away/Codex-Dream-Skin) 的本地主题库、检查与恢复 | 每张卡片有本地副本、封面和上次选择。切换前再验内容，完成后才记住这次选择。首页可以一键停用。Codex 通过外观设置导入颜色。 | [主题库](../pack/library.py) · [恢复](../pack/lifecycle.py) · [切换回归](../tests/scene_library.py) |
+| [Aether](https://github.com/omacom/aether) 的取色、实时预览和局部调色 | 从画面提取颜色，切换聊天、代码、终端和阅读示意。调暗代码底色，其他用途继续继承通用值。检查两种模式的正文对比度。 | [取色](../pack/extract.swift) · [配色编辑](../pack/AppStudio.swift) · [格式](../skills/scene-pack/references/format.md) |
+
+这些交互和数据结构在景匣中实现。安装时无需下载上述项目，也无需改动其他应用的程序包。此版本没有加入在线商店、第三方脚本或 3D 引擎。
+
+## 试一遍配色与分享
+
+用潮汐电台打开「应用配色」。把「代码 → 深色」的底色改深一点，再切回通用预览，确认聊天背景未变。把正文色调到和面板接近，检查可读性提示。撤销后另存「只分享配色」，重新打开。包中应只有清单、两套颜色和用途差异。再选「日常分享」，检查桌面和访达仍在，视频已去掉。
+
+[VS Code 颜色表](https://code.visualstudio.com/api/references/theme-color)用于映射工作区、标签和编辑区。其他文件目标各用其支持的入口，见 [iTerm2](https://iterm2.com/documentation-dynamic-profiles.html)、[Typora](https://support.typora.io/About-Themes/)、[Obsidian](https://help.obsidian.md/snippets)、[Ghostty](https://ghostty.org/docs/features/theme) 和 [Zed](https://zed.dev/docs/themes)。应用内导入请参考 [Codex 外观设置](https://learn.chatgpt.com/docs/reference/settings#appearance) 和 [Slack 自定义主题](https://slack.com/help/articles/205166337-Change-your-Slack-theme)。[Codex 社区格式](https://codextheme.org/guide/how-to-create-a-codex-theme)与 [Slack 四色顺序](https://slack.green/en/blog/slack-themes)可能随版本变化。遇到不接受的版本可以逐项复制色值。
+
+## 一张枫丹桌面，还能调什么
+
+在枫丹演示里，访达的文件名需要在日夜两张图上都看得清。换回枫丹时，景匣还得记得气泡的速度、提灯的位置和 Dock 的配色。[AuraFlow](https://github.com/mkanami/AuraFlow) 启发了独立的密度和速度控制。演示步骤如下。
 
 ## 一分钟验收
 

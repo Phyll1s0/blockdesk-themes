@@ -12,7 +12,7 @@ python3 -B skills/blockdesk-theme/scripts/theme.py new "$skin" \
     --png "$art/day.png" --night-png "$art/desktop.png" --zones demo/harbor/zones.json \
     --appearance demo/harbor/appearance.json
 python3 -B pack/pack.py create "$pack" --name 潮汐电台 --id tidal-radio \
-    --version 1.3.0 --author Phyll1s0 --license MIT --desktop "$skin" \
+    --version 1.6.0 --apps demo/harbor/palette.json --author Phyll1s0 --license MIT --desktop "$skin" \
     --finder "$art/finder-day.png" --finder-dark "$art/finder.png" --terminal "$art/terminal.png" \
     --fg '#E2F4FF' --bg '#091526' --cursor '#71E9D3' \
     --chrome "$art/chrome.png" ${video[@]+"${video[@]}"}

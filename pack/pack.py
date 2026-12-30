@@ -5,7 +5,7 @@ from pathlib import Path
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import argparse,json,shutil,tempfile,traceback
-from archive import FMT,FILES,FINDER_DARK,NAMES,META,inventory,parse,need,read,build,skin,dump
+from archive import FMT,FMT2,FILES,FINDER_DARK,NAMES,META,inventory,parse,need,read,build,skin,dump
 def create(a):
     c={};sources={}
     for k,rel in FILES.items():
@@ -26,12 +26,51 @@ def create(a):
     if colors:
         need('terminal' in c,'需要同时指定 --terminal')
         c['terminal']=colors
-    m=dict(format=FMT,id=a.id,name=a.name,version=a.version,components=c)
+    m=dict(format=FMT2 if a.apps else FMT,id=a.id,name=a.name,version=a.version,components=c)
     for k in ('author','license'):
         if getattr(a,k):m[k]=getattr(a,k)
+    if a.auto_apps:
+        import palette
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            app=folder/'palette.json'
+            if a.desktop:data=palette.derive(skin(a.desktop)['palette'])
+            else:data=palette.from_pack(m,folder)
+            app.write_bytes(dump(data))
+            c['apps']={}
+            m['format']=FMT2
+            sources[FILES['apps']]=app
+            return build(m,sources,a.out)
     return build(m,sources,a.out)
 def run(a):
     cmd=a.command
+    if cmd=='design':
+        import design
+        return design.compose(a)
+    if cmd=='palette':
+        import palette
+        if a.image:
+            samples=palette.suggest(a.image)
+            colors=palette.from_swatches(samples)
+        else:
+            samples=[a.accent]
+            colors=palette.seeded(a.accent,a.signal)
+        if a.signal and a.image:colors=palette.seeded(samples[0],a.signal)
+        if a.out:
+            with a.out.open('xb') as f:f.write(dump(colors))
+        return dict(colors=colors,swatches=samples,contrast=palette.audit(colors))
+    if cmd=='codes':
+        import palette
+        from adapters import appfiles
+        return appfiles.share_codes(palette.load(a.palette))
+    if cmd=='apps':
+        from adapters import appfiles
+        return dict(apps=appfiles.inventory())
+    if cmd in ('upgrade','share','colors'):
+        import distribute
+        if cmd=='colors':return distribute.inspect(a.file)
+        return distribute.write_copy(a.file,a.out,mode=a.mode,colors=a.palette,expected=a.expect,
+                                     edits=a.desktop_edits,sync=a.sync_colors)
     if cmd in ('create','build'):
         if cmd=='create':m=create(a)
         else:
@@ -44,6 +83,17 @@ def run(a):
         return dict(message='已生成 '+str(a.out),components=list(m['components']))
     if cmd in ('history','undo','plan','apply'):import engine
     if cmd=='history':return dict(items=engine.history())
+    if cmd=='off':
+        import lifecycle
+        return lifecycle.off(a.dry_run)
+    if cmd=='library':
+        import library
+        if a.action=='list':return library.listing()
+        if a.action=='add':return library.add(a.file,a.expect)
+        if a.action=='remove':return library.remove(a.key)
+    if cmd=='switch':
+        import library
+        return library.switch(a.key,a.revision,a.dry_run)
     if cmd=='undo':return engine.undo(a.transaction)
     if cmd=='uninstall':
         import uninstall
@@ -59,9 +109,9 @@ def run(a):
             if a.saver:
                 clips=[(a.title or '主题视频',saver.preview(a.saver))]
             return engine.add_wallpapers(clips,a.pick-1)
+        if a.action=='select':return engine.select_wallpaper(a.identifier)
         with engine.exclusive():
-            if a.action=='select':aerial._switch(a.identifier)
-            elif a.action=='restore':aerial.restore_original(engine.HISTORY)
+            if a.action=='restore':aerial.restore_original(engine.HISTORY)
         return aerial.status()
     if cmd=='saver-preview':
         from adapters.saver import preview
@@ -85,16 +135,31 @@ def run(a):
                 else:report+='。锁屏兼容性需在 Mac 上另行检查。'
             return dict(message=report,manifest=m)
         keys=engine.selected(m,a.only if a.only else list(m['components']))
-        if cmd=='plan':return engine.plan(m,root,keys,a.thumbs,native=a.native_lock)
-        return engine.apply(m,root,keys,a.expect,native=a.native_lock)
+        if cmd=='plan':
+            if a.targets:need('apps' in keys,'请同时选择 apps。')
+            result=engine.plan(m,root,keys,a.thumbs,native=a.native_lock,targets=a.targets,look=a.look)
+            if a.thumbs:
+                import palette
+                from adapters import appfiles
+                result['style']=dict(colors=palette.from_pack(m,root),targets=appfiles.inventory(),
+                                     bytes=a.file.stat().st_size,videoBytes=m['files'].get(FILES['lock'],{}).get('bytes',0))
+            return result
+        return engine.apply(m,root,keys,a.expect,native=a.native_lock,
+                            remember=a.file if a.remember else None,replace=a.replace,targets=a.targets,look=a.look)
 def args():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--result',type=Path,help=argparse.SUPPRESS)
     sub=p.add_subparsers(dest='command',required=True)
+    import design
+    design.arguments(sub.add_parser('design',allow_abbrev=False,help='从一张图或一个色号制作带应用配色的新版主题'))
     a=sub.add_parser('create');a.add_argument('out',type=Path)
     for k in ('id','name','author','license'):a.add_argument('--'+k,required=k in ('id','name'))
     a.add_argument('--version',default='1.0.0')
-    for k in NAMES:a.add_argument('--'+k,type=Path,**({'nargs':'+'} if k=='chrome' else {}))
+    for k in NAMES:
+        if k!='apps':a.add_argument('--'+k,type=Path,**({'nargs':'+'} if k=='chrome' else {}))
+    color_source=a.add_mutually_exclusive_group()
+    color_source.add_argument('--apps',type=Path,help='日夜应用配色 JSON，生成 scene.pack/2')
+    color_source.add_argument('--auto-apps',action='store_true',help='按桌面或终端生成日夜配色')
     a.add_argument('--finder-dark',type=Path,help='与 --finder 配套的深色访达 PNG')
     for k in ('fg','bg','cursor'):a.add_argument('--'+k)
     a=sub.add_parser('build');a.add_argument('dir',type=Path);a.add_argument('out',type=Path)
@@ -103,10 +168,48 @@ def args():
         if cmd=='unpack':a.add_argument('dir',type=Path)
         if cmd in ('plan','apply'):a.add_argument('--only',nargs='+',choices=NAMES,required=cmd=='apply')
         if cmd in ('plan','apply'):
+            a.add_argument('--targets',nargs='+',help='选中 apps 时逐个明确目标，见 apps 命令')
+            a.add_argument('--look',choices=('light','dark'),default='dark',help='编辑器使用的配色')
             a.add_argument('--native-lock', action='store_true',help='macOS 27 为当前账户应用动态墙纸，保留独立屏保')
         if cmd=='plan':a.add_argument('--thumbs',type=Path)
-        if cmd=='apply':a.add_argument('--expect')
+        if cmd=='apply':
+            a.add_argument('--expect')
+            a.add_argument('--remember',action='store_true',help='在本机保存副本并记住所选组件')
+            a.add_argument('--replace',action='store_true',help='切换桌面后停用未选的景匣访达、终端与系统墙纸效果')
+    a=sub.add_parser('palette',allow_abbrev=False,help='从颜色或本机 PNG 生成日夜配色和对比度报告')
+    seed=a.add_mutually_exclusive_group(required=True)
+    seed.add_argument('--accent')
+    seed.add_argument('--image',type=Path)
+    a.add_argument('--signal')
+    a.add_argument('--out',type=Path)
+    sub.add_parser('codes',help='生成供 Codex、Slack 自行导入的配色文本').add_argument('palette',type=Path)
+    sub.add_parser('apps',help='只检查本机支持的应用和写入位置')
+    sub.add_parser('colors',help='检查配色、对比度和体积').add_argument('file',type=Path)
+    for verb in ('upgrade','share'):
+        op=sub.add_parser(verb,allow_abbrev=False,help='另存新版，原包保留。share 默认去掉视频，仅写入本机。')
+        op.add_argument('file',type=Path)
+        op.add_argument('out',type=Path)
+        op.add_argument('--mode',choices=('full','lite','colors'),default='full' if verb=='upgrade' else 'lite')
+        op.add_argument('--palette',type=Path)
+        op.add_argument('--desktop-edits',type=Path,help='带上同一画面的桌面编辑文件 .blockskin')
+        op.add_argument('--sync-colors',action='store_true',help='用深色色板同步桌面、终端与 Chrome 配色')
+        op.add_argument('--expect')
     sub.add_parser('history');sub.add_parser('undo').add_argument('transaction')
+    a=sub.add_parser('off',allow_abbrev=False,help='恢复系统外观，保留主题库、原文件和全部导入记录')
+    a.add_argument('--dry-run',action='store_true',help='只核对状态，不改动系统')
+    a=sub.add_parser('library',allow_abbrev=False,help='管理本机主题库')
+    lib=a.add_subparsers(dest='action',required=True)
+    lib.add_parser('list')
+    add=lib.add_parser('add',allow_abbrev=False)
+    add.add_argument('file',type=Path)
+    add.add_argument('--expect')
+    remove=lib.add_parser('remove',allow_abbrev=False)
+    remove.add_argument('key')
+    remove.add_argument('--yes',action='store_true',required=True)
+    a=sub.add_parser('switch',allow_abbrev=False,help='按上一次选择切换已保存的主题')
+    a.add_argument('key')
+    a.add_argument('--revision')
+    a.add_argument('--dry-run',action='store_true')
     a=sub.add_parser('uninstall',allow_abbrev=False,help='预览或撤销所有主题，清理已登记的景匣安装')
     choice=a.add_mutually_exclusive_group(required=True)
     choice.add_argument('--dry-run',action='store_true',help='只查看范围，不修改任何文件')
@@ -139,6 +242,6 @@ if __name__=='__main__':
         engine.save(a.result,out)
         print(out.get('error') or out.get('message','完成'))
     else:sys.stdout.buffer.write(dump(out))
-    if a.command=='uninstall' and not a.dry_run and not out.get('complete') and 'error' not in out:
+    if not getattr(a,'dry_run',False) and out.get('complete') is False and 'error' not in out:
         sys.exit(2)
     sys.exit(int('error' in out))

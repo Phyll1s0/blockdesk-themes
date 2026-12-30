@@ -2,6 +2,7 @@
 const out=require('node:fs').mkdtempSync(require('node:os').tmpdir()+'/scene-demo-');
 const {chromium}=require("playwright-core"),{pathToFileURL}=require("url"),assert=require('node:assert/strict');
 (async()=>{
+ console.log('Snapshots',out);
  const browser=await chromium.launch({channel:'chrome',headless:true});
  try{
  const p=await browser.newPage({viewport:{width:1280,height:800}}),errors=[];
@@ -21,13 +22,29 @@ const {chromium}=require("playwright-core"),{pathToFileURL}=require("url"),asser
  await click('#listBtn');await snap('list');await click('#compareBtn');await p.waitForTimeout(350);assert.equal(await opacity('.morning'),0);
  await click('#compareBtn');await click('#gridBtn'); await click('.dock [data-show=terminal]');await snap('terminal');
  await click('.dock [data-show=chrome]'); await snap('chrome');
+ await click('.dock [data-show=palette]');await snap('colors-light');
+ const color=()=>p.locator('#palette').evaluate(el=>getComputedStyle(el).backgroundColor);
+ assert.equal(await color(),'rgb(244, 248, 246)');
+ await click('[data-usage=read]');assert.equal(await color(),'rgb(251, 245, 233)');
+ await click('#nightBtn');await click('[data-usage=code]');await snap('colors-dark');
+ assert.equal(await color(),'rgb(11, 25, 40)');
+ assert(await p.locator('#code').isVisible());
+ const href=await p.locator('#miniPack').getAttribute('href');
+ if(href.startsWith('data:')){
+  const file=Buffer.from(href.split(',')[1],'base64');
+  assert(file.length<2400 && file.toString('ascii',0,2)==='PK' && file.includes('apps/palette.json'));
+ }
  await click('.dock [data-show=lock]'); await p.waitForFunction(()=>document.querySelector('#movie').currentTime>0);await snap('lock');
  await click('.dock [data-show=desktop]');await p.emulateMedia({reducedMotion:'reduce'});await p.waitForSelector('.still .drift i',{state:'attached'});
  for(let width of [393,767,910,1024,1440]){
   await p.setViewportSize({width,height:840}); await click('.dock [data-show=finder]'); await snap('finder'+width);
+  await click('.dock [data-show=palette]');
+  assert(await p.locator('#miniPack').isVisible());
+  await click('[data-usage=chat]');assert(await p.locator('#chat').isVisible());
+  await snap('colors'+width);
   let sizes=await p.locator('header').evaluate(elem=>({w:elem.clientWidth,sw:elem.scrollWidth,span:elem.querySelector('.brand').getBoundingClientRect().right,tools:elem.querySelector('.tools').getBoundingClientRect().left}));
   console.log(width,sizes);assert(sizes.w>=sizes.sw && sizes.span<=sizes.tools);
  }
- assert.deepEqual(errors,[]);console.log('PASS · offline, layouts, motion, dual Finder, five previews');
+ assert.deepEqual(errors,[]);console.log('PASS · offline, layouts, motion, dual Finder, six previews, app colors');
  }finally{await browser.close();}
 })().catch(e=>{console.log(e);process.exitCode=1});

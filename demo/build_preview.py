@@ -2,6 +2,10 @@
 
 import argparse
 import base64
+import json
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -24,6 +28,19 @@ def standalone():
         html = html.replace(src, f'src="data:{mime};base64,{encoded}"')
     if 'src="art/' in html:
         raise ValueError('Unpacked assets remain in the demo')
+    # Embed the validated palette, not a second copy of the artwork.
+    with tempfile.TemporaryDirectory() as tmp:
+        mini = Path(tmp) / 'Tidal-Radio-Colors.scenepack'
+        colors = json.loads((HERE / 'harbor/palette.json').read_bytes())
+        canonical = Path(tmp) / 'palette.json'
+        canonical.write_text(json.dumps(colors, ensure_ascii=False, sort_keys=True, indent=2,
+                                        allow_nan=False) + '\n', encoding='utf-8')
+        subprocess.run([sys.executable, '-I','-B',str(HERE.parent/'pack/pack.py'),'create',str(mini),
+                        '--apps',str(canonical),'--id','tidal-radio','--name','潮汐电台',
+                        '--author','Phyll1s0','--version','1.6.0','--license','MIT'],check=True,stdout=subprocess.DEVNULL)
+        target='https://github.com/Phyll1s0/scene-pack/releases/download/v1.6.0/Tidal-Radio-Colors.scenepack'
+        if html.count(target)!=1:raise ValueError('Missing palette download')
+        html=html.replace(target,'data:application/zip;base64,'+base64.b64encode(mini.read_bytes()).decode('ascii'))
     return html
 
 

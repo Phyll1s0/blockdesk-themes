@@ -17,7 +17,7 @@ plutil -lint Info.plist
 function copyEngine(){
     local dir="$1" old=../skills/blockdesk-theme
     mkdir -p "$dir/adapters" "$dir/compat/scripts" "$dir/compat/chrome"
-    cp *.py encode.swift "$dir/"
+    cp *.py encode.swift extract.swift swatch_cli.swift "$dir/"
     cp adapters/*.{py,swift,m} "$dir/adapters/"
     cp "$old/scripts/theme.py" "$old/scripts/chrome_pack.py" "$dir/compat/scripts/"
     cp ../LICENSE "$dir/compat/LICENSE"
@@ -38,18 +38,19 @@ swift Icon.swift "$tmp/Scene.iconset"
 iconutil -c icns "$tmp/Scene.iconset" -o "$res/Scene.icns"
 target="$(uname -m)-apple-macosx14.0"
 cp Scene.swift "$tmp/main.swift"
-swiftc -target "$target" -swift-version 5 "$tmp/main.swift" Landing.swift Tuning.swift Studio*.swift Movie.swift Automation.swift LockGallery.swift GateEditor.swift ../{DesktopMotion,DesktopLogin,UnlockGate,GateClip,SceneDesign,Skin,DockDrawing,OrbitRail,TapeRail,HeaderArt}.swift Chrome*.swift -o "$bin/Scene" & sp=$!
+swiftc -target "$target" -swift-version 5 "$tmp/main.swift" Landing.swift ThemeLibrary.swift AppStudio.swift extract.swift Tuning.swift Studio*.swift Movie.swift Automation.swift LockGallery.swift GateEditor.swift ../{DesktopMotion,DesktopLogin,UnlockGate,GateClip,SceneDesign,Skin,DockDrawing,OrbitRail,TapeRail,HeaderArt}.swift Chrome*.swift -o "$bin/Scene" & sp=$!
 swiftc -target "$target" -O -swift-version 5 adapters/finder.swift -o "$code/adapters/finder-host" & fp=$!
 swiftc -target "$target" -O -swift-version 5 adapters/terminal.swift -o "$code/adapters/terminal-helper" & tp=$!
 swiftc -target "$target" -O -swift-version 5 -suppress-warnings encode.swift -o "$code/encode" & ep=$!
 swiftc -target "$target" -O -swift-version 5 adapters/lockcheck.swift -o "$code/adapters/lock-helper" & lp=$!
-wait "$sp";wait "$fp";wait "$tp";wait "$lp";wait "$ep";wait "$hp"
+swiftc -target "$target" -O -swift-version 5 extract.swift swatch_cli.swift -o "$code/extract" & cpick=$!
+wait "$cpick";wait "$sp";wait "$fp";wait "$tp";wait "$lp";wait "$ep";wait "$hp"
 mkdir -p "$app/Contents/Helpers"
 mv "$tmp/desktop/湖畔工坊.app" "$app/Contents/Helpers/SceneDesktop.app"
 desktop="$app/Contents/Helpers/SceneDesktop.app"
 cp "$res/Scene.icns" "$desktop/Contents/Resources/Chest.icns"
 codesign -fs - --timestamp=none "$desktop"
-for h in "$code/encode" "$code"/adapters/{finder-host,terminal-helper,lock-helper};do codesign -fs - --timestamp=none "$h";done
+for h in "$code/extract" "$code/encode" "$code"/adapters/{finder-host,terminal-helper,lock-helper};do codesign -fs - --timestamp=none "$h";done
 codesign -fs - --timestamp=none "$app"
 codesign --verify --strict --deep "$app"
 cd "$out"

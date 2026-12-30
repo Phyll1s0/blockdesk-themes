@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:scenepack:colors:1",
+  "title": "景匣应用配色",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "light", "dark"],
+  "properties": {
+    "format": { "const": "scene.colors/1" },
+    "light": { "$ref": "#/$defs/look" },
+    "dark": { "$ref": "#/$defs/look" },
+    "overrides": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "editor": { "$ref": "#/$defs/role" },
+        "terminal": { "$ref": "#/$defs/role" },
+        "reading": { "$ref": "#/$defs/role" }
+      }
+    }
+  },
+  "$defs": {
+    "hex": { "type": "string", "maxLength": 7, "pattern": "^#[A-Fa-f0-9]{6}$" },
+    "changes": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "base": { "$ref": "#/$defs/hex" },
+        "surface": { "$ref": "#/$defs/hex" },
+        "ink": { "$ref": "#/$defs/hex" },
+        "accent": { "$ref": "#/$defs/hex" },
+        "signal": { "$ref": "#/$defs/hex" }
+      }
+    },
+    "look": {
+      "$ref": "#/$defs/changes",
+      "required": ["base", "surface", "accent", "signal", "ink"]
+    },
+    "role": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "light": { "$ref": "#/$defs/changes" },
+        "dark": { "$ref": "#/$defs/changes" }
+      }
+    }
+  }
+}

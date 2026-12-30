@@ -36,6 +36,7 @@ class DayNight(unittest.TestCase):
         host = self.root / "MacOS/Workshop"
         host.parent.mkdir()
         host.touch()
+        (self.root / "Info.plist").write_bytes(plistlib.dumps({"CFBundleShortVersionString": "0.11.0"}))
         stack.enter_context(patch.multiple(desktop, ENGINE=host, ACTIVE=self.root / "active",
                                            BUNDLED=self.root / "bundled"))
         stack.enter_context(patch("subprocess.Popen", side_effect=AssertionError("native call")))
@@ -59,6 +60,14 @@ class DayNight(unittest.TestCase):
         extracted.mkdir()
         manifest = archive.read(out, extracted)
         return engine.plan(manifest, extracted, ["desktop"], self.root / "thumbs")["rows"][0]
+
+    def test_unknown_host_is_blocked_without_losing_previews(self):
+        self.dual()
+        (self.root/"Info.plist").unlink()
+        row=self.preview()
+        self.assertEqual(row['status'],'blocked')
+        self.assertEqual(len(row['gallery']),2)
+        self.run_host.assert_not_called()
 
     def test_dual_preview_round_trip(self):
         skin = self.dual()

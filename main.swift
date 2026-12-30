@@ -10,6 +10,16 @@ func fail(_ text:String)->Never{
     exit(2)
 }
 let mode=args.dropFirst().first ?? ""
+if mode=="--gate-state" || mode=="--gate-off" {
+    guard args.count==2,geteuid() != 0 else{fail("请使用当前普通账户。")}
+    if mode=="--gate-off" && GateSettings.enabled {
+        let domain="studio.scenepack.importer" as CFString
+        CFPreferencesSetAppValue(GateSettings.key as CFString,kCFBooleanFalse,domain)
+        guard CFPreferencesAppSynchronize(domain),!GateSettings.enabled else{fail("未能关闭解锁动画。")}
+    }
+    print(GateSettings.enabled ? "on":"off")
+    exit(0)
+}
 // Finish before starting AppKit or touching the desktop, Dock, or theme.
 if mode=="--login-state" || mode=="--login-set" {
     do {
@@ -170,6 +180,19 @@ if ["--host-state","--ensure-desktop","--quit-and-restore","--motion-status","--
     }
     exit(0)
 }
+// A mistyped or newer diagnostic command must never fall through to a live
+// desktop. Validate command-only modes before setting up AppKit or Dock.
+let launchOptions:Set<String>=["--desktop","--show-dock","--no-system-change","--match-menu","--enable-login"]
+switch mode {
+case "--icons","--verify":
+    guard args.count==3 else{fail("请提供输出目录。")}
+case "--preview","--theme","--apply-skin","--check-skin","--undo-theme","--finder-folders",
+     "--inspect-dock-menus","--status":break
+default:
+    guard args.dropFirst().allSatisfy({launchOptions.contains($0) || $0.hasPrefix("-psn_")}) else{
+        fail("桌面组件不认识此命令，请检查景匣版本。")
+    }
+}
 let app=NSApplication.shared
 app.setActivationPolicy(.accessory)
 let preview=mode=="--preview"
@@ -268,6 +291,7 @@ if preview || (args.count==3 && args[1]=="--verify") {
     try case1.renderPreview(test,to:output.appendingPathComponent("储物柜.png"))
     for size in [NSSize(width:1920,height:1080),NSSize(width:1470,height:956),NSSize(width:1280,height:720)]{
         let desktop=LakeWorld(size:size,picture:picture)
+        desktop.localLight=true
         desktop.menuHeight = size.width==1470 ? 38:25
         precondition(desktop.tab.frame.maxY<=size.height-desktop.menuHeight)
         precondition(desktop.tab.isAccessibilityElement() && desktop.accessibilityChildren()?.count==desktop.lakeTargets.count+1)

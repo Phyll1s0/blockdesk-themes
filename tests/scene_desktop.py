@@ -2,6 +2,7 @@
 from contextlib import ExitStack
 from pathlib import Path
 import plistlib
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -10,6 +11,21 @@ from unittest.mock import patch
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"pack"))
 from adapters import desktop
+
+
+class DesktopCapabilities(unittest.TestCase):
+    def test_unknown_probes_are_never_launched_on_old_or_missing_host(self):
+        with patch.object(subprocess,'run') as runner:
+            for version,flag in [(None,'--check-skin'),((0,11,0),'--host-state'),
+                                 ((0,13,0),'--login-set'),((0,15,0),'--gate-state'),
+                                 ((0,15,0),'--gate-off'),((0,16,0),'--future-probe')]:
+                with patch.object(desktop,'host_version',return_value=version):
+                    self.assertRaises(ValueError,desktop.call,flag)
+            runner.assert_not_called()
+            runner.return_value=subprocess.CompletedProcess([],0,'off\n','')
+            with patch.object(desktop,'host_version',return_value=(0,16,0)):
+                self.assertEqual(desktop.call('--gate-state'),'off')
+            self.assertEqual(runner.call_count,1)
 
 
 class SceneDesktop(unittest.TestCase):

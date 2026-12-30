@@ -2,29 +2,41 @@
 
 这是一个本地创作示例。主题从用户自己的素材目录构建。仓库只保存热点、配色、构建脚本、离线预览模板和独立屏保源码。游戏画面与人物相关插画不随代码发布。
 
+## 只试配色
+
+[下载「枫丹 · 湖光」配色包](https://github.com/Phyll1s0/scene-pack/releases/download/v1.6.0/Fontaine-Colors.scenepack)，用景匣 1.6 打开。通用配色取湖水的青蓝和路灯的金色，终端背景更深，阅读模式偏暖。可以直接点「配色与应用」预览，选择想适配的软件。
+
+这份示例只用了[颜色数值](palette.json)。没有图片、视频或安装指令，也可以从仓库根目录自行生成。
+
+```sh
+python3 -B skills/scene-pack/scripts/scene.py design Fontaine-Colors.scenepack \
+  --id fontaine-colors --name '枫丹 · 湖光' --palette examples/fontaine/palette.json \
+  --version 1.6.0 --license MIT
+```
+
 ## 从图片打包
 
-将五张 PNG 放到 `Local/Fontaine/art/`，命名为 `day.png`、`night.png`、`finder.png`、`terminal.png` 和 `chrome.png`。还可以加一张 `finder-dark.png`，让访达在深色模式切到独立的夜景。桌面日夜两图要同尺寸，机位相同。更换构图后在 [zones.json](zones.json) 更新物件范围。每个矩形按左上角横坐标、纵坐标、宽、高填写相对于画布的比例。
+将五张 PNG 放到 `Local/Fontaine/art/`，命名为 `day.png`、`night.png`、`finder.png`、`terminal.png` 和 `chrome.png`。还可以加一张 `finder-dark.png`，让访达在深色模式切到独立的夜景。没有这张图时会复用深色终端背景，主题包只保存一份相同的 PNG。桌面日夜两图要同尺寸，机位相同。更换构图后在 [zones.json](zones.json) 更新物件范围。每个矩形按左上角横坐标、纵坐标、宽、高填写相对于画布的比例。
 
 | 桌面物件 | 桌面动作 |
 | --- | --- |
-| 提灯 | 跟随系统时经允许切换系统外观。固定日夜时只切换桌面 |
+| 提灯 | 新主题默认只切换景匣桌面。可在编辑器中调整 |
 | 蓝色封面书 | 访达 |
 | 巡轨船 | 默认浏览器 |
 | 蓝色穹顶 | 终端 |
 | 相机 | 照片 |
 | 钟楼 | 时钟 |
 
-有可用的无音轨日景视频时，可以先用 `swift pack/encode.swift Local/Fontaine/login/day.mp4 Local/Fontaine/login/sky.mov 1` 生成锁屏素材。没有 `login/sky.mov` 时自动构建四组件包。
+有可用的无音轨日景视频时，可以先用 `swift pack/encode.swift Local/Fontaine/login/day.mp4 Local/Fontaine/login/sky.mov 1` 生成锁屏素材。没有 `login/sky.mov` 时构建桌面、访达、终端、Chrome 和应用配色五项。包含视频时还会另存无视频版。两种情况都生成一份仅配色的本地副本。
 
-在仓库根目录执行以下命令。请用新的输出目录。脚本默认用仓库中的打包工具。若要测试已安装的 1.3 版 Skill，可先设置 `SCENE_PACK_SKILL="$HOME/.codex/skills/scene-pack"`。构建、检查和预览均不会导入。
+在仓库根目录执行以下命令。请用新的输出目录。脚本默认用仓库中的打包工具。若要测试与景匣 1.6 配套的 Skill，可先设置 `SCENE_PACK_SKILL="$HOME/.codex/skills/scene-pack"`。构建、检查和预览均不会导入。
 
 ```sh
 mkdir -p .build
 bash examples/fontaine/build.sh Local/Fontaine .build/fontaine
 ```
 
-需要安装时，在景匣中打开生成的 `Fontaine.scenepack`，勾选所需组件。景匣自带桌面和 Dock。Chrome 导出后按[浏览器步骤](../../docs/chrome.md)启用。在 macOS 27 上，用景匣 1.4 或更新版本勾选「锁屏动画」，按锁屏键就能看到包里的视频。此项会同时更换当前账户的系统墙纸。
+需要安装时，在景匣中打开生成的 `Fontaine.scenepack`，勾选所需组件。景匣自带桌面和 Dock。Chrome 导出后按[浏览器步骤](../../docs/chrome.md)启用。在 macOS 27 上，用景匣 1.6 或更新版本勾选「锁屏动画」，按锁屏键就能看到包里的视频。此项会同时更换当前账户的系统墙纸。
 
 白昼、黄昏、夜晚三段都有时，从「自动化与锁屏 → 更换 → 选择视频」一次加入三段，点缩略图选定按锁屏键时看的那一段。也可以用下面的命令把三段加入图库，先用夜晚。
 

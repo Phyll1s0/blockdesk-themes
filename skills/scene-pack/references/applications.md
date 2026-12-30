@@ -1,0 +1,54 @@
+# 从一套色板适配常用软件
+
+## 先决定改到哪一步
+
+| 用户希望的效果 | 景匣负责 | 还要做什么 |
+| --- | --- | --- |
+| 各种小软件、微信、QQ、飞书有统一风格 | 选 focus，在普通前台窗口外侧加主题色描边 | 需运行景匣桌面。不会改聊天气泡。全屏、窗口贴边、低电量、锁屏时隐藏 |
+| VS Code 及同类编辑器 | vscode、cursor、codium、windsurf、antigravity 共用颜色映射，在默认用户 settings.json 添加一段可撤销的配色 | 分别指定目标。编辑器已自定义的颜色优先。选择浅色或深色后应用，必要时重载窗口 |
+| Codex、Slack | 在配色页复制当前浅色或深色主题文本 | 在原软件的外观设置中导入。Codex 对应同一明暗模式。先保留原配色以便切回。版本不支持时逐项复制色值 |
+| iTerm2、Typora、Zed、Ghostty | iterm、typora、zed、ghostty 写入两套独立主题文件 | 在软件内选用 ScenePack Light 或 Dark。Ghostty 可选 light:ScenePack Light,dark:ScenePack Dark |
+| Obsidian | obsidian 导出日夜 CSS 片段 | 在应用配色结果点「显示文件」，复制到需要的库的 .obsidian/snippets 并启用 |
+| 支持变量的其他工具 | common 生成 colors.json 和支持 prefers-color-scheme 的 colors.css | 在工具内引用所需文件。不能直接读取这些文件的应用不会自动换肤 |
+
+在景匣的「应用配色」点「常用」看通用、VS Code、Codex 和 Slack。点「本机应用」看检测到的可选项。应用列表只查固定位置，非标准安装位置可能检测不到。代码和聊天外观的预览是示意。剪贴板、导出的文件、第三方软件显示的效果分别验收。
+
+## 配色文件
+
+打包器读取 apps/palette.json，最多 16 KiB。浅色和深色都需要底色 base、面板 surface、强调色 accent、信号色 signal 和文字 ink。用途差异只写变化的颜色。白天的阅读区可偏暖，夜间的代码区可降低饱和度。正文与底色、面板的对比度分别至少 4.5。看一下强调色和选中行，避免光标、链接和提示混在背景里。
+
+```json
+{
+  "format": "scene.colors/1",
+  "light": {"base":"#F3F8F7","surface":"#DEEBE7","accent":"#006861","signal":"#9C4617","ink":"#19323E"},
+  "dark":  {"base":"#091526","surface":"#15273B","accent":"#71E9D3","signal":"#FFB46D","ink":"#E2F4FF"},
+  "overrides": {
+    "editor": {"dark":{"base":"#0B1928"}},
+    "terminal": {"light":{"ink":"#142A42"}},
+    "reading": {"light":{"base":"#FBF5E9","ink":"#352D28"}}
+  }
+}
+```
+
+只接受[配色结构](palette.schema.json)中的字段。配色文件没有软件列表、私有路径、代码、账户设置或下载地址。源图只用于取色时，色板中不会携带原图。
+
+## 切换和关闭
+
+从 Skill 目录运行。VS Code 可以用 --targets vscode，Codex 和 Slack 使用 codes 返回的两组导入文本，不列入 --targets。下例演示了不同操作，按用户要求选用。plan 不写入应用设置。应用时传入预览返回的摘要替换 DIGEST。只要配色就只选 apps。要开启描边还要确保桌面正在运行。不要为了看效果擅自启动桌面或隐藏 Dock。
+
+```sh
+python3 scripts/scene.py apps
+python3 scripts/scene.py codes colors.json
+python3 scripts/scene.py plan coast.scenepack --only apps --targets vscode common --look dark
+python3 scripts/scene.py apply coast.scenepack --expect DIGEST --remember --only apps --targets vscode common --look dark
+python3 scripts/scene.py library list
+python3 scripts/scene.py switch THEME_KEY --dry-run
+python3 scripts/scene.py switch THEME_KEY
+python3 scripts/scene.py off --dry-run
+python3 scripts/scene.py off
+```
+
+- 默认只改所选。整套切换加 --replace 并选择 desktop。新选择应用成功后，停用没选的景匣访达、终端、应用配色和动态系统墙纸。浏览器内的开关和手动导入的主题仍归各应用管理。
+- 如果用户只想回到上一批，先查 history，再 undo 对应记录。off 会检查登录项、解锁动画、桌面与 Dock、访达、终端、应用配色、系统墙纸和独立屏保。off 不会重置锁屏姓名、认证、屏保计时或删除主题。遇到 attention 要报告哪一项保留了，避免清理恢复资料。
+- VS Code 配色仅写入带边界标记的颜色块。重复切换时保留外部编辑。不要自行重写整个配置。编辑器和终端须另开窗口检查。通用文件输出到 ~/Library/Application Support/Blockdesk Workshop/AppColors。恢复时移除景匣生成且未经修改的派生文件，用户复制出去的文件保留。
+- Codex 导入文本和 Slack 的四色值由 codes 命令从配色生成。原软件若不接受，不修改内部数据库、不注入脚本、不关闭签名保护。在软件设置中按色值手动选色，说明版本限制。
