@@ -1,73 +1,116 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:scenepack:manifest:2",
-  "title": "景匣 ScenePack v1 和 v2 分发清单",
+  "$id": "urn:scenepack:manifest:3",
+  "title": "景匣 ScenePack v1、v2、v3 分发清单",
   "description": "适用于 .scenepack 根目录的 manifest.json。制作时可由打包器生成 files，分发时必须带上它。",
   "$comment": "清单须为不超过 65536 字节的 UTF-8 JSON，禁止重复键。请再执行 pack.py check 检查 ZIP 成员、实际文件大小、内容摘要、媒体和桌面格式。输入的 bytes 和 images 均须用整数字面量，名称与署名的字符还须通过打包器的 Unicode 可打印性检查。",
   "type": "object",
   "required": ["format", "id", "name", "version", "components", "files"],
   "additionalProperties": false,
   "properties": {
-    "format": { "enum": ["scene.pack/1", "scene.pack/2"] },
+    "format": {"enum": ["scene.pack/1", "scene.pack/2", "scene.pack/3"]},
     "aliases": {
-      "type": "object", "minProperties": 1,
-      "propertyNames": { "$ref": "#/$defs/picturePath" },
-      "additionalProperties": { "$ref": "#/$defs/picturePath" }
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"$ref": "#/$defs/picturePath"},
+      "additionalProperties": {"$ref": "#/$defs/picturePath"}
     },
-    "id": {
-      "type": "string",
-      "pattern": "^[a-z][a-z0-9-]{0,47}$",
-      "not": { "pattern": "[^a-z0-9-]" }
-    },
-    "name": { "$ref": "#/$defs/label", "maxLength": 36 },
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,47}$", "not": {"pattern": "[^a-z0-9-]"}},
+    "name": {"$ref": "#/$defs/label", "maxLength": 36},
     "version": {
       "type": "string",
       "pattern": "^(?:0|[1-9][0-9]{0,4})(?:\\.(?:0|[1-9][0-9]{0,4})){2}$",
-      "not": { "pattern": "[^0-9.]" },
+      "not": {"pattern": "[^0-9.]"},
       "examples": ["1.0.0"]
     },
-    "author": { "$ref": "#/$defs/label" },
-    "license": { "$ref": "#/$defs/label" },
+    "author": {"$ref": "#/$defs/label"},
+    "license": {"$ref": "#/$defs/label"},
     "components": {
       "type": "object",
       "minProperties": 1,
       "additionalProperties": false,
       "properties": {
-        "apps": { "$ref": "#/$defs/noOptions" },
-        "desktop": { "$ref": "#/$defs/noOptions" },
-        "finder": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": { "dark": { "const": true } }
-        },
-        "lock": { "$ref": "#/$defs/noOptions" },
+        "apps": {"$ref": "#/$defs/noOptions"},
+        "desktop": {"$ref": "#/$defs/noOptions"},
+        "finder": {"type": "object", "additionalProperties": false, "properties": {"dark": {"const": true}}},
+        "lock": {"type": "object", "properties": {"container": {"enum": ["mov", "mp4"]}}, "additionalProperties": false},
         "terminal": {
           "type": "object",
           "additionalProperties": false,
-          "properties": {
-            "fg": { "$ref": "#/$defs/color" },
-            "bg": { "$ref": "#/$defs/color" },
-            "cursor": { "$ref": "#/$defs/color" }
-          }
+          "properties": {"fg": {"$ref": "#/$defs/color"}, "bg": {"$ref": "#/$defs/color"}, "cursor": {"$ref": "#/$defs/color"}}
         },
         "chrome": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "images": { "type": "integer", "minimum": 1, "maximum": 3, "default": 1 },
+            "images": {"type": "integer", "minimum": 1, "maximum": 3, "default": 1},
             "palette": {
               "type": "object",
               "required": ["base", "surface", "accent", "signal", "ink"],
               "additionalProperties": false,
               "properties": {
-                "base": { "$ref": "#/$defs/color" },
-                "surface": { "$ref": "#/$defs/color" },
-                "accent": { "$ref": "#/$defs/color" },
-                "signal": { "$ref": "#/$defs/color" },
-                "ink": { "$ref": "#/$defs/color" }
+                "base": {"$ref": "#/$defs/color"},
+                "surface": {"$ref": "#/$defs/color"},
+                "accent": {"$ref": "#/$defs/color"},
+                "signal": {"$ref": "#/$defs/color"},
+                "ink": {"$ref": "#/$defs/color"}
               }
             }
           }
+        },
+        "bars": {
+          "type": "object",
+          "properties": {
+            "art": {
+              "type": "array",
+              "uniqueItems": true,
+              "minItems": 1,
+              "maxItems": 70,
+              "items": {
+                "type": "string",
+                "maxLength": 77,
+                "pattern": "^(?:top|mark|dock|slot|plate|hover|selected|running|active|folder|home|grid|fold|unfold|browser|editor|codex|terminal|mail|music|notes|photos|settings|app\\.[a-z0-9][a-z0-9_-]{0,39}(?:\\.[a-z0-9][a-z0-9_-]{0,39}){1,7})(?:-dark)?$",
+                "not": {"pattern": "-dark-dark$|[^a-z0-9_.-]"}
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "items": {
+          "type": "object",
+          "properties": {
+            "icons": {
+              "type": "array",
+              "uniqueItems": true,
+              "minItems": 1,
+              "maxItems": 14,
+              "items": {
+                "enum": [
+                  "folder",
+                  "pdf",
+                  "image",
+                  "text",
+                  "document",
+                  "spreadsheet",
+                  "presentation",
+                  "code",
+                  "audio",
+                  "video",
+                  "archive",
+                  "font",
+                  "design",
+                  "book"
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "entry": {
+          "type": "object",
+          "properties": {"container": {"enum": ["mov", "mp4"]}, "events": {"enum": [["unlock"], ["unlock", "login"]]}},
+          "additionalProperties": false,
+          "required": ["container", "events"]
         }
       }
     },
@@ -77,121 +120,227 @@
       "additionalProperties": false,
       "description": "每个已选组件对应固定路径。Chrome 按 images 从 1 连续编号，默认只使用第一张。",
       "properties": {
-        "apps/palette.json": { "$ref": "#/$defs/file", "properties": { "bytes": { "maximum": 16384 } } },
-        "desktop/scene.json": {
-          "$ref": "#/$defs/file",
-          "properties": { "bytes": { "maximum": 16777216 } }
-        },
-        "finder/window.png": { "$ref": "#/$defs/png" },
-        "finder/window-dark.png": { "$ref": "#/$defs/png" },
-        "terminal/background.png": { "$ref": "#/$defs/png" },
-        "chrome/1.png": { "$ref": "#/$defs/png" },
-        "chrome/2.png": { "$ref": "#/$defs/png" },
-        "chrome/3.png": { "$ref": "#/$defs/png" },
-        "lock/aerial.mov": {
-          "$ref": "#/$defs/file",
-          "properties": { "bytes": { "maximum": 805306368 } }
-        }
+        "apps/palette.json": {"$ref": "#/$defs/file", "properties": {"bytes": {"maximum": 16384}}},
+        "desktop/scene.json": {"$ref": "#/$defs/file", "properties": {"bytes": {"maximum": 16777216}}},
+        "finder/window.png": {"$ref": "#/$defs/png"},
+        "finder/window-dark.png": {"$ref": "#/$defs/png"},
+        "terminal/background.png": {"$ref": "#/$defs/png"},
+        "chrome/1.png": {"$ref": "#/$defs/png"},
+        "chrome/2.png": {"$ref": "#/$defs/png"},
+        "chrome/3.png": {"$ref": "#/$defs/png"},
+        "lock/aerial.mov": {"$ref": "#/$defs/file", "properties": {"bytes": {"maximum": 805306368}}},
+        "desktop/bars.json": {"$ref": "#/$defs/file", "properties": {"bytes": {"maximum": 4096}}},
+        "finder/items.json": {"$ref": "#/$defs/file", "properties": {"bytes": {"maximum": 16384}}},
+        "lock/aerial.mp4": {"$ref": "#/$defs/file", "properties": {"bytes": {"maximum": 805306368}}},
+        "entry/clip.mp4": {"$ref": "#/$defs/file", "properties": {"bytes": {"maximum": 134217728}}},
+        "entry/clip.mov": {"$ref": "#/$defs/file", "properties": {"bytes": {"maximum": 134217728}}}
+      },
+      "patternProperties": {
+        "^desktop/bar-(?:top|mark|dock|slot|plate|hover|selected|running|active|folder|home|grid|fold|unfold|browser|editor|codex|terminal|mail|music|notes|photos|settings|app\\.[a-z0-9][a-z0-9_-]{0,39}(?:\\.[a-z0-9][a-z0-9_-]{0,39}){1,7})(?:-dark)?\\.png$": {"$ref": "#/$defs/icon"},
+        "^finder/icon-(?:folder|pdf|image|text|document|spreadsheet|presentation|code|audio|video|archive|font|design|book)\\.png$": {"$ref": "#/$defs/icon"}
       }
     }
   },
   "$defs": {
-    "picturePath": { "enum": ["finder/window.png","finder/window-dark.png","terminal/background.png","chrome/1.png","chrome/2.png","chrome/3.png"] },
+    "picturePath": {
+      "anyOf": [
+        {
+          "enum": [
+            "finder/window.png",
+            "finder/window-dark.png",
+            "terminal/background.png",
+            "chrome/1.png",
+            "chrome/2.png",
+            "chrome/3.png"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^desktop/bar-(?:top|mark|dock|slot|plate|hover|selected|running|active|folder|home|grid|fold|unfold|browser|editor|codex|terminal|mail|music|notes|photos|settings|app\\.[a-z0-9][a-z0-9_-]{0,39}(?:\\.[a-z0-9][a-z0-9_-]{0,39}){1,7})(?:-dark)?\\.png$"
+        },
+        {
+          "type": "string",
+          "pattern": "^finder/icon-(?:folder|pdf|image|text|document|spreadsheet|presentation|code|audio|video|archive|font|design|book)\\.png$"
+        }
+      ]
+    },
     "label": {
       "type": "string",
       "minLength": 1,
       "maxLength": 96,
       "pattern": "\\S",
-      "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u00a0\\u00ad\\u061c\\u1680\\u180e\\u2000-\\u200f\\u2028-\\u202f\\u205f-\\u206f\\u3000\\ud800-\\uf8ff\\ufeff\\ufff9-\\ufffb\\ufffe\\uffff]" }
+      "not": {
+        "pattern": "[\\u0000-\\u001f\\u007f-\\u00a0\\u00ad\\u061c\\u1680\\u180e\\u2000-\\u200f\\u2028-\\u202f\\u205f-\\u206f\\u3000\\ud800-\\uf8ff\\ufeff\\ufff9-\\ufffb\\ufffe\\uffff]"
+      }
     },
-    "color": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^#[a-fA-F0-9]{6}$" },
-    "noOptions": { "type": "object", "maxProperties": 0 },
+    "color": {"type": "string", "minLength": 7, "maxLength": 7, "pattern": "^#[a-fA-F0-9]{6}$"},
+    "noOptions": {"type": "object", "maxProperties": 0},
     "file": {
       "type": "object",
       "additionalProperties": false,
       "required": ["bytes", "sha256"],
       "properties": {
-        "bytes": { "type": "integer", "minimum": 1 },
-        "sha256": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[0-9a-f]{64}$" }
+        "bytes": {"type": "integer", "minimum": 1},
+        "sha256": {"type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[0-9a-f]{64}$"}
       }
     },
-    "png": {
-      "$ref": "#/$defs/file",
-      "properties": { "bytes": { "maximum": 12582912 } }
-    }
+    "png": {"$ref": "#/$defs/file", "properties": {"bytes": {"maximum": 12582912}}},
+    "icon": {"$ref": "#/$defs/file", "properties": {"bytes": {"maximum": 4194304}}}
   },
   "allOf": [
     {
-      "if": { "properties": { "format": { "const": "scene.pack/2" } } },
-      "then": { "properties": { "components": { "required": ["apps"] }, "files": { "required": ["apps/palette.json"] } } },
-      "else": {
-        "not": { "required": ["aliases"] },
+      "if": {"properties": {"components": {"required": ["desktop"]}}},
+      "then": {"properties": {"files": {"required": ["desktop/scene.json"]}}},
+      "else": {"properties": {"files": {"not": {"required": ["desktop/scene.json"]}}}}
+    },
+    {
+      "if": {"properties": {"components": {"required": ["finder"]}}},
+      "then": {"properties": {"files": {"required": ["finder/window.png"]}}},
+      "else": {"properties": {"files": {"not": {"required": ["finder/window.png"]}}}}
+    },
+    {
+      "if": {"properties": {"components": {"required": ["finder"], "properties": {"finder": {"required": ["dark"]}}}}},
+      "then": {"properties": {"files": {"required": ["finder/window-dark.png"]}}},
+      "else": {"properties": {"files": {"not": {"required": ["finder/window-dark.png"]}}}}
+    },
+    {
+      "if": {"properties": {"components": {"required": ["terminal"]}}},
+      "then": {"properties": {"files": {"required": ["terminal/background.png"]}}},
+      "else": {"properties": {"files": {"not": {"required": ["terminal/background.png"]}}}}
+    },
+    {
+      "if": {"properties": {"components": {"required": ["chrome"]}}},
+      "then": {"properties": {"files": {"required": ["chrome/1.png"]}}},
+      "else": {"properties": {"files": {"not": {"required": ["chrome/1.png"]}}}}
+    },
+    {
+      "if": {
         "properties": {
-          "components": { "not": { "required": ["apps"] } },
-          "files": { "not": { "required": ["apps/palette.json"] } }
+          "components": {
+            "required": ["chrome"],
+            "properties": {"chrome": {"required": ["images"], "properties": {"images": {"enum": [2, 3]}}}}
+          }
+        }
+      },
+      "then": {"properties": {"files": {"required": ["chrome/2.png"]}}},
+      "else": {"properties": {"files": {"not": {"required": ["chrome/2.png"]}}}}
+    },
+    {
+      "if": {
+        "properties": {
+          "components": {
+            "required": ["chrome"],
+            "properties": {"chrome": {"required": ["images"], "properties": {"images": {"const": 3}}}}
+          }
+        }
+      },
+      "then": {"properties": {"files": {"required": ["chrome/3.png"]}}},
+      "else": {"properties": {"files": {"not": {"required": ["chrome/3.png"]}}}}
+    },
+    {
+      "if": {"properties": {"format": {"const": "scene.pack/1"}}},
+      "then": {"properties": {"components": {"not": {"required": ["apps"]}}}, "not": {"required": ["aliases"]}}
+    },
+    {
+      "if": {"properties": {"format": {"const": "scene.pack/2"}}},
+      "then": {"properties": {"components": {"required": ["apps"]}}}
+    },
+    {
+      "if": {"properties": {"format": {"enum": ["scene.pack/1", "scene.pack/2"]}}},
+      "then": {
+        "properties": {
+          "components": {"properties": {"bars": false, "entry": false, "items": false, "lock": {"$ref": "#/$defs/noOptions"}}},
+          "files": {
+            "patternProperties": {
+              "^desktop/bar-(?:top|mark|dock|slot|plate|hover|selected|running|active|folder|home|grid|fold|unfold|browser|editor|codex|terminal|mail|music|notes|photos|settings|app\\.[a-z0-9][a-z0-9_-]{0,39}(?:\\.[a-z0-9][a-z0-9_-]{0,39}){1,7})(?:-dark)?\\.png$": false,
+              "^finder/icon-(?:folder|pdf|image|text|document|spreadsheet|presentation|code|audio|video|archive|font|design|book)\\.png$": false
+            }
+          }
         }
       }
     },
     {
-      "if": { "properties": { "components": { "required": ["desktop"] } } },
-      "then": { "properties": { "files": { "required": ["desktop/scene.json"] } } },
-      "else": { "properties": { "files": { "not": { "required": ["desktop/scene.json"] } } } }
+      "if": {"properties": {"components": {"required": ["apps"]}}},
+      "then": {"properties": {"files": {"required": ["apps/palette.json"]}}},
+      "else": {"properties": {"files": {"not": {"required": ["apps/palette.json"]}}}}
     },
     {
-      "if": { "properties": { "components": { "required": ["finder"] } } },
-      "then": { "properties": { "files": { "required": ["finder/window.png"] } } },
-      "else": { "properties": { "files": { "not": { "required": ["finder/window.png"] } } } }
+      "if": {"properties": {"components": {"required": ["items"]}}},
+      "then": {"properties": {"files": {"required": ["finder/items.json"]}}},
+      "else": {"properties": {"files": {"not": {"required": ["finder/items.json"]}}}}
+    },
+    {
+      "if": {"properties": {"components": {"required": ["bars"]}}},
+      "then": {"properties": {"files": {"required": ["desktop/bars.json"]}}},
+      "else": {"properties": {"files": {"not": {"required": ["desktop/bars.json"]}}}}
+    },
+    {
+      "if": {"properties": {"components": {"required": ["bars"], "properties": {"bars": {"required": ["art"]}}}}},
+      "then": {},
+      "else": {
+        "properties": {
+          "files": {
+            "patternProperties": {
+              "^desktop/bar-(?:top|mark|dock|slot|plate|hover|selected|running|active|folder|home|grid|fold|unfold|browser|editor|codex|terminal|mail|music|notes|photos|settings|app\\.[a-z0-9][a-z0-9_-]{0,39}(?:\\.[a-z0-9][a-z0-9_-]{0,39}){1,7})(?:-dark)?\\.png$": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"components": {"required": ["items"], "properties": {"items": {"required": ["icons"]}}}}},
+      "then": {},
+      "else": {
+        "properties": {
+          "files": {
+            "patternProperties": {
+              "^finder/icon-(?:folder|pdf|image|text|document|spreadsheet|presentation|code|audio|video|archive|font|design|book)\\.png$": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "components": {"required": ["lock"], "properties": {"lock": {"properties": {"container": {"const": "mov"}}}}}
+        }
+      },
+      "then": {"properties": {"files": {"required": ["lock/aerial.mov"]}}},
+      "else": {"properties": {"files": {"not": {"required": ["lock/aerial.mov"]}}}}
     },
     {
       "if": {
         "properties": {
           "components": {
-            "required": ["finder"],
-            "properties": { "finder": { "required": ["dark"] } }
+            "required": ["lock"],
+            "properties": {"lock": {"properties": {"container": {"const": "mp4"}}, "required": ["container"]}}
           }
         }
       },
-      "then": { "properties": { "files": { "required": ["finder/window-dark.png"] } } },
-      "else": { "properties": { "files": { "not": { "required": ["finder/window-dark.png"] } } } }
+      "then": {"properties": {"files": {"required": ["lock/aerial.mp4"]}}},
+      "else": {"properties": {"files": {"not": {"required": ["lock/aerial.mp4"]}}}}
     },
     {
-      "if": { "properties": { "components": { "required": ["terminal"] } } },
-      "then": { "properties": { "files": { "required": ["terminal/background.png"] } } },
-      "else": { "properties": { "files": { "not": { "required": ["terminal/background.png"] } } } }
-    },
-    {
-      "if": { "properties": { "components": { "required": ["lock"] } } },
-      "then": { "properties": { "files": { "required": ["lock/aerial.mov"] } } },
-      "else": { "properties": { "files": { "not": { "required": ["lock/aerial.mov"] } } } }
-    },
-    {
-      "if": { "properties": { "components": { "required": ["chrome"] } } },
-      "then": { "properties": { "files": { "required": ["chrome/1.png"] } } },
-      "else": { "properties": { "files": { "not": { "required": ["chrome/1.png"] } } } }
+      "if": {
+        "properties": {
+          "components": {"required": ["entry"], "properties": {"entry": {"properties": {"container": {"const": "mov"}}}}}
+        }
+      },
+      "then": {"properties": {"files": {"required": ["entry/clip.mov"]}}},
+      "else": {"properties": {"files": {"not": {"required": ["entry/clip.mov"]}}}}
     },
     {
       "if": {
         "properties": {
           "components": {
-            "required": ["chrome"],
-            "properties": { "chrome": { "required": ["images"], "properties": { "images": { "enum": [2, 3] } } } }
+            "required": ["entry"],
+            "properties": {"entry": {"properties": {"container": {"const": "mp4"}}, "required": ["container"]}}
           }
         }
       },
-      "then": { "properties": { "files": { "required": ["chrome/2.png"] } } },
-      "else": { "properties": { "files": { "not": { "required": ["chrome/2.png"] } } } }
-    },
-    {
-      "if": {
-        "properties": {
-          "components": {
-            "required": ["chrome"],
-            "properties": { "chrome": { "required": ["images"], "properties": { "images": { "const": 3 } } } }
-          }
-        }
-      },
-      "then": { "properties": { "files": { "required": ["chrome/3.png"] } } },
-      "else": { "properties": { "files": { "not": { "required": ["chrome/3.png"] } } } }
+      "then": {"properties": {"files": {"required": ["entry/clip.mp4"]}}},
+      "else": {"properties": {"files": {"not": {"required": ["entry/clip.mp4"]}}}}
     }
   ]
 }

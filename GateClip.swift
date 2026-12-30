@@ -3,8 +3,8 @@ import AVFoundation
 import CryptoKit
 import Metal
 
-// The only entry point for a custom unlock movie is a local file selected by
-// the user. A theme, a notification, or a wallpaper URL cannot provide one.
+// The local editor and the explicitly enabled pack component both produce
+// private copies. Playback never follows a URL supplied by a theme.
 struct GateClipError:LocalizedError {
     let message:String
     init(_ message:String){self.message=message}
@@ -221,6 +221,48 @@ struct GateClipStore {
     }
 }
 
+// Only the importer creates this selection after the user checks the entry
+// component. The portable manifest has no file paths or local record ids.
+struct EntryChoice:Decodable,Equatable {
+    let record,sha256,container:String
+    let events:[String]
+    static var root:URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Blockdesk Workshop/Packs")
+    }
+    var atLogin:Bool{events.contains("login")}
+    private static let invalid=GateClipError("主题解锁片段已变化，请重新导入。")
+    private static func regular(_ url:URL,limit:Int,optional:Bool=false)throws->Bool {
+        var st=stat()
+        guard lstat(url.path,&st)==0 else{
+            if optional && errno==ENOENT{return false}
+            throw invalid
+        }
+        guard st.st_mode & S_IFMT == S_IFREG,st.st_uid==getuid(),st.st_mode & 0o022==0,
+              st.st_nlink==1,st.st_size>0,st.st_size<=limit,
+              url.resolvingSymlinksInPath().path==url.standardizedFileURL.path else{throw invalid}
+        return true
+    }
+    static func read(in base:URL=Self.root)throws->EntryChoice?{
+        let url=base.appendingPathComponent("Entry.json")
+        guard try regular(url,limit:4096,optional:true) else{return nil}
+        let choice=try JSONDecoder().decode(Self.self,from:Data(contentsOf:url))
+        guard choice.record.utf8.count==26,
+              choice.record.range(of:"^[0-9]{8}-[0-9]{6}-[a-f0-9]{10}$",options:.regularExpression) != nil,
+              choice.sha256.utf8.count==64,choice.sha256.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil,
+              ["mp4","mov"].contains(choice.container),
+              [["unlock"],["unlock","login"]].contains(choice.events)
+        else{throw invalid}
+        return choice
+    }
+    func file(in base:URL=Self.root,verify:Bool)throws->URL{
+        let path=base.appendingPathComponent("transactions/"+record+"/entry/clip."+container)
+        guard try Self.regular(path,limit:128*1024*1024) else{throw Self.invalid}
+        if verify, GateClipStore.digest(try Data(contentsOf:path,options:.mappedIfSafe)) != sha256{throw Self.invalid}
+        return path
+    }
+}
+
 // A fresh reader at each verified lock. Only self-contained, silent copies
 // under the managed root reach the desktop process.
 final class GateReader {
@@ -236,7 +278,7 @@ final class GateReader {
         }
         let (size,transform,fps)=try await video.load(.naturalSize,.preferredTransform,.nominalFrameRate)
         guard transform.isIdentity,size.width>=size.height,
-              (100...1920).contains(size.width),(80...1080).contains(size.height),
+              (100...4096).contains(size.width),(80...2304).contains(size.height),
               (1...61).contains(fps)
         else{throw GateClipError("解锁片段的格式有变，请重新选择。")}
         reader=try AVAssetReader(asset:asset)

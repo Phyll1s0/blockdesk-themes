@@ -139,6 +139,7 @@ struct AutomationPanel:View {
     @ViewState private var previewing=false
     @ViewState private var gateEditor:LockGallery.Clip?
     @ViewState private var gateMovie:URL?
+    @ViewState private var packEntry:EntryChoice?
     @ViewState private var requestedAccess=false
     @Environment(\.dismiss) private var dismiss
     @ViewState private var job:Task<Void,Never>?
@@ -240,7 +241,12 @@ struct AutomationPanel:View {
 
     private func readGate(){
         gateError=nil
-        gateMovie=nil
+        gateMovie=nil;packEntry=nil
+        do{
+            if let choice=try EntryChoice.read(){
+                packEntry=choice;gateMovie=try choice.file(verify:false);return
+            }
+        }catch{gateError=error.localizedDescription;return}
         guard let clip=library.snapshot?.current else{return}
         do{gateMovie=try GateClipStore.shared.find(clip.id,verify:false)}
         catch{gateError=error.localizedDescription}
@@ -257,6 +263,10 @@ struct AutomationPanel:View {
             case DesktopMotion.power.rawValue,DesktopMotion.heat.rawValue:return motion+"，开门动画暂时停用。"
             default:break
             }
+        }
+        if let choice=packEntry{
+            if choice.atLogin{return login == .enabled ? "使用已导入的主题片段，登录和解锁后各播一次。":"主题片段在解锁后播放。开启登录自启动也能在登录后看到。"}
+            return "使用已导入的主题片段，解锁后播放一次。"
         }
         if gateMovie != nil{return "解锁后播放这张锁屏的自选片段，随后回到桌面。"}
         return "使用内置开门动画，时长约 1.5 秒。"
@@ -275,7 +285,7 @@ struct AutomationPanel:View {
                 }
             }.font(.system(size:12))
             Spacer(minLength:4)
-            if let clip=library.snapshot?.current {
+            if packEntry==nil,let clip=library.snapshot?.current {
                 Button(gateMovie==nil ? "选视频":"编辑视频"){gateEditor=clip}
                     .accessibilityLabel(gateMovie==nil ? "选择解锁视频":"编辑解锁视频")
                     .help("为「"+clip.name+"」单独设置解锁时播放的片段")
@@ -359,7 +369,7 @@ struct AutomationPanel:View {
             }
             if LockGallery.supported{galleryRow}
             VStack(spacing:13){
-                if LockGallery.supported{
+                if LockGallery.supported || packEntry != nil{
                     gateRow.disabled(job != nil)
                     Divider()
                 }

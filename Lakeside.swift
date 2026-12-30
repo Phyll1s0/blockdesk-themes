@@ -7,17 +7,8 @@ final class LakeWorld:NSView{
     let lakeTargets:[LakePoint]
     var hasNightLight:Bool { lakeTargets.contains { $0.item == .light } }
     let picture:NSImage
-    let tab=ThemeTab(frame:.zero)
-    var tabLit=false{didSet{if tabLit != oldValue{setNeedsDisplay(tab.frame.insetBy(dx:-5,dy:-3))}}}
-    var menuHeight:CGFloat=25{didSet{
-        tab.frame=MenuTrim.rect(bounds,menuHeight)
-        needsDisplay=true
-    }}
-    var headerHeight:CGFloat=0{didSet{
-        if oldValue != headerHeight{
-            tab.isHidden=headerHeight>0;tabLit=false;needsDisplay=true
-        }
-    }}
+    var menuHeight:CGFloat=25{didSet{if oldValue != menuHeight{needsDisplay=true}}}
+    var showsTrim=true{didSet{if oldValue != showsTrim{needsDisplay=true}}}
     var backgroundOnly=false
     func desktopBacking()throws ->Data{
         backgroundOnly=true
@@ -101,8 +92,6 @@ final class LakeWorld:NSView{
             }
         }else{lakeTargets=skin.modern ? spaceTargets:woodTargets}
         super.init(frame:.init(origin:.zero,size:size))
-        tab.frame=MenuTrim.rect(bounds,menuHeight)
-        addSubview(tab)
         effects.name="desktop.atmosphere"
         wantsLayer=true;layer?.masksToBounds=true;layer?.addSublayer(effects)
         layer?.addSublayer(focus)
@@ -317,10 +306,12 @@ final class LakeWorld:NSView{
             NSGradient(colors:[lakeColor(skin.surface,0.62),lakeColor(skin.signal,0.28)])?.draw(in:bounds,angle:90)
             ctx.restoreGState()
         }
-        let foregroundBar=headerHeight>0 && !backgroundOnly
-        MenuTrim.draw(bounds,top:foregroundBar ? headerHeight:menuHeight,skin:skin,
-                      backing:backgroundOnly || foregroundBar,highlight:tabLit)
         if backgroundOnly{return}
+        if showsTrim{
+            var phase=skin
+            phase.barNight=night
+            HeaderArt.ornament(in:bounds,menuHeight:menuHeight,skin:phase)
+        }
         for (idx,t) in lakeTargets.enumerated() where idx==hovered || showHints {
             let r=map(t.area)
             let label=t.item == .light ? lightActionTitle:t.title

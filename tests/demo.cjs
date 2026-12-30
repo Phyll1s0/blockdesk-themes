@@ -35,8 +35,20 @@ const {chromium}=require("playwright-core"),{pathToFileURL}=require("url"),asser
   assert(file.length<2400 && file.toString('ascii',0,2)==='PK' && file.includes('apps/palette.json'));
  }
  await click('.dock [data-show=lock]'); await p.waitForFunction(()=>document.querySelector('#movie').currentTime>0);await snap('lock');
+ await click('#enterBtn');await p.waitForFunction(()=>document.querySelector('#arrival').currentTime>0);
+ await snap('entry');
+ await p.waitForFunction(()=>document.querySelector('#arrival').hidden);
+ assert(await p.locator('body[data-mode=desktop]').count());
+ const source=async selector=>p.locator(selector).evaluate(el=>el.tagName==='HEADER'?getComputedStyle(el,'::before').borderImageSource:getComputedStyle(el,'::before').backgroundImage);
+ const nightHeader=await source('header');
+ assert(nightHeader.includes('data:image/png') || nightHeader.includes('bar-top-dark'));
+ await click('#dayBtn');assert.notEqual(nightHeader,await source('header'));
+ assert.notEqual(await source('.dock [data-show=terminal]'),'none');
+ await click('.dock [data-show=finder]');
+ assert(await p.locator('.fileTag').first().isVisible());
+ assert.notEqual(await source('.files [data-kind=text]'),'none');
  await click('.dock [data-show=desktop]');await p.emulateMedia({reducedMotion:'reduce'});await p.waitForSelector('.still .drift i',{state:'attached'});
- for(let width of [393,767,910,1024,1440]){
+ for(let width of [320,393,767,910,1024,1440]){
   await p.setViewportSize({width,height:840}); await click('.dock [data-show=finder]'); await snap('finder'+width);
   await click('.dock [data-show=palette]');
   assert(await p.locator('#miniPack').isVisible());
@@ -44,7 +56,8 @@ const {chromium}=require("playwright-core"),{pathToFileURL}=require("url"),asser
   await snap('colors'+width);
   let sizes=await p.locator('header').evaluate(elem=>({w:elem.clientWidth,sw:elem.scrollWidth,span:elem.querySelector('.brand').getBoundingClientRect().right,tools:elem.querySelector('.tools').getBoundingClientRect().left}));
   console.log(width,sizes);assert(sizes.w>=sizes.sw && sizes.span<=sizes.tools);
+  assert(await p.locator('.dock').evaluate(el=>el.scrollWidth<=el.offsetWidth && el.getBoundingClientRect().right<=innerWidth));
  }
- assert.deepEqual(errors,[]);console.log('PASS · offline, layouts, motion, dual Finder, six previews, app colors');
+ assert.deepEqual(errors,[]);console.log('PASS · offline, layouts, motion, dual Finder, six previews, themed bars, file tags, unlock video and app colors');
  }finally{await browser.close();}
 })().catch(e=>{console.log(e);process.exitCode=1});

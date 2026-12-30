@@ -437,6 +437,16 @@ def _prepare(movie, target, poster):
     return target
 
 
+def source_plan(movie, poster, native):
+    import videos
+    detail=videos.validate(movie,'lock',{'container':movie.suffix[1:]},poster)
+    need(native and available(),'普通视频需用 macOS 27 锁屏动画。共享航拍和独立屏保请使用分层 HEVC MOV。')
+    manifest,index=_paths()
+    _active_catalog(_read(manifest))
+    _selected(_index(_read(index)))
+    return dict(status='ready',detail='启用时给系统生成兼容副本，原片保留。同时更换系统墙纸。'+detail)
+
+
 def plan(movie, poster=None):
     try:
         manifest,index = _paths()

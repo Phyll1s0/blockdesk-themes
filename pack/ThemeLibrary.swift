@@ -10,6 +10,7 @@ struct ThemeCard:Decodable,Identifiable {
     let size:Int
     let hasCover,replace,native:Bool
     let desktopID:String?
+    let videoSeconds:Double?
     var id:String { key }
     var folder:URL? {
         guard key.utf8.count==64,key.utf8.allSatisfy({(48...57).contains($0) || (97...102).contains($0)}) else{return nil}
@@ -31,17 +32,23 @@ struct ThemeCard:Decodable,Identifiable {
     }
     var summary:String {
         if selected.isEmpty {return "已收藏  ·  "+String(components.count)+" 个组件"}
-        let labels=["desktop":"桌面","finder":"访达","terminal":"终端","chrome":"Chrome","lock":"锁屏","apps":"配色"]
+        let labels=["desktop":"桌面","bars":"上下栏","items":"文件外观","finder":"访达","terminal":"终端","chrome":"Chrome","lock":"锁屏","apps":"配色","entry":"解锁"]
         return selected.compactMap{labels[$0]}.joined(separator:" · ")
     }
     var edition:String {
-        let kind = components == ["apps"] ? "仅配色" : (components.contains("lock") ? "含视频":"无视频")
+        var kind = components == ["apps"] ? "仅配色":"无视频"
+        if components.contains("lock"){
+            kind="锁屏"+(videoSeconds.map{String(format:" %.0f 秒",$0)} ?? "")
+        }
+        if components.contains("entry"){kind=components.contains("lock") ? kind+" + 解锁":"解锁动画"}
         return kind+" · "+ByteCountFormatter.string(fromByteCount:Int64(size),countStyle:.file)
     }
     var switchHint:String {
         (replace ? "整套切换，收起未选择的访达、终端、应用配色和系统墙纸。" : "只更新所选组件。") +
         (selected.contains("desktop") ? "将启动桌面并隐藏系统 Dock。":"") +
+        (selected.contains("bars") ? "应用主题上下栏。":"") +
         (selected.contains("lock") ? "同步更换系统墙纸。":"") +
+        (selected.contains("entry") ? "启用解锁片段。":"") +
         (selected.contains("chrome") ? "Chrome 仅导出文件。":"") +
         (selected.contains("apps") ? "应用配色 · "+targets.joined(separator:"、"):"")
     }
@@ -126,7 +133,14 @@ struct ThemeTile:View {
             Button{preview()}label:{
                 ZStack(alignment:.bottomLeading){
                     if let cover{
-                        Image(nsImage:cover).resizable().scaledToFill().frame(width:274,height:122).clipped()
+                        if let entry,Set(entry.components).isDisjoint(with:["desktop","finder","terminal","chrome"]){
+                            ZStack{
+                                LinearGradient(colors:[Color(red:0.11,green:0.2,blue:0.28),ink],startPoint:.topLeading,endPoint:.bottomTrailing)
+                                Image(nsImage:cover).resizable().scaledToFit().padding(11)
+                            }.frame(width:274,height:122)
+                        }else{
+                            Image(nsImage:cover).resizable().scaledToFill().frame(width:274,height:122).clipped()
+                        }
                     }else if let colors=entry?.swatches,colors.count==5 {
                         LinearGradient(colors:[paletteTint(colors[0]),paletteTint(colors[1])],
                                        startPoint:.bottomLeading,endPoint:.topTrailing)

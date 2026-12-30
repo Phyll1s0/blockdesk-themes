@@ -45,7 +45,7 @@ def call(*args):
     minimum={'--check-skin':(0,0,0),'--apply-skin':(0,0,0),
              '--host-state':(0,12,0),'--ensure-desktop':(0,12,0),'--quit-and-restore':(0,12,0),
              '--login-state':(0,12,0),'--login-set':(0,13,1),
-             '--gate-state':(0,16,0),'--gate-off':(0,16,0)}
+             '--gate-state':(0,16,0),'--gate-off':(0,16,0),'--gate-on':(0,17,0)}
     need(args and args[0] in minimum,'桌面组件不支持这项操作。')
     release=host_version()
     need(release and release>=minimum[args[0]],'请先更新景匣再检查这项设置。未启动桌面。')

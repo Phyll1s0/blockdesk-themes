@@ -36,12 +36,17 @@ MainActor.assumeIsolated {
         guard realpathMatches(home.path,expected.path) else{
             print("Refusing to run outside test home",home.path,expected.path);exit(2)
         }
+        guard let domain=ProcessInfo.processInfo.environment["SCENEPACK_STUDIO_DOMAIN"],
+              domain.hasPrefix("studio.test.scenepack."),Bundle.main.bundleIdentifier==domain,
+              Bundle(url:StudioBridge.contents.deletingLastPathComponent())?.bundleIdentifier==domain+".desktop" else{
+            print("Refusing to write a non-test preference domain");exit(2)
+        }
         let temp=try fresh()
         defer{try? FileManager.default.removeItem(at:temp)}
         let file=Bundle.main.url(forResource:"Tidal-Radio",withExtension:"scenepack")!
         let plan=try JSONDecoder().decode(Plan.self,from:run(["plan",file.path,"--thumbs",temp.path]+LockGallery.flags))
         let styles=plan.style!
-        precondition(plan.rows.count==6 && plan.format=="scene.pack/2")
+        precondition(plan.rows.count==9 && plan.format=="scene.pack/3")
         var color=styles.colors
         precondition(color.problem==nil && color.ratio("light","reading")>=4.5)
         let original=color.dark
@@ -50,9 +55,75 @@ MainActor.assumeIsolated {
         color.set("ink","#111822","dark","editor")
         precondition(color.problem != nil)
 
+        @MainActor func artwork(_ checked:Plan,_ title:String)throws{
+            guard let image=checked.rows.first(where:{$0.key=="desktop"})?.designFile,
+                  let bars=checked.rows.first(where:{$0.key=="bars"}),let options=bars.bars,let layers=bars.barImages else{throw Failure("缺少测试图案。")}
+            for dark in [false,true]{
+                try capture(BarSample(options:options,source:image,images:layers,night:dark),800,450,title+(dark ? "-night":"-day"))
+            }
+            try capture(BarSample(options:options,source:image,images:layers,night:true,inspecting:"hover",extraApps:9),800,450,title+"-full")
+            try capture(BarSample(options:options,source:image,images:layers,night:false,inspecting:"plate",extraApps:4),800,450,title+"-plate")
+            var replacements=layers
+            replacements["app.com.openai.codex"]=layers["home"]
+            try capture(BarSample(options:options,source:image,images:replacements,night:false,inspecting:"codex"),800,450,title+"-app")
+        }
+        try artwork(plan,"radio")
+        if let privateFile=ProcessInfo.processInfo.environment["SCENEPACK_REFERENCE"]{
+            let folder=try fresh()
+            defer{try? FileManager.default.removeItem(at:folder)}
+            let local=try JSONDecoder().decode(Plan.self,from:run(["plan",privateFile,"--thumbs",folder.path]+LockGallery.flags))
+            try artwork(local,"local")
+            try capture(FileArtEditor(m:model,plan:local,file:URL(fileURLWithPath:privateFile)),790,623,"local-files")
+            try capture(BarEditor(m:model,plan:local,file:URL(fileURLWithPath:privateFile)),860,633,"local-editor")
+        }
         try capture(Content(m:model),920,600,"home")
-        model.current=file;model.plan=plan;model.active="desktop";model.selected=["desktop","finder","terminal"];model.replace=true
+        model.current=file;model.plan=plan;model.active="desktop";model.selected=["desktop","finder","terminal","bars"];model.replace=false
         try capture(Content(m:model),920,600,"choose")
+        let row=plan.rows.first{$0.key=="bars"}!
+        precondition(row.barImages?.count==38 && row.bars?.valid==true)
+        let rules=plan.rows.first{$0.key=="items"}!.rules!
+        precondition(rules.count==8 && rules.allSatisfy{$0.image != nil})
+        model.active="bars"
+        try capture(Content(m:model),920,600,"bar-select")
+        try capture(BarEditor(m:model,plan:plan,file:file),860,633,"bar-editor")
+        model.frame=1
+        try capture(Content(m:model),920,600,"bar-night")
+        model.active="items";model.frame=0
+        try capture(Content(m:model),920,600,"items")
+        try capture(FileScopeEditor(m:model,file:file,digest:plan.digest,rules:rules),600,530,"files")
+        try capture(FileArtEditor(m:model,plan:plan,file:file),790,623,"rule-editor")
+        try capture(FileArtEditor(m:model,plan:plan,file:file,select:"text"),790,623,"text-editor")
+        precondition(Set(FileArtDraft.types.map{$0.0})==Set(FileMark.symbols.keys))
+        let initialRules=try FileArtDraft(plan.rows.first{$0.key=="items"})
+        precondition(initialRules.rules.count==8 && initialRules["folder"].image != nil && initialRules.style=="paper")
+        var copyRules=initialRules
+        copyRules["text"].color="#387AC2"
+        copyRules["book"].tag="读书"
+        copyRules["audio"]=FileDecoration()
+        copyRules["pdf"].color=nil
+        copyRules["pdf"].image=copyRules["folder"].image
+        let modified=try copyRules.makePreview(file,plan.digest)
+        defer{try? FileManager.default.removeItem(at:modified.0.deletingLastPathComponent());try? FileManager.default.removeItem(at:modified.2)}
+        let reloadedRules=try FileArtDraft(modified.1.rows.first{$0.key=="items"})
+        precondition(modified.1.rows.count==plan.rows.count && copyRules==reloadedRules)
+        let rawRules=temp.appendingPathComponent("rules")
+        _=try run(["unpack",modified.0.path,rawRules.path])
+        let spec=try String(contentsOf:rawRules.appendingPathComponent("finder/items.json"),encoding:.utf8)
+        precondition(!spec.contains(home.path) && !spec.contains("source-icon-") && !spec.contains("audio"))
+        let png=try Data(contentsOf:rawRules.appendingPathComponent("finder/icon-pdf.png"))
+        precondition(png==initialRules["folder"].image)
+        let stripped=try FileArtDraft().makePreview(modified.0,modified.1.digest)
+        defer{try? FileManager.default.removeItem(at:stripped.0.deletingLastPathComponent());try? FileManager.default.removeItem(at:stripped.2)}
+        precondition(!stripped.1.rows.contains{$0.key=="items"} && stripped.1.rows.count==plan.rows.count-1)
+        for kind in FileMark.symbols.keys{
+            for material in ["paper","glass"]{_ = try FileMark.draw(kind,lakeColor(0x306183),material)}
+        }
+        precondition(FileDecoration(tag:"a/b").problem != nil && FileDecoration(tag:"随笔").problem==nil)
+        print("PASS · rule editor, 14 kinds, original PNG, portable tags, untouched components and removal")
+        try capture(CreatorPanel(onCreated:{_ in}),738,558,"creator")
+        model.active="entry"
+        try capture(Content(m:model),920,600,"entry")
+        try capture(AppLinks(),606,556,"connections")
         model.appChoices=["focus"]
         try capture(AppStudio(m:model,style:styles,plan:plan,file:file,page:.apps),887,627,"apps")
         model.appLook="light"
@@ -60,12 +131,80 @@ MainActor.assumeIsolated {
         let source=URL(fileURLWithPath:plan.rows.first(where:{$0.key=="desktop"})!.designFile!)
         let art=try DesktopArt(file:source)
         let baseline=try StudioBridge.read(art)
+        precondition(row.barTarget==art.id && row.activeDesktop != nil)
+        var status=DesktopStatus.empty
+        status.barLayers=38;status.expectedBarLayers=38
+        precondition(status.layerSummary.contains("38 张"))
+        status.barLayers=37
+        precondition(status.layerSummary.contains("缺失 1 张"))
+        let pending=try art.previewing(row.bars,images:row.barImages!)
+        let pendingSkin=pending.previewSkin(baseline.design)
+        precondition(pendingSkin.barImages.count==38 && pendingSkin.appearance.bars?.dockCap==70)
+        try capture(DesktopInspector(art:pending,initial:baseline,page:.bars,editArtwork:{}),876,562,"inspector-bars")
+        let draftPack=try DraftPack.create{url in try SceneExport.create(baseline.design,art:pending,url:url)}
+        defer{try? FileManager.default.removeItem(at:draftPack.0.deletingLastPathComponent());try? FileManager.default.removeItem(at:draftPack.2)}
+        let reloaded=draftPack.1.rows.first{$0.key=="bars"}!
+        precondition(reloaded.barImages?.count==38 && reloaded.bars==row.bars)
+        for (slot,path) in reloaded.barImages!{
+            let content=try Data(contentsOf:URL(fileURLWithPath:path))
+            precondition(content==pending.previewBytes[slot])
+        }
+        model.selected=["desktop","bars","finder"];model.replace=true
+        model.choose("desktop",false)
+        precondition(model.selected==["finder"] && !model.replace)
+        model.choose("bars",true)
+        precondition(model.selected==["finder","bars"] && model.accessNote.contains("当前桌面"))
+        print("PASS · pre-install editor uses the intended artwork, lossless export and independent selection")
+        precondition(baseline.revision=="default","Test preferences were not isolated")
         var edited=baseline.design
         edited.appearance.dockSize=62
         let updated=SceneRevision(id:baseline.id,revision:baseline.revision,design:edited)
         _=try StudioBridge.save(updated,art:art)
         let local=try StudioBridge.read(art)
         precondition(local.design==edited && local.revision != baseline.revision)
+        // The real renderer must resolve verified layers on disk after a
+        // process boundary. It must export actual PNG bytes, never local IDs.
+        let applied=try JSONSerialization.jsonObject(with:run(["apply",file.path,"--only","bars","--expect",plan.digest])) as! [String:Any]
+        let tx=applied["transaction"] as! String
+        let live=try SceneRevision.decode(SceneRevision.self,StudioBridge.execute(["--design-read","active"]))
+        precondition(SceneLayerStore.slot("app.org.example.writing-dark"))
+        precondition(!SceneLayerStore.slot("app.org..any") && !SceneLayerStore.slot("app.a.b\n"))
+        var skin=live.design.rendering(art.skin)
+        precondition(skin.barImages.count==38 && skin.layer("home") != nil)
+        let day=skin.layer("home")!
+        skin.barNight=true
+        precondition(skin.layer("home") != nil && skin.layer("home") !== day)
+        precondition(skin.layer("selected") === skin.barImages["selected"])
+        var portable=edited
+        portable.appearance.bars=live.design.appearance.bars
+        let newLayers=temp.appendingPathComponent("edits")
+        try FileManager.default.createDirectory(at:newLayers,withIntermediateDirectories:false)
+        let different=try art.previewing(SceneBars(iconScale:64),images:["home":row.barImages!["grid"]!,
+                "app.com.example.chat":row.barImages!["home"]!])
+        let specURL=try SceneExport.artwork(portable,art:different,in:newLayers,preferInstalled:true)!
+        let combined=temp.appendingPathComponent("full-edits.scenepack")
+        _=try run(["share",file.path,combined.path,"--mode","full","--bars",specURL.path,"--expect",plan.digest])
+        let combinedArt=temp.appendingPathComponent("combined")
+        _=try run(["unpack",combined.path,combinedArt.path])
+        let preferred=try Data(contentsOf:combinedArt.appendingPathComponent("desktop/bar-home.png"))
+        let custom=try Data(contentsOf:combinedArt.appendingPathComponent("desktop/bar-app.com.example.chat.png"))
+        let current=try Data(contentsOf:URL(fileURLWithPath:row.barImages!["home"]!))
+        precondition(preferred==current && custom==current)
+        let shared=temp.appendingPathComponent("bar-export.scenepack")
+        try SceneExport.create(portable,art:art,url:shared)
+        let raw=temp.appendingPathComponent("exported")
+        _=try run(["unpack",shared.path,raw.path])
+        for (slot,path) in row.barImages!{
+            let content=try Data(contentsOf:raw.appendingPathComponent("desktop/bar-"+slot+".png"))
+            let original=try Data(contentsOf:URL(fileURLWithPath:path))
+            precondition(content==original)
+        }
+        let barsJSON=try String(contentsOf:raw.appendingPathComponent("desktop/bars.json"),encoding:.utf8)
+        precondition(!barsJSON.contains(tx) && !barsJSON.contains(home.path))
+        _=try run(["undo",tx])
+        let restoredState=try SceneRevision.decode(SceneRevision.self,StudioBridge.execute(["--design-read","active"]))
+        precondition(restoredState.design.appearance.bars?.art==nil)
+        print("PASS · layer lookup in native renderer, day/night fallback, exact portable PNG bytes and undo")
         let path=temp.appendingPathComponent("export.blockskin")
         try SceneExport.portable(local.design,art:art).write(to:path,options:.withoutOverwriting)
         let merged=temp.appendingPathComponent("merged.scenepack")

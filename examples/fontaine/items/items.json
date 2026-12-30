@@ -1,0 +1,14 @@
+{
+  "format": "scene.items/1",
+  "style": "glass",
+  "rules": {
+    "folder": {"icon": true, "tag": "灵感", "tagColor": "blue"},
+    "text": {"color": "#376398", "tag": "手记", "tagColor": "purple"},
+    "pdf": {"color": "#AE5642"},
+    "image": {"color": "#2886A8", "tag": "相册", "tagColor": "green"},
+    "audio": {"color": "#455AB1"},
+    "video": {"color": "#583F90"},
+    "code": {"color": "#395B82"},
+    "archive": {"color": "#9A723C"}
+  }
+}

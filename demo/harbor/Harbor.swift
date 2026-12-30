@@ -450,8 +450,11 @@ private final class Painter {
             pine(x,921,(247-x)*rng.range(0.46,1.17),0x061325,&rng)
         }
     }
+    // On unlock the lighthouse swings towards the viewer, then fades.
     func beacon(){
-        let a=0.09+sin(phase)*0.25
+        let progress=min(1,phase/tau)
+        let t=progress*progress*(3-2*progress)
+        let a=style=="arrival" ? 0.37-1.14*t:0.09+sin(phase)*0.25
         let v=max(0,cos(phase))
         c.saveGState();c.translateBy(x:1232,y:305)
         c.rotate(by:a)
@@ -476,6 +479,20 @@ private final class Painter {
         ocean()
         reuse(cape!)
         if !daytime {beacon()}
+        if style=="arrival"{
+            let x=min(1,max(0,(t-0.23)/0.77)),s=x*x*(3-2*x)
+            let pulse=sin(t*Double.pi)
+            glow(1232,305,230+s*1470,0x8FECCA,s*0.62)
+            glow(1232,305,68+s*880,0xFFE5A4,s*0.86)
+            for i in 0..<4{
+                let r=12.0+Double(i)*11+130*s
+                c.setLineWidth(1.5)
+                c.setStrokeColor(color(0xFFDFB4,(0.7-Double(i)*0.13)*pulse))
+                c.strokeEllipse(in:CGRect(x:1232-r,y:305-r,width:2*r,height:2*r))
+            }
+            glow(1232,305,27+80*pulse,0xFFF6CC,0.7)
+            circle(1232,305,7+6*pulse,0xFFFCE4)
+        }
         if style=="terminal"{
             fade((0,430),(1500,430),[color(0x061127,0.84),color(0x071128,0.77),color(0x0b142d,0.29),color(0x061127,0.46)])
         }else if style=="finder-day"{
@@ -494,7 +511,7 @@ let args=CommandLine.arguments
 guard args.count>=2 else{exit(2)}
 let folder=URL(fileURLWithPath:args[1],isDirectory:true)
 try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
-if !args.contains("--movie-only") {
+if !args.contains("--movie-only") && !args.contains("--entry-only") {
 for (name,phase) in [("desktop",0.0),("day",0.0),("terminal",0.42),("chrome",0.23),("finder",0.68),("finder-day",0.68)] {
     let frame=Painter(1600,style:name).frame(phase)
     let data=NSBitmapImageRep(cgImage:frame).representation(using:.png,properties:[:])!
@@ -503,10 +520,10 @@ for (name,phase) in [("desktop",0.0),("day",0.0),("terminal",0.42),("chrome",0.2
 }
 }
 
-private func movie(_ target: URL) throws {
+private func movie(_ target: URL,arrival:Bool=false) throws {
     let w=1280,h=720
     let fps:Int32=24
-    let total=10*fps
+    let total=arrival ? 66:10*fps
     guard !FileManager.default.fileExists(atPath:target.path) else{
         throw NSError(domain:"TidalRadio",code:2,userInfo:[NSLocalizedDescriptionKey:"Choose a new movie destination."])
     }
@@ -525,7 +542,7 @@ private func movie(_ target: URL) throws {
     writer.add(input)
     guard writer.startWriting() else{throw writer.error!}
     writer.startSession(atSourceTime:.zero)
-    let painter=Painter(w,style:"desktop")
+    let painter=Painter(w,style:arrival ? "arrival":"desktop")
     for i:Int32 in 0..<total {
         while !input.isReadyForMoreMediaData {
             guard writer.status == .writing else{throw writer.error!}
@@ -556,4 +573,8 @@ private func movie(_ target: URL) throws {
 
 if args.contains("--movie") || args.contains("--movie-only") {
     try movie(folder.appendingPathComponent("source.mov"))
+}
+
+if args.contains("--entry-only") {
+    try movie(folder.appendingPathComponent("entry.mov"),arrival:true)
 }

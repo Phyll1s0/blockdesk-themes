@@ -197,8 +197,12 @@ def suspend(*,preview=False,limit=None,keep_apps=()):
             checks.append(dict(key=key,name=name,state='attention',detail=str(exc)[:240] or '请重新检查。'))
     check('login','登录自启动',_login)
     check('gate','解锁开门',_gate)
+    if limit is not None and 'entry' in limit:
+        check('entry','解锁动画',engine.entry.pause)
     check('desktop','桌面与 Dock',_desktop)
     check('finder','访达背景',_finder)
+    if any(s['key']=='items' for _,s in journals):
+        check('items','文件图标与标签',lambda p:engine.items.pause(related('items'),p))
     check('terminal','终端配置',lambda p:_terminal(p,related('terminal')))
     check('apps','应用配色',lambda p:apps.pause(related('apps'),p,keep_apps))
     check('lock','系统墙纸',lambda p:_wall(p,related('lock')))

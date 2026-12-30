@@ -2,6 +2,7 @@
 from pathlib import Path
 from archive import dump, need
 import palette
+import plistlib
 
 EDITORS = {'vscode':('VS Code','Visual Studio Code','Code'), 'cursor':('Cursor','Cursor','Cursor'),
            'windsurf':('Windsurf','Windsurf','Windsurf'), 'codium':('VSCodium','VSCodium','VSCodium'),
@@ -11,6 +12,8 @@ EDITORS = {'vscode':('VS Code','Visual Studio Code','Code'), 'cursor':('Cursor',
 CATALOG = {key:(name,app,'editor','直接配色','为默认用户设置添加颜色，保留已有的自定义色。切换明暗需重新应用。')
            for key,(name,app,_) in EDITORS.items()}
 CATALOG.update({
+    'codex':('Codex','ChatGPT','editor','导入日夜配色','景匣可协助导入两套外观。首次使用需允许控制 Codex，也可自行复制。'),
+    'google':('Google 搜索','Google Chrome','general','随主题切换','首次在 Chrome 加载一次。以后切回 Google 标签页，首页和搜索栏就会跟着换色。'),
     'iterm':('iTerm2','iTerm','terminal','添加配置','在 Profiles 里选择 ScenePack Light 或 Dark，保留原默认配置。'),
     'typora':('Typora','Typora','reading','添加主题','重新打开 Typora，在主题菜单选 ScenePack Light 或 Dark。'),
     'obsidian':('Obsidian','Obsidian','reading','导出片段','将导出的 CSS 放进笔记库的 .obsidian/snippets，在外观设置中启用。'),
@@ -27,10 +30,25 @@ def validate_targets(keys,look):
     need(look in palette.LOOKS,'请为编辑器指定 light 或 dark。')
     return [key for key in CATALOG if key in keys]
 
+def _installed(key,app,paths):
+    if app is None:return True
+    if key!='codex':return any((d/(app+'.app')).is_dir() for d in paths)
+    # Some Codex releases are named ChatGPT.app. The separate ChatGPT client
+    # can have the same filename, but its bundle ID must not be targeted.
+    for base in paths:
+        for stem in (app,'Codex'):
+            try:
+                with (base/(stem+'.app')/'Contents/Info.plist').open('rb') as f:
+                    data=plistlib.load(f)
+                if isinstance(data,dict) and data.get('CFBundleIdentifier')=='com.openai.codex':return True
+            except (OSError,ValueError,plistlib.InvalidFileException,OverflowError):pass
+    return False
+
+
 def inventory():
     paths=[Path('/Applications'),Path.home()/'Applications']
     return [dict(key=key,name=name,role=role,mode=mode,hint=hint,
-                 installed=app is None or any((d/(app+'.app')).is_dir() for d in paths),
+                 installed=_installed(key,app,paths),
                  paths=['~/'+str(f) for f in files(key)])
             for key,(name,app,role,mode,hint) in CATALOG.items()]
 
@@ -43,6 +61,8 @@ def files(key):
         'obsidian':[OUTPUT+'/Obsidian/scene-pack.css'],
         'zed':['.config/zed/themes/scene-pack.json'],
         'ghostty':['.config/ghostty/themes/ScenePack '+x.title() for x in palette.LOOKS],
+        'codex':[OUTPUT+'/codex.json'],
+        'google':[OUTPUT+'/Google/active.json'],
         'common':[OUTPUT+'/colors.css',OUTPUT+'/colors.json'],
         'focus':[OUTPUT+'/focus.json']
     }[key]
@@ -124,6 +144,9 @@ def render(key,colors):
     if key=='ghostty':
         return [('background = {base}\nforeground = {ink}\ncursor-color = {accent}\nselection-background = {surface}\nselection-foreground = {ink}\n'.format(**colors[k])).encode()
                 for k in palette.LOOKS]
+    if key=='codex':
+        return [dump({phase:item['codex'] for phase,item in share_codes(colors).items()})]
+    if key=='google':return [dump(colors)]
     if key=='common':
         return [(':root'+_css(light)+'@media (prefers-color-scheme: dark) {\n:root'+_css(dark)+'}\n').encode(), dump(colors)]
     if key=='focus':
@@ -131,7 +154,7 @@ def render(key,colors):
     raise ValueError('不支持这款应用。')
 
 def share_codes(colors):
-    """For the apps' own import dialogs. Never send or apply a code automatically."""
+    """Generate import strings locally. Only the opt-in macOS assistant can operate the UI."""
     import json
     palette.validate(colors)
     out={}

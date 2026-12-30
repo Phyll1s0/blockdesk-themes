@@ -139,6 +139,21 @@ enum ChromeStatus: String {
     private struct Entry: Decodable {
         let location, path, type, registry_status: String
     }
+    static func extensionState(_ text:String,folder:URL)->ChromeStatus{
+        guard text.utf8.count<=4_000_000,
+              let rows=try? JSONDecoder().decode([Entry].self,from:Data(text.utf8)),!rows.isEmpty else{return .unknown}
+        let hits=rows.filter{$0.path==folder.path}
+        guard hits.count==1,let row=hits.first,row.location=="UNPACKED",row.type=="TYPE_EXTENSION" else{
+            return hits.isEmpty ? .notFound:.unknown
+        }
+        switch row.registry_status{
+        case "ENABLED":return .enabled
+        case "DISABLED":return .disabled
+        case "TERMINATED":return .stopped
+        case "BLOCKED","BLOCKLISTED":return .blocked
+        default:return .unknown
+        }
+    }
     static func read(_ text: String, root: URL) -> [ChromePart:ChromeStatus]? {
         guard text.utf8.count <= 4_000_000,
               let rows = try? JSONDecoder().decode([Entry].self, from:Data(text.utf8)),

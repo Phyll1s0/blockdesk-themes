@@ -5,14 +5,23 @@ from pathlib import Path
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import argparse,json,shutil,tempfile,traceback
+import videos
+from archive import member,version,FMT3,VIDEO_KEYS
 from archive import FMT,FMT2,FILES,FINDER_DARK,NAMES,META,inventory,parse,need,read,build,skin,dump
 def create(a):
     c={};sources={}
     for k,rel in FILES.items():
+        if k in VIDEO_KEYS:continue
         f=getattr(a,k)
         if not f:continue
         opt={};c[k]=opt
-        if k=='chrome':
+        if k=='bars':
+            import barart
+            barart.add(f,c,sources)
+        elif k=='items':
+            import itemschema
+            itemschema.add(f,c,sources)
+        elif k=='chrome':
             need(1<=len(f)<=3,'请提供 1–3 张 Chrome 背景')
             opt['images']=len(f)
             if a.desktop:opt['palette']=skin(a.desktop)['palette']
@@ -26,7 +35,8 @@ def create(a):
     if colors:
         need('terminal' in c,'需要同时指定 --terminal')
         c['terminal']=colors
-    m=dict(format=FMT2 if a.apps else FMT,id=a.id,name=a.name,version=a.version,components=c)
+    videos.update(c,sources,lock=a.lock,entry=a.entry,on_login=a.on_login)
+    m=dict(format=version(c),id=a.id,name=a.name,version=a.version,components=c)
     for k in ('author','license'):
         if getattr(a,k):m[k]=getattr(a,k)
     if a.auto_apps:
@@ -38,12 +48,17 @@ def create(a):
             else:data=palette.from_pack(m,folder)
             app.write_bytes(dump(data))
             c['apps']={}
-            m['format']=FMT2
+            m['format']=version(c)
             sources[FILES['apps']]=app
             return build(m,sources,a.out)
     return build(m,sources,a.out)
 def run(a):
     cmd=a.command
+    if cmd in ('init','make','guide'):
+        import creator
+        if cmd=='guide':return creator.guide()
+        if cmd=='init':return creator.start(a.dir,a.accent)
+        return creator.make(a)
     if cmd=='design':
         import design
         return design.compose(a)
@@ -63,6 +78,18 @@ def run(a):
         import palette
         from adapters import appfiles
         return appfiles.share_codes(palette.load(a.palette))
+    if cmd=='connection':
+        import engine,uninstall
+        from adapters import apps
+        uninstall._safe_state()
+        return apps.companion(a.target)
+    if cmd=='google':
+        import engine,uninstall
+        from adapters import google
+        if a.prepare:
+            uninstall._safe_state()
+            with engine.exclusive():return google.status(install=True)
+        return google.status()
     if cmd=='apps':
         from adapters import appfiles
         return dict(apps=appfiles.inventory())
@@ -70,7 +97,9 @@ def run(a):
         import distribute
         if cmd=='colors':return distribute.inspect(a.file)
         return distribute.write_copy(a.file,a.out,mode=a.mode,colors=a.palette,expected=a.expect,
-                                     edits=a.desktop_edits,sync=a.sync_colors)
+                                     upgrade=cmd=="upgrade",bars=a.bars,no_bars=a.no_bars,items=a.items,no_items=a.no_items,
+                                     edits=a.desktop_edits,sync=a.sync_colors,seconds=a.seconds,
+                                     lock=a.lock,entry=a.entry,no_lock=a.no_lock,no_entry=a.no_entry,on_login=a.on_login)
     if cmd in ('create','build'):
         if cmd=='create':m=create(a)
         else:
@@ -121,6 +150,19 @@ def run(a):
         return dict(folder=str(verify_export(a.key)))
     with tempfile.TemporaryDirectory() as tmp:
         root=Path(tmp);m=read(a.file,root)
+        if cmd=='review-items':
+            import engine
+            need('items' in m['components'] and (not a.expect or engine.fingerprint(m)==a.expect),'文件外观已变化，请重新打开主题。')
+            return engine.items.review(root/FILES['items'],dict(folder=a.folder,mode=a.mode))
+        if cmd=='preview-video':
+            import engine
+            need(engine.fingerprint(m)==a.expect and a.role in m['components'],'视频已变化，请重新打开主题。')
+            need(a.dir.is_dir() and not a.dir.is_symlink() and not any(a.dir.iterdir()),'请指定空的预览目录。')
+            path=root/member(m['components'],a.role)
+            videos.validate(path,a.role,m['components'][a.role])
+            out=a.dir/('video'+path.suffix)
+            with path.open('rb') as original,out.open('xb') as copy:shutil.copyfileobj(original,copy,1024**2)
+            return dict(name=out.name)
         if cmd=='unpack':
             need(not a.dir.exists() and not a.dir.is_symlink(),'请指定新的目录')
             (root/META).write_bytes(dump(m))
@@ -128,11 +170,11 @@ def run(a):
             return dict(message='已解包至 '+str(a.dir))
         if cmd=='check':
             report='文件一致'
-            if 'lock' in m['components']:
+            for k in VIDEO_KEYS:
+                if k not in m['components']:continue
                 if sys.platform=='darwin':
-                    from adapters.lock import inspect_asset
-                    report+='。'+inspect_asset(root/FILES['lock'])
-                else:report+='。锁屏兼容性需在 Mac 上另行检查。'
+                    report+='。'+NAMES[k]+' · '+videos.validate(root/member(m['components'],k),k,m['components'][k])
+                else:report+='。'+NAMES[k]+'需在 Mac 上另行检查。'
             return dict(message=report,manifest=m)
         keys=engine.selected(m,a.only if a.only else list(m['components']))
         if cmd=='plan':
@@ -142,21 +184,27 @@ def run(a):
                 import palette
                 from adapters import appfiles
                 result['style']=dict(colors=palette.from_pack(m,root),targets=appfiles.inventory(),
-                                     bytes=a.file.stat().st_size,videoBytes=m['files'].get(FILES['lock'],{}).get('bytes',0))
+                                     bytes=a.file.stat().st_size,**videos.inspect(m,root))
             return result
-        return engine.apply(m,root,keys,a.expect,native=a.native_lock,
+        scope=None
+        if a.item_folder or a.item_review or a.item_mode:
+            need(a.item_folder and a.item_review,'请先用 review-items 核对文件夹，再传入 --item-folder 和 --item-review。')
+            scope=dict(folder=a.item_folder,mode=a.item_mode or 'icons',review=a.item_review)
+        return engine.apply(m,root,keys,a.expect,scope=scope,expected_desktop=a.bar_target,native=a.native_lock,
                             remember=a.file if a.remember else None,replace=a.replace,targets=a.targets,look=a.look)
 def args():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--result',type=Path,help=argparse.SUPPRESS)
     sub=p.add_subparsers(dest='command',required=True)
-    import design
+    import design,creator
+    creator.arguments(sub)
     design.arguments(sub.add_parser('design',allow_abbrev=False,help='从一张图或一个色号制作带应用配色的新版主题'))
     a=sub.add_parser('create');a.add_argument('out',type=Path)
     for k in ('id','name','author','license'):a.add_argument('--'+k,required=k in ('id','name'))
     a.add_argument('--version',default='1.0.0')
     for k in NAMES:
-        if k!='apps':a.add_argument('--'+k,type=Path,**({'nargs':'+'} if k=='chrome' else {}))
+        if k not in ('apps',*VIDEO_KEYS):a.add_argument('--'+k,type=Path,**({'nargs':'+'} if k=='chrome' else {}))
+    videos.arguments(a)
     color_source=a.add_mutually_exclusive_group()
     color_source.add_argument('--apps',type=Path,help='日夜应用配色 JSON，生成 scene.pack/2')
     color_source.add_argument('--auto-apps',action='store_true',help='按桌面或终端生成日夜配色')
@@ -174,8 +222,22 @@ def args():
         if cmd=='plan':a.add_argument('--thumbs',type=Path)
         if cmd=='apply':
             a.add_argument('--expect')
+            a.add_argument('--bar-target',help='核对 plan 中的 barTarget，桌面已切换就停止')
+            a.add_argument('--item-folder',type=Path)
+            a.add_argument('--item-mode',choices=['icons','tags','both'])
+            a.add_argument('--item-review')
             a.add_argument('--remember',action='store_true',help='在本机保存副本并记住所选组件')
             a.add_argument('--replace',action='store_true',help='切换桌面后停用未选的景匣访达、终端与系统墙纸效果')
+    a=sub.add_parser('review-items',allow_abbrev=False,help='查看这个本地文件夹里哪些图标或标签会改变，不写入')
+    a.add_argument('file',type=Path)
+    a.add_argument('folder',type=Path)
+    a.add_argument('--mode',choices=['icons','tags','both'],default='icons')
+    a.add_argument('--expect')
+    a=sub.add_parser('preview-video',allow_abbrev=False,help='把检查过的单段视频复制到新的空目录用于预览')
+    a.add_argument('file',type=Path)
+    a.add_argument('role',choices=VIDEO_KEYS)
+    a.add_argument('dir',type=Path)
+    a.add_argument('--expect',required=True)
     a=sub.add_parser('palette',allow_abbrev=False,help='从颜色或本机 PNG 生成日夜配色和对比度报告')
     seed=a.add_mutually_exclusive_group(required=True)
     seed.add_argument('--accent')
@@ -183,13 +245,22 @@ def args():
     a.add_argument('--signal')
     a.add_argument('--out',type=Path)
     sub.add_parser('codes',help='生成供 Codex、Slack 自行导入的配色文本').add_argument('palette',type=Path)
+    sub.add_parser('connection',allow_abbrev=False,help='仅核对景匣生成的应用配色').add_argument('target',choices=['codex','google'])
+    sub.add_parser('google',allow_abbrev=False,help='检查 Google 配色连接').add_argument('--prepare',action='store_true',help='仅生成固定目录，首次需在 Chrome 中加载')
     sub.add_parser('apps',help='只检查本机支持的应用和写入位置')
     sub.add_parser('colors',help='检查配色、对比度和体积').add_argument('file',type=Path)
     for verb in ('upgrade','share'):
-        op=sub.add_parser(verb,allow_abbrev=False,help='另存新版，原包保留。share 默认去掉视频，仅写入本机。')
+        op=sub.add_parser(verb,allow_abbrev=False,help='默认保留完整原片。' if verb=='upgrade' else '默认无损截取约 15 秒锁屏，解锁片段保留完整。')
         op.add_argument('file',type=Path)
         op.add_argument('out',type=Path)
-        op.add_argument('--mode',choices=('full','lite','colors'),default='full' if verb=='upgrade' else 'lite')
+        op.add_argument('--mode',choices=('full','clip','lite','colors'),default='full' if verb=='upgrade' else 'clip',
+                        help='full 完整原片，clip 原画短片，lite 不含视频，colors 仅配色')
+        op.add_argument('--seconds',type=int,help='原画短片的锁屏时长，默认 15 秒。较短的原片完整保留。')
+        videos.arguments(op,editing=True)
+        for field in ('bars','items'):
+            group=op.add_mutually_exclusive_group()
+            group.add_argument('--'+field,type=Path)
+            group.add_argument('--no-'+field,action='store_true')
         op.add_argument('--palette',type=Path)
         op.add_argument('--desktop-edits',type=Path,help='带上同一画面的桌面编辑文件 .blockskin')
         op.add_argument('--sync-colors',action='store_true',help='用深色色板同步桌面、终端与 Chrome 配色')
@@ -237,6 +308,8 @@ if __name__=='__main__':
         print('景匣 · 系统授权仅用于更新共享航拍「红杉国家公园日出」。请在 Password 提示后输入本机管理员密码，输入时不会回显。',flush=True)
     try:out=run(a)
     except (Exception,KeyboardInterrupt) as e:out={'error':str(e)[:650] or '操作已取消。'}
+    if a.command=='guide' and isinstance(out,str):
+        print(out,end='');sys.exit(0)
     if a.result:
         import engine
         engine.save(a.result,out)

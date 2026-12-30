@@ -4,7 +4,7 @@
 
 设想一位作者用 VS Code 和 Slack，收到主题的朋友用 Cursor 和微信。两人想保留海湾夜景、湖水的青色和灯塔的橙色，各自安装的软件却不同。把每款软件的完整配置装进主题包，文件会越做越大，还容易带出作者自己的偏好。
 
-景匣 1.6 把两件事分开。作者在包里决定画面、日夜配色和少数用途的例外。使用者预览后在自己的 Mac 上选要改的软件。下面四个项目分别解决了这个过程中的一个问题。
+景匣 1.7 把两件事分开。作者在包里决定画面、日夜配色和少数用途的例外。使用者预览后在自己的 Mac 上选要改的软件。下面四个项目分别解决了这个过程中的一个问题。
 
 | 参考 | 在景匣里怎么用 | 实现和验证 |
 | --- | --- | --- |
@@ -15,9 +15,15 @@
 
 这些交互和数据结构在景匣中实现。安装时无需下载上述项目，也无需改动其他应用的程序包。此版本没有加入在线商店、第三方脚本或 3D 引擎。
 
+## 同一种功能，两种画法
+
+把海湾和水城的壁纸遮住。只看按钮，海湾的波形、灯塔和调谐盘应该能和水城的拱桥、提灯、金线区分开。为此，作者交付 [PNG 图案和布局数据](../skills/scene-pack/references/artwork.md)，景匣负责命中区域、应用识别、文字、横幅伸缩和日夜切换。功能相同，作者可以从轮廓开始重画。小软件保留可辨认的应用原图，用一个通用底座融入场景。常用软件可以在主题里单独指定。
+
+[编辑器](../pack/StudioArtwork.swift)和[运行中的 Dock](../DockDrawing.swift)使用同一套图案绘制逻辑。打开「上下栏图案」，切日夜，试精简和放满，再把一个图标换成自有原图。导出后重新解包，比对原始 PNG。只发一张图时，核对其余位置没有被重置。最后用 [A、B 两次切换与撤销测试](../tests/scene_v3.py)验证独立的主题记录。
+
 ## 试一遍配色与分享
 
-用潮汐电台打开「应用配色」。把「代码 → 深色」的底色改深一点，再切回通用预览，确认聊天背景未变。把正文色调到和面板接近，检查可读性提示。撤销后另存「只分享配色」，重新打开。包中应只有清单、两套颜色和用途差异。再选「日常分享」，检查桌面和访达仍在，视频已去掉。
+用潮汐电台打开「应用配色」。把「代码 → 深色」的底色改深一点，再切回通用预览，确认聊天背景未变。把正文色调到和面板接近，检查可读性提示。撤销后另存「只分享配色」，重新打开。包中应只有清单、两套颜色和用途差异。再选「不含视频」，检查桌面和访达仍在，视频已去掉。
 
 [VS Code 颜色表](https://code.visualstudio.com/api/references/theme-color)用于映射工作区、标签和编辑区。其他文件目标各用其支持的入口，见 [iTerm2](https://iterm2.com/documentation-dynamic-profiles.html)、[Typora](https://support.typora.io/About-Themes/)、[Obsidian](https://help.obsidian.md/snippets)、[Ghostty](https://ghostty.org/docs/features/theme) 和 [Zed](https://zed.dev/docs/themes)。应用内导入请参考 [Codex 外观设置](https://learn.chatgpt.com/docs/reference/settings#appearance) 和 [Slack 自定义主题](https://slack.com/help/articles/205166337-Change-your-Slack-theme)。[Codex 社区格式](https://codextheme.org/guide/how-to-create-a-codex-theme)与 [Slack 四色顺序](https://slack.green/en/blog/slack-themes)可能随版本变化。遇到不接受的版本可以逐项复制色值。
 

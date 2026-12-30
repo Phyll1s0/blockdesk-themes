@@ -188,11 +188,56 @@ struct SceneColors: Codable, Equatable {
 
 // Only visual defaults travel in a file. Permissions, login behavior, Apple
 // events and the user's local choice of system versus desktop light never do.
+struct SceneBars:Codable,Equatable {
+    // nil means inherit. A partial import must leave every other control alone.
+    var top,dock,mark,indicator:String?
+    var topFit,dockFit:String?
+    var topCap,dockCap,iconScale:Int?
+    var art:[String:String]?
+    // A .scenepack may provide just one control. Treat the rest as inherited.
+    func overlay(_ patch:SceneBars?) -> SceneBars{
+        guard let patch else{return self}
+        var value=self
+        for path:WritableKeyPath<Self,String?> in [\.top,\.dock,\.mark,\.indicator,\.topFit,\.dockFit,\.accent,\.signal]{
+            if let v=patch[keyPath:path]{value[keyPath:path]=v}
+        }
+        for path:WritableKeyPath<Self,Int?> in [\.topCap,\.dockCap,\.iconScale,\.opacity]{
+            if let v=patch[keyPath:path]{value[keyPath:path]=v}
+        }
+        if let more=patch.art{value.art=(art ?? [:]).merging(more){_,new in new}}
+        return value
+    }
+    var portable:SceneBars?{
+        var copy=self;copy.art=nil
+        return copy==SceneBars() ? nil:copy
+    }
+    var opacity:Int?
+    var accent,signal:String?
+    var valid:Bool {
+        if let art,art.isEmpty || !SceneLayerStore.accepts(art.keys) || !art.values.allSatisfy(SceneLayerStore.valid){return false}
+        guard ["stretch","tile"].contains(topFit ?? "stretch"),["stretch","tile"].contains(dockFit ?? "stretch"),
+              (0...300).contains(topCap ?? 0),(0...300).contains(dockCap ?? 0),(55...100).contains(iconScale ?? 100) else{return false}
+        return self != SceneBars() &&
+        ["classic","aurora","constellation","minimal"].contains(top ?? "classic") &&
+        ["classic","glass","jewels","minimal"].contains(dock ?? "classic") &&
+        ["auto","moon","star","none"].contains(mark ?? "auto") &&
+        ["auto","dash","dot","diamond"].contains(indicator ?? "auto") &&
+        (40...100).contains(opacity ?? 100) &&
+        [accent,signal].compactMap{$0}.allSatisfy{$0.count==7 && $0.first=="#" && SceneColors.parse($0) != nil}
+    }
+    func tinted(_ s:Skin)->Skin{
+        var copy=s
+        if let accent,let rgb=SceneColors.parse(accent){copy.accent=rgb}
+        if let signal,let rgb=SceneColors.parse(signal){copy.signal=rgb}
+        return copy
+    }
+}
 struct SceneAppearance: Codable, Equatable {
     var enabled=true
     var tuning=DesktopMotion.Tuning()
     var dockSize=0
-    var valid:Bool{tuning.valid && [0,42,52,62,72].contains(dockSize)}
+    var bars:SceneBars?
+    var valid:Bool{(bars?.valid ?? true) && tuning.valid && [0,42,52,62,72].contains(dockSize)}
 }
 
 struct SceneDesign: Codable, Equatable {
@@ -251,11 +296,14 @@ struct SceneDesign: Codable, Equatable {
         copy.accent=colors.accent;copy.signal=colors.signal;copy.ink=colors.ink
         copy.tape=tape
         copy.appearance=appearance
+        if let slots=appearance.bars?.art{
+            copy.barImages.merge(slots.compactMapValues(SceneLayerStore.image)){_,new in new}
+        }
         copy.localLight=localLight
         return copy
     }
     func changesRendering(comparedWith other:Self)->Bool{
-        zones != other.zones || colors != other.colors || tape != other.tape
+        zones != other.zones || colors != other.colors || tape != other.tape || appearance.bars != other.appearance.bars
     }
 }
 
@@ -294,5 +342,66 @@ struct SceneViewport {
     func mapped(_ rect:CGRect)->CGRect {
         CGRect(x:plate.minX+rect.minX*plate.width,y:plate.minY+rect.minY*plate.height,
                width:rect.width*plate.width,height:rect.height*plate.height)
+    }
+}
+
+/// Only verified, local transaction references may be stored by the editor.
+/// Scene files receive slot names and PNGs when exported, never these references.
+enum SceneLayerStore{
+    static let roles=["top","mark","dock","slot","plate","hover","selected","running","active",
+                      "folder","home","grid","fold","unfold","browser","editor","codex","terminal","mail","music","notes","photos","settings"]
+    static let slots=Set(roles+roles.map{$0+"-dark"})
+    static func slot(_ name:String)->Bool{
+        if slots.contains(name){return true}
+        let key=name.hasSuffix("-dark") ? String(name.dropLast(5)):name
+        return key.utf8.count<=72 && !key.hasSuffix("-dark") &&
+            key.range(of:#"^app\.[a-z0-9][a-z0-9_-]{0,39}(?:\.[a-z0-9][a-z0-9_-]{0,39}){1,7}\z"#,options:.regularExpression) != nil
+    }
+    static func accepts<C:Collection>(_ keys:C)->Bool where C.Element==String{
+        keys.allSatisfy(slot) && keys.filter{!slots.contains($0)}.count<=24
+    }
+    private static let cache:NSCache<NSString,NSImage>={
+        let c=NSCache<NSString,NSImage>();c.countLimit=60;c.totalCostLimit=64*1024*1024;return c
+    }()
+    static func valid(_ ref:String)->Bool{
+        ref.utf8.count==91 && ref.range(of:"^[0-9]{8}-[0-9]{6}-[a-f0-9]{10}:[a-f0-9]{64}$",options:.regularExpression) != nil
+    }
+    static func bytes(_ ref:String)throws->Data{
+        guard valid(ref) else{throw Skin.Invalid("图案记录不完整。")}
+        let hash=String(ref.suffix(64))
+        let url=FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Blockdesk Workshop/Packs/transactions",isDirectory:true)
+            .appendingPathComponent(String(ref.prefix(26)),isDirectory:true).appendingPathComponent("bars",isDirectory:true)
+            .appendingPathComponent(hash+".png")
+        let info=try url.resourceValues(forKeys:[.isRegularFileKey,.fileSizeKey,.isSymbolicLinkKey])
+        guard info.isRegularFile==true,info.isSymbolicLink==false,url.resolvingSymlinksInPath().path==url.path,
+              let size=info.fileSize,(1...4194304).contains(size) else{throw Skin.Invalid("找不到上下栏图案。")}
+        let data=try Data(contentsOf:url)
+        guard SHA256.hash(data:data).map({String(format:"%02x",$0)}).joined()==hash else{throw Skin.Invalid("上下栏图案已变动。")}
+        return data
+    }
+    // Artwork is measured in pixels. Embedded print DPI must not alter cap widths or cache cost.
+    static func decode(_ data:Data)->NSImage?{
+        guard data.count<=4194304,
+              let source=CGImageSourceCreateWithData(data as CFData,nil),CGImageSourceGetCount(source)==1,
+              CGImageSourceGetType(source) as String? == "public.png",
+              let info=CGImageSourceCopyPropertiesAtIndex(source,0,nil) as? [CFString:Any],
+              let w=info[kCGImagePropertyPixelWidth] as? Int,let h=info[kCGImagePropertyPixelHeight] as? Int,
+              (1...8192).contains(w),(1...1024).contains(h),w*h<=4194304,
+              let pixels=CGImageSourceCreateImageAtIndex(source,0,nil) else{return nil}
+        return NSImage(cgImage:pixels,size:NSSize(width:w,height:h))
+    }
+    static func file(_ path:String)->NSImage?{
+        let url=URL(fileURLWithPath:path)
+        guard let info=try? url.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey]),
+              info.isRegularFile==true,info.isSymbolicLink==false,(info.fileSize ?? 4194305)<=4194304,
+              let data=try? Data(contentsOf:url) else{return nil}
+        return decode(data)
+    }
+    static func image(_ ref:String)->NSImage?{
+        if let image=cache.object(forKey:ref as NSString){return image}
+        guard let data=try? bytes(ref),let img=decode(data) else{return nil}
+        cache.setObject(img,forKey:ref as NSString,cost:Int(img.size.width*img.size.height)*4)
+        return img
     }
 }

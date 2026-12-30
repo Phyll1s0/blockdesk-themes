@@ -11,6 +11,8 @@ import tempfile
 import time
 
 import archive
+import barart
+import itemschema
 import engine
 import palette
 import uninstall
@@ -71,7 +73,7 @@ def card(key):
     need(isinstance(swatches,list) and len(swatches) in (0,5) and
          all(isinstance(x,str) and re.fullmatch(r'#[0-9a-fA-F]{6}',x) for x in swatches),ERROR)
     return dict(key=key,targets=targets,look=look,name=m['name'],version=m['version'],author=m.get('author',''),
-                swatches=swatches,
+                swatches=swatches,videoSeconds=stored.get('videoSeconds') if type(stored.get('videoSeconds')) in (float,int) and 0<stored.get('videoSeconds')<=600 else None,
                 components=[k for k in NAMES if k in m['components']],selected=items,
                 replace=stored['replace'],native=stored['native'],updated=stored['updated'],
                 size=size,hasCover=bool(cover),desktopID=m['files'].get(FILES['desktop'],{}).get('sha256'))
@@ -104,6 +106,16 @@ def _cover(m,unpacked,dest):
             if key in m['components']:
                 source=(unpacked/FILES[key]).read_bytes()
                 break
+    if not source:
+        # Pick a recognizable mark for a standalone artwork/rule pack. Only
+        # use validated members, never an arbitrary path supplied by a theme.
+        layers=m['components'].get('bars',{}).get('art',[])
+        icons=m['components'].get('items',{}).get('icons',[])
+        candidates=['home','folder','mark','grid','home-dark','folder-dark','mark-dark','grid-dark']
+        priority=[x for x in candidates if x in layers]
+        if priority:source=(unpacked/barart.rel(priority[0])).read_bytes()
+        elif icons:source=(unpacked/itemschema.filename('folder' if 'folder' in icons else icons[0])).read_bytes()
+        elif layers:source=(unpacked/barart.rel(layers[0])).read_bytes()
     if not source:
         return None
     if sys.platform=='darwin':
@@ -150,6 +162,10 @@ def keep(source,m,unpacked):
         need(read(target,check)==m,'复制时主题包已改变，请重新检查。')
         entry=dict(manifest=m,selected=[],replace=False,native=False,updated=time.time_ns(),
                    bytes=target.stat().st_size,cover=_cover(m,unpacked,folder_tmp/COVER))
+        if 'lock' in m['components'] and sys.platform=='darwin':
+            import videos
+            try:entry['videoSeconds']=videos.probe(check/archive.member(m['components'],'lock'))['seconds']
+            except (OSError,ValueError):pass
         if 'apps' in m['components'] and not entry['cover']:
             scheme=palette.load(check/FILES['apps'])['dark']
             entry['swatches']=[scheme[k] for k in ('base','surface','accent','signal','ink')]

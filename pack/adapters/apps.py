@@ -128,6 +128,9 @@ def _plan(path,targets,look,exclude=None):
     changes={}
     writes=[]
     for key in targets:
+        if key=='google':
+            from . import google
+            google.status()
         name=templates.CATALOG[key][0]
         need(key in enabled,'未找到 '+name+'，请取消勾选或先安装该应用。')
         try:
@@ -204,3 +207,15 @@ def pause(entries,preview,keep=()):
         except (OSError,ValueError) as exc:issues.append(templates.CATALOG[key][0]+' · '+str(exc))
     need(not issues,' '.join(issues))
     return changed
+
+
+def companion(key):
+    """Return only a managed, matching local palette. Never import an arbitrary clipboard file."""
+    import lifecycle
+    from archive import parse
+    need(key in ('google','codex'),'请检查要连接的应用。')
+    raw=_read(_paths(key)[0])
+    if raw is None:return dict(active=False)
+    known=_latest([(d,step) for d,step in lifecycle._journals() if step['key']=='apps'])
+    need(known.get(key) and [raw]==templates.render(key,known[key]),CHANGED)
+    return dict(active=True,**({'codes':parse(raw)} if key=='codex' else {}))

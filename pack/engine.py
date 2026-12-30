@@ -1,9 +1,9 @@
 """Local-only transaction log. Each adapter operates on a single validated role."""
 import time, base64, contextlib, datetime, hashlib, json, os, re, secrets, shutil, sys
 from pathlib import Path
-from archive import FILES,FINDER_DARK,NAMES,dump,need,skin
-from adapters import aerial, apps, appfiles, chrome, desktop, finder, lock, saver, terminal
-MODULES=dict(apps=apps,desktop=desktop,finder=finder,terminal=terminal,chrome=chrome,
+from archive import VIDEO_KEYS,member,FILES,FINDER_DARK,NAMES,dump,need,skin
+from adapters import items,bars,entry,aerial, apps, appfiles, chrome, desktop, finder, lock, saver, terminal
+MODULES=dict(items=items,bars=bars,entry=entry,apps=apps,desktop=desktop,finder=finder,terminal=terminal,chrome=chrome,
              lock=saver if saver.available() else lock)
 STATE=Path.home()/'Library/Application Support/Blockdesk Workshop/Packs'
 HISTORY=STATE/'transactions'
@@ -13,29 +13,49 @@ def save(path,data):
         f.write(dump(data));f.flush();os.fsync(f.fileno())
     os.replace(tmp,path)
 def arguments(k,m,root):
-    path=root/FILES[k]
-    return (path,m['components'][k]) if k in ('chrome','terminal') else (path,)
+    path=root/member(m['components'],k)
+    return (path,m['components'][k]) if k in ('chrome','terminal','entry') else (path,)
 def selected(m,only):
     need(only and set(only)<=set(m['components']) and len(only)==len(set(only)),'选择中有重复项或包内没有的组件')
     return [k for k in NAMES if k in only]
 def fingerprint(m):return hashlib.sha256(dump(m)).hexdigest()
-def plan(m,root,keys,thumbs=None,*,native=False,targets=None,look="dark"):
+def plan(m,root,keys,thumbs=None,*,scope=None,native=False,targets=None,look="dark"):
     rows=[]
     if thumbs:thumbs.mkdir(mode=0o700,parents=True,exist_ok=True)
     for k in keys:
-        path=root/FILES[k]
+        path=root/member(m['components'],k)
         try:
             if k=='apps':
                 result=apps.plan(path,targets,look)
+            elif k=='items':
+                result=items.plan(path,scope)
+            elif k=='bars':
+                result=bars.plan(path,desktop_file=root/FILES['desktop'] if 'desktop' in keys else None)
+            elif k=='entry':
+                result=entry.plan(path,m['components'][k],thumbs/'entry.png' if thumbs else None)
+            elif k=='lock' and m['components'][k]:
+                result=aerial.source_plan(path,thumbs/'lock.png' if thumbs else None,native)
             elif k=='lock' and native:
                 result=aerial.plan(path,thumbs/'lock.png' if thumbs else None)
             elif k=='lock' and thumbs and MODULES[k] in (lock,saver):
                 result=MODULES[k].plan(path,thumbs/'lock.png')
             else:result=MODULES[k].plan(*arguments(k,m,root))
         except (OSError,ValueError) as e:result=dict(status='blocked',detail=str(e))
-        row=dict(key=k,name=NAMES[k],status=result['status'],detail=result['detail'],size=m['files'][FILES[k]]['bytes'])
+        row=dict(key=k,name=NAMES[k],status=result['status'],detail=result['detail'],size=m['files'][member(m['components'],k)]['bytes'])
         if k=='apps':
             row.update({k:result[k] for k in ('colors','targets','codes','contrast','paths') if k in result})
+        if k=='items':
+            row['size']+=sum(v['bytes'] for rel,v in m['files'].items() if rel.startswith('finder/icon-'))
+            try:row.update(items.preview(path,thumbs))
+            except (ValueError,OSError) as e:row.update(status='blocked',detail=str(e))
+        if k=='bars':
+            row.update(bars.preview(path,thumbs))
+            row.update({key:result[key] for key in ('activeDesktop','barTarget') if key in result})
+            row['size']+=sum(v['bytes'] for rel,v in m['files'].items() if rel.startswith('desktop/bar-'))
+            if row['barSlots'] and row['status']=='ready':
+                row['detail']='这套主题自带 '+str(len(row['barSlots']))+' 张上下栏图案。只应用包内提供的图层，其他图案保留。'
+        if k=='entry':
+            row.update({name:result[name] for name in ('needsDesktop','onLogin','needsLogin') if name in result})
         if k=='lock' and native:
             row.update(nativeLock=True,name='锁屏动画')
         elif k=='lock' and MODULES[k] is saver:
@@ -52,10 +72,15 @@ def plan(m,root,keys,thumbs=None,*,native=False,targets=None,look="dark"):
                     dest=thumbs/('view%d.png'%i)
                     with dest.open('xb') as f:f.write((path.parent/('%d.png'%i)).read_bytes())
                     row['gallery'].append(str(dest))
-        if thumbs and k=='lock' and row['status']!='blocked':
-            p=thumbs/'lock.png'
-            if p.is_file():row['image']=str(p)
-        if thumbs and k not in ('lock','apps'):
+        if thumbs and k in VIDEO_KEYS:
+            p=thumbs/(k+'.png')
+            if not p.is_file():
+                try:
+                    import videos
+                    videos.validate(path,k,m['components'][k],p)
+                except (ValueError,OSError):pass
+            if p.is_file() and not p.is_symlink():row['image']=str(p)
+        if thumbs and k not in (*VIDEO_KEYS,'apps','items','bars'):
             image=None
             if k=='desktop':
                 obj=skin(path)
@@ -156,14 +181,17 @@ def undo(token):
         need(directory.resolve()==directory and not (directory/'receipt.json').is_symlink(),'恢复记录所在位置异常')
         r=json.loads((directory/'receipt.json').read_bytes())
         notes=reverse(directory,r)
-        return dict(message=' '.join(notes) or '无需撤销',transaction=token)
-def apply(m,root,keys,expected=None,*,native=False,remember=None,replace=False,snapshot=None,targets=None,look="dark"):
+        restored=[key for step in r['steps'] if step['key']=='apps'
+                  for key in step.get('receipt',{}).get('changes',{})]
+        return dict(message=' '.join(notes) or '无需撤销',transaction=token,restoredTargets=restored)
+def apply(m,root,keys,expected=None,*,scope=None,expected_desktop=None,native=False,remember=None,replace=False,snapshot=None,targets=None,look="dark"):
     if expected:need(expected==fingerprint(m),'预览后主题包已改变，请重新打开。')
+    need(not scope or 'items' in keys,'请同时选择文件外观。')
     if 'apps' in keys:
         targets=appfiles.validate_targets(targets,look)
     else:
         need(not targets,'请同时选择 apps 和要适配的应用。')
-    if remember or replace or targets:
+    if remember or replace or targets or set(keys)&{'entry','items','bars'}:
         import library,uninstall
         uninstall._safe_state()
         keys=selected(m,keys)
@@ -171,15 +199,18 @@ def apply(m,root,keys,expected=None,*,native=False,remember=None,replace=False,s
     with exclusive():
         if snapshot is not None:
             need(library.card(fingerprint(m))==snapshot,'主题选择有变化，请刷新主题库。')
-        rows=plan(m,root,keys,native=native,targets=targets,look=look)['rows']
+        rows=plan(m,root,keys,scope=scope,native=native,targets=targets,look=look)['rows']
         invalid=[x['name']+' · '+x['detail'] for x in rows if x['status'] not in ('ready','same')]
         need(not invalid,' '.join(invalid))
+        bar_target=next((r.get('barTarget') for r in rows if r['key']=='bars'),None)
+        if expected_desktop is not None:
+            need(bar_target and bar_target==expected_desktop,'桌面在预览后发生变化，未应用图案。请重新预览。')
         want=[x['key'] for x in rows if x['status']=='ready']
         if 'lock' in want and not native and MODULES['lock'] is not saver:
             need(sys.stdin.isatty(),'需要在本机终端确认锁屏缓存授权。')
         if remember:key=library.keep(remember,m,root)
-        clips=[(m['name'],root/FILES['lock'])] if native and 'lock' in want else None
-        result=(_transaction(m,root,want,clips,targets=targets,look=look) if want else
+        clips=[(m['name'],root/member(m['components'],'lock'))] if native and 'lock' in want else None
+        result=(_transaction(m,root,want,clips,scope=scope,bar_target=bar_target,targets=targets,look=look) if want else
                 dict(message='所选组件已就位，没有写入或申请权限。',changed=[],rows=rows))
         # Never stop the previous theme before the new, complete selection
         # passes preflight and its adapters have committed successfully.
@@ -187,6 +218,7 @@ def apply(m,root,keys,expected=None,*,native=False,remember=None,replace=False,s
         if replace:
             import lifecycle
             omitted={'finder','terminal','lock'}-set(keys)
+            if 'entry' not in keys and os.path.lexists(entry._path()):omitted.add('entry')
             if any('apps' in r['keys'] for r in history()):
                 omitted.add('apps')
             if omitted:
@@ -195,7 +227,8 @@ def apply(m,root,keys,expected=None,*,native=False,remember=None,replace=False,s
                 result['cleared']=[c['name'] for c in report['checks'] if c['state']=='changed']
         if remember:
             try:
-                library.remember(key,keys,replace,native,targets,look)
+                # A file list never becomes a standing authorization.
+                if set(keys)-{'items'}:library.remember(key,[k for k in keys if k!='items'],replace,native,targets,look)
                 result['saved']=key
             except Exception as e:
                 issues.append('选择未记住，请重新预览。'+str(e))
@@ -212,10 +245,18 @@ def apply(m,root,keys,expected=None,*,native=False,remember=None,replace=False,s
             result['message']='已应用「'+m['name']+'」的'+'、'.join(r['name'] for r in rows)+'。'
             if result.get('cleared'):
                 result['message']+='已还原'+'、'.join(result['cleared'])+'。'
+            transition=next((r for r in rows if r['key']=='entry'),{})
+            if transition.get('needsDesktop') and 'desktop' not in keys:
+                result['message']+='解锁动画将在景匣桌面运行时播放。'
+            if transition.get('needsLogin'):
+                result['message']+='登录后播放还需在「自动化与锁屏」打开登录自启动。'
             if 'chrome' in keys:
                 result['message']+='Chrome 需在浏览器中启用。'
             if targets:
-                result['message']+='请在应用配色里查看各软件的启用步骤。'
+                if 'codex' in targets:result['message']+='已生成 Codex 日夜配色，需在景匣连接或手动导入。'
+                if 'google' in targets:result['message']+='Google 搜索首次使用需在 Chrome 加载同步扩展。'
+                if set(targets)-set(appfiles.EDITORS)-{'codex','google','focus'}:
+                    result['message']+='其余配色请按应用提示选择。'
             if issues:
                 result['message']+=' '.join(issues)
         return result
@@ -240,7 +281,7 @@ def select_wallpaper(identifier):
             aerial._switch(identifier)
         return aerial.status()
 
-def _transaction(m,root,want,clips,picked=0,*,targets=None,look="dark"):
+def _transaction(m,root,want,clips,picked=0,*,scope=None,bar_target=None,targets=None,look="dark"):
     token=datetime.datetime.now().strftime('%Y%m%d-%H%M%S-')+secrets.token_hex(5)
     directory=HISTORY/token;directory.mkdir(mode=0o700)
     record=dict(created_ns=time.time_ns(),state='applying',name=m['name'],pack=m['id'],digest=fingerprint(m),steps=[])
@@ -254,6 +295,10 @@ def _transaction(m,root,want,clips,picked=0,*,targets=None,look="dark"):
             record['steps'].append(step);save(directory/'receipt.json',record)
             if k=='apps':
                 r=apps.apply(root/FILES[k],targets,look,folder)
+            elif k=='items':
+                r=items.apply(root/FILES[k],scope,folder)
+            elif k=='bars':
+                r=bars.apply(root/FILES[k],folder,target=bar_target)
             elif k=='lock' and clips:
                 r=aerial.apply(clips,folder,picked)
             else:r=MODULES[k].apply(*arguments(k,m,root),folder)

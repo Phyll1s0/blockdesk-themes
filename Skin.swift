@@ -19,6 +19,12 @@ struct Skin {
     var nightImage:NSImage? = nil
     var appearance=SceneAppearance()
     var localLight=false
+    var barImages:[String:NSImage]=[:]
+    var barNight=false
+    func layer(_ name:String)->NSImage?{
+        if barNight,let dark=barImages[name+"-dark"]{return dark}
+        return barImages[name]
+    }
     static let sixth:Skin? = {
         guard let u=Bundle.main.url(forResource:"Sixth",withExtension:"blockskin") else{return nil}
         return try? Skin.read(u)
@@ -99,7 +105,7 @@ struct Skin {
         }else if json["png"] != nil || json["nightPng"] != nil {throw Invalid("自带底图请使用 embedded 模式")}
         let appearance:SceneAppearance
         if let raw=json["appearance"] {
-            guard let value=try? SceneRevision.decode(SceneAppearance.self,JSONSerialization.data(withJSONObject:raw,options:.fragmentsAllowed)),value.valid else{
+            guard let value=try? SceneRevision.decode(SceneAppearance.self,JSONSerialization.data(withJSONObject:raw,options:.fragmentsAllowed)),value.valid,value.bars?.art==nil else{
                 throw Invalid("桌面参数无效，请检查外观、动效和 Dock 大小。")
             }
             appearance=value

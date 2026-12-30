@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "景匣 · Google 配色同步",
+  "version": "1.0.0",
+  "description": "从扩展目录读取景匣日夜配色。只装饰 Google 首页和搜索栏，不读取搜索词、页面内容或历史。",
+  "background": { "service_worker": "palette.js" },
+  "content_scripts": [{
+    "matches": ["https://www.google.com/", "https://www.google.com/?*", "https://www.google.com/search", "https://www.google.com/search?*"],
+    "all_frames": false, "run_at": "document_start",
+    "js": ["sync.js"], "css": ["surface.css"]
+  }]
+}

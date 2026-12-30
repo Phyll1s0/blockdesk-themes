@@ -12,13 +12,20 @@ case "${1:-help}" in
 景匣 · ScenePack
   scenepack open [文件.scenepack]             打开景匣或预览主题包
   scenepack demo                             预览内置的潮汐电台
+  scenepack guide                            查看离线创作指南
+  scenepack init 海岸                         创建带色板和示例的素材文件夹
+  scenepack make 海岸 海岸.scenepack           按素材打包，缺省组件保持原样
   scenepack design 新包.scenepack --id dusk --name 暮色 --accent '#318E9C'
   scenepack palette --image 画面.png --out 配色.json  从本地 PNG 生成日夜色板
   scenepack colors 文件.scenepack             查看配色、对比度和视频大小
   scenepack codes 配色.json                   生成 Codex 和 Slack 配色文本
   scenepack apps                             列出本机支持的应用和写入位置
-  scenepack upgrade 旧包.scenepack 新包.scenepack  另存 v2，保留原件
-  scenepack share 原包.scenepack 轻量.scenepack   另存无视频包，加 --mode colors 仅留配色
+  scenepack upgrade 旧包.scenepack 新包.scenepack  补上日夜应用配色，保留原件
+  scenepack share 原包.scenepack 短片.scenepack   锁屏约 15 秒，图片和解锁片段保留原画
+  scenepack share 原包.scenepack 新包.scenepack --mode full  完整原片，lite 不带视频，colors 仅配色
+  scenepack share 原包.scenepack 新包.scenepack --bars bars.json --items items.json --mode full
+  scenepack review-items 文件.scenepack 目标文件夹 --mode both  先核对图标和标签
+  scenepack google --prepare                    准备 Google 配色扩展，需在 Chrome 加载一次
   scenepack plan 文件.scenepack               查看在这台 Mac 上会改什么
   scenepack apply 文件.scenepack --only apps --targets vscode --look dark
   scenepack apply 文件.scenepack --only finder terminal
@@ -28,7 +35,7 @@ case "${1:-help}" in
   scenepack off --dry-run                    只检查要停止的效果
   scenepack library add 文件.scenepack       保存本地副本，不启用
   scenepack library list                     列出主题、编号和上次的选择
-  scenepack apply 文件.scenepack --remember --replace --only desktop finder
+  scenepack apply 文件.scenepack --remember --only desktop bars finder  没选的保持原样
   scenepack switch 主题编号                  按上次选择启用，可先加 --dry-run 检查
   scenepack tune --look night --style bubbles 只调整指定的桌面效果
   scenepack tune --help                      查看外观、浮光和动效选项

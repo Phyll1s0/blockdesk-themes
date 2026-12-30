@@ -363,6 +363,21 @@ struct ChromeControl {
         return visible ? "已关闭 Chrome 的页脚开关。按 ⌘T 查看效果。":"Chrome 的页脚开关已经关闭。"
     }
 
+    func inspectGoogle(_ folder:URL)async throws->ChromeStatus{
+        let result=try await wait(10,{() -> ChromeStatus? in
+            guard let area=web(.status) else{return nil}
+            var text=""
+            _=area.find(limit:100){item in
+                if item.role=="AXStaticText"{text+=item.text("AXValue")}
+                return text.utf8.count>4_000_000
+            }
+            guard web(.status)==area else{return nil}
+            let state=ChromeStatus.extensionState(text,folder:folder)
+            return state == .unknown ? nil:state
+        })
+        return result ?? .unknown
+    }
+
     func inspect(root:URL) async throws -> [ChromePart:ChromeStatus] {
         guard let result=try await wait(10,{ () -> [ChromePart:ChromeStatus]? in
             guard let area=web(.status) else{return nil}

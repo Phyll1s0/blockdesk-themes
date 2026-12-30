@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct DesktopInspector:View {
     let art:DesktopArt
+    let editArtwork:(()->Void)?
     @Environment(\.dismiss) private var dismiss
     @ViewState private var draft:SceneDraft
     @ViewState private var saved:SceneRevision?
@@ -23,8 +24,8 @@ struct DesktopInspector:View {
     @ViewState private var systemDark=false
 
     // A preloaded snapshot is used only for offline documentation and UI tests.
-    init(art:DesktopArt,initial:SceneRevision?=nil,page:StudioTab = .motion){
-        self.art=art
+    init(art:DesktopArt,initial:SceneRevision?=nil,page:StudioTab = .motion,editArtwork:(()->Void)?=nil){
+        self.art=art;self.editArtwork=editArtwork
         _draft=ViewState(initialValue:SceneDraft(initial?.design ?? SceneDesign(skin:art.skin)))
         _saved=ViewState(initialValue:initial)
         _tab=ViewState(initialValue:page)
@@ -138,7 +139,7 @@ struct DesktopInspector:View {
                     Label("导出桌面包",systemImage:"square.and.arrow.up")
                         .font(.system(size:12,weight:.medium)).padding(.horizontal,12).frame(height:31)
                         .background(.white.opacity(0.08),in:Capsule())
-                }.disabled(issueText != nil || saved==nil).help("将当前草稿另存为一份只含桌面的 .scenepack 文件")
+                }.disabled(issueText != nil || saved==nil).help("将当前草稿另存为一份含所选桌面外观的 .scenepack 文件")
             }.buttonStyle(.plain)
         }
     }
@@ -147,7 +148,7 @@ struct DesktopInspector:View {
             ForEach(StudioTab.allCases,id:\.self){item in
                 Button{setPage(item)}label:{
                     HStack(spacing:6){
-                        Image(systemName:item == .zones ? "scope":item == .colors ? "paintpalette":"sparkles")
+                        if item==tab{Image(systemName:item == .zones ? "scope":item == .colors ? "paintpalette":item == .bars ? "rectangle.topthird.inset.filled":"sparkles").font(.caption)}
                         Text(item.rawValue)
                     }.font(.system(size:13,weight:.semibold))
                      .foregroundStyle(tab==item ? ink:Color.white.opacity(0.8)).frame(maxWidth:.infinity).frame(height:30)
@@ -193,7 +194,8 @@ struct DesktopInspector:View {
     private var hint:String{
         if !testLabel.isEmpty{return testLabel+"。这里只预览，不会启动应用。"}
         if tab == .zones{return testing ? "点击物件试试，预览不会改变系统设置。":"拖动方框移动热点，拖动四角缩放。方向键可以微调。"}
-        if tab == .colors{return "上方是顶栏，下方是 Dock 示意。换个颜色看看效果。"}
+        if tab == .bars{return "让上下栏和这套桌面用同一组图案。可以单独分享。"}
+        if tab == .colors{return "上方是桌面淡纹，下方是 Dock 示意。换个颜色看看效果。"}
         if !value.appearance.enabled{return "动态效果已关闭。开启后可以在画面里试试涟漪。"}
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion{return "系统开启了「减少动态效果」，预览中的动效已暂停。"}
         if ProcessInfo.processInfo.isLowPowerModeEnabled{return "低电量模式下动效已暂停。"}
@@ -203,7 +205,7 @@ struct DesktopInspector:View {
         VStack(alignment:.leading,spacing:12){
             previewTools
             StudioCanvas(art:art,design:value,dark:dark,editing:tab == .zones && !testing,
-                         chrome:tab == .colors,crop:crop,selected:selected,
+                         chrome:tab == .colors || tab == .bars,crop:crop,selected:selected,
                          select:{selection=$0;testLabel=""},begin:{draft.begin()},
                          move:{i,zone in if value.zones.indices.contains(i){alter{$0.zones[i]=zone}}},
                          finish:{draft.finish()},preview:test)
@@ -375,7 +377,7 @@ struct DesktopInspector:View {
             }
             Divider()
             if art.skin.modern{
-                Picker("Dock 风格",selection:link(\.tape)){
+                Picker("经典材质",selection:link(\.tape)){
                     Text("金属").tag(false);Text("磁带").tag(true)
                 }.pickerStyle(.segmented)
             }
@@ -383,7 +385,7 @@ struct DesktopInspector:View {
                 Text("跟随系统").tag(0)
                 ForEach([42,52,62,72],id:\.self){Text("\($0) pt").tag($0)}
             }
-            Text(value.colors.contrast<4.5 ? "文字和面板颜色太接近，建议增加对比。":"只调整景匣桌面、顶栏和 Dock，其他应用的颜色保持原样。")
+            Text(value.colors.contrast<4.5 ? "文字和面板颜色太接近，建议增加对比。":"只调整景匣桌面、上沿淡纹和 Dock，其他应用的颜色保持原样。")
                 .font(.caption).foregroundStyle(value.colors.contrast<4.5 ? Color.orange:.secondary)
         }
     }
@@ -414,6 +416,9 @@ struct DesktopInspector:View {
                         case .motion:motion
                         case .zones:hotspotPane
                         case .colors:colorPane
+                        case .bars:
+                            BarControls(value:link(\.appearance.bars),colors:value.colors,preview:art.illustrated,supplied:art.previewBars,
+                                        dirty:dirty,editArtwork:editArtwork)
                         }
                     }.frame(maxWidth:.infinity,alignment:.leading)
                 }.frame(width:264,alignment:.top)

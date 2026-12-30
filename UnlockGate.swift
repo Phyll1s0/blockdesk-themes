@@ -295,8 +295,8 @@ enum GatePoster {
 
 enum GateSettings {
     static let key="UnlockGateEnabled"
-    // Global, deliberately absent from scene packs. Only the management app
-    // sets the preference. The desktop process reads it on the next lock.
+    // Local switch. Enabled only by the manager or by applying the separately
+    // selected entry component, never by opening or previewing a package.
     static var enabled:Bool {
         let domain="studio.scenepack.importer" as CFString
         _=CFPreferencesAppSynchronize(domain)
@@ -321,6 +321,24 @@ enum GateSession {
 
 /// Notifications are hints. Pair an observed lock with a verified return to
 /// this user's desktop. Launch, wake and repeated unlocks cannot arm the effect.
+struct LoginArrival {
+    static func requested(_ event:NSAppleEventDescriptor?)->Bool {
+        guard let event,event.eventID==AEEventID(kAEOpenApplication) else{return false}
+        let flag=AEKeyword(keyAELaunchedAsLogInItem)
+        return event.paramDescriptor(forKeyword:AEKeyword(keyAEPropData))?.enumCodeValue == flag ||
+               event.paramDescriptor(forKeyword:flag)?.booleanValue == true
+    }
+    enum Action {case wait,play,skip}
+    static func action(isLogin:Bool,allowed:Bool,session:GateSession,retries:Int)->Action{
+        guard isLogin,allowed else{return .skip}
+        switch session{
+        case .desktop:return .play
+        case .locked:return .skip
+        case .unknown:return retries>0 ? .wait:.skip
+        }
+    }
+}
+
 struct GateLatch {
     static let lock=Notification.Name("com.apple.screenIsLocked")
     static let unlock=Notification.Name("com.apple.screenIsUnlocked")
@@ -349,6 +367,7 @@ private final class GatePanel:NSPanel {
     private var film:GateFilm?
     private var loading:Task<GateFilm?,Never>?
     private var source:URL?
+    private var invalidSource=false
     private var waiting=false
     private var onFinish:((Bool)->Void)?
     private(set) var usedVideo:Bool?
@@ -359,23 +378,30 @@ private final class GatePanel:NSPanel {
     private var generation=0
     var playing:Bool{waiting || !panels.isEmpty}
 
-    private func currentClip()->URL?{
+    nonisolated private static func selectedClip(verify:Bool)throws->URL?{
+        if let pack=try EntryChoice.read(){return try pack.file(verify:verify)}
         guard let key=GatePoster.currentID() else{return nil}
-        return try? GateClipStore.shared.find(key,verify:false)
+        return try GateClipStore.shared.find(key,verify:verify)
     }
+    private func currentClip()->URL?{try? Self.selectedClip(verify:false)}
 
     func prepare(){
         loading?.cancel()
         loading=nil
         source=nil
+        invalidSource=false
         if renderer==nil{renderer=GateRenderer()}
         guard let renderer else{return}
         poster=GatePoster.current(device:renderer.device)
-        guard let key=GatePoster.currentID(),let url=try? GateClipStore.shared.find(key,verify:false) else{return}
+        let url:URL
+        do {
+            guard let choice=try Self.selectedClip(verify:false) else{return}
+            url=choice
+        }catch{invalidSource=true;return}
         source=url
         let device=renderer.device
         loading=Task.detached(priority:.userInitiated){
-            guard !Task.isCancelled,(try? GateClipStore.shared.find(key))==url else{return nil}
+            guard !Task.isCancelled,(try? Self.selectedClip(verify:true))==url else{return nil}
             return try? await GateFilm(url:url,device:device)
         }
         // Release a prewarmed decoder if the user leaves the Mac locked.
@@ -392,7 +418,7 @@ private final class GatePanel:NSPanel {
         guard !screens.isEmpty,!NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
               GateSession.current == .desktop else{stop();return false}
         if !prepared || renderer==nil || source != currentClip(){prepare()}
-        guard renderer != nil,GateSession.current == .desktop else{stop();return false}
+        guard !invalidSource,renderer != nil,GateSession.current == .desktop else{stop();return false}
         generation+=1
         let token=generation
         onFinish=finished

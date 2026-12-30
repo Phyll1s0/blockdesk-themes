@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:scenepack:items:1",
+  "title": "景匣 · 文件图标和标签",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "rules"],
+  "properties": {
+    "format": {"const": "scene.items/1"},
+    "style": {"enum": ["glass", "paper"]},
+    "rules": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "enum": [
+          "folder",
+          "pdf",
+          "image",
+          "text",
+          "document",
+          "spreadsheet",
+          "presentation",
+          "code",
+          "audio",
+          "video",
+          "archive",
+          "font",
+          "design",
+          "book"
+        ]
+      },
+      "additionalProperties": {"$ref": "#/$defs/item"}
+    }
+  },
+  "$defs": {
+    "color": {"type": "string", "minLength": 7, "maxLength": 7, "pattern": "^#[a-fA-F0-9]{6}$"},
+    "item": {
+      "type": "object",
+      "properties": {
+        "color": {"$ref": "#/$defs/color"},
+        "icon": {"const": true},
+        "tag": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "not": {"pattern": "(^\\s|\\s$|[\\u0000-\\u001f\\u007f:/\\\\])"}
+        },
+        "tagColor": {"enum": ["none", "gray", "green", "purple", "blue", "yellow", "red", "orange"]}
+      },
+      "additionalProperties": false,
+      "minProperties": 1,
+      "dependentRequired": {"tagColor": ["tag"]},
+      "not": {"required": ["color", "icon"]}
+    }
+  }
+}

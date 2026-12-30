@@ -11,7 +11,11 @@ struct AppTarget:Decodable,Identifiable {
     let paths:[String]
     var id:String{key}
     var icon:NSImage?{
-        let apps=["vscode":"Visual Studio Code","iterm":"iTerm"]
+        if key=="codex"{
+            guard installed,let url=NSWorkspace.shared.urlForApplication(withBundleIdentifier:"com.openai.codex") else{return nil}
+            return NSWorkspace.shared.icon(forFile:url.path)
+        }
+        let apps=["vscode":"Visual Studio Code","iterm":"iTerm","google":"Google Chrome"]
         let path="/Applications/"+(apps[key] ?? name)+".app"
         return installed && FileManager.default.fileExists(atPath:path) ? NSWorkspace.shared.icon(forFile:path):nil
     }
@@ -20,6 +24,7 @@ struct AppStyles:Decodable {
     let colors:AppPalette
     let targets:[AppTarget]
     let bytes,videoBytes:Int
+    let videos:[String:VideoInfo]?
 }
 typealias StyleValues=[String:String]
 struct AppPalette:Codable,Equatable {
@@ -169,7 +174,13 @@ struct AppStudio:View {
     @ViewState private var choices:Set<String>
     @ViewState private var working=""
     @ViewState private var message=""
-    @ViewState private var packMode="lite"
+    @ViewState private var packMode="clip"
+    @ViewState private var seconds=15
+    @ViewState private var replacements=[String:URL]()
+    @ViewState private var removed=Set<String>()
+    @ViewState private var movie:PreviewMovie?
+    @ViewState private var login:Bool
+    @ViewState private var rememberApps:Bool
     @ViewState private var output:URL?
     @ViewState private var history=[AppPalette]()
     @ViewState private var copied=""
@@ -186,7 +197,13 @@ struct AppStudio:View {
         self.m=m;self.style=style;self.plan=plan;self.file=file
         _page=ViewState(initialValue:page);_look=ViewState(initialValue:m.appLook)
         _draft=ViewState(initialValue:style.colors);_choices=ViewState(initialValue:m.appChoices)
-        _packMode=ViewState(initialValue:plan.rows.allSatisfy{$0.key=="apps" || $0.key=="lock"} ? "colors":"lite")
+        _packMode=ViewState(initialValue:Self.initialMode(plan))
+        _login=ViewState(initialValue:style.videos?["entry"]?.events.contains("login")==true)
+        _rememberApps=ViewState(initialValue:!Model.defaultTargets.isEmpty)
+    }
+    static func initialMode(_ p:Plan)->String{
+        if p.rows.contains(where:{$0.key=="lock"}){return "clip"}
+        return p.rows.allSatisfy{$0.key=="apps"} ? "colors":"full"
     }
     private var picturePath:String?{
         guard let pictures=plan.rows.first(where:{$0.key=="desktop"})?.pictures,!pictures.isEmpty else{return nil}
@@ -307,7 +324,7 @@ struct AppStudio:View {
     }
     private func copyRow(_ name:String,_ help:String)->some View{
         HStack(spacing:10){
-            Image(systemName:name=="Codex" ? "chevron.left.forwardslash.chevron.right":"number")
+            Image(systemName:name.hasPrefix("Codex") ? "chevron.left.forwardslash.chevron.right":"number")
                 .frame(width:28).font(.system(size:16,weight:.medium)).foregroundStyle(accent)
             VStack(alignment:.leading,spacing:4){
                 Text(name).font(.system(size:14,weight:.medium))
@@ -315,7 +332,8 @@ struct AppStudio:View {
                     .fixedSize(horizontal:false,vertical:true)
             }
             Spacer(minLength:0)
-            Button(copied==name+look ? "已复制":(look=="dark" ? "复制深色":"复制浅色")){copyCode(name)}
+            let app=name.hasPrefix("Codex") ? "Codex":name
+            Button(copied==app+look ? "已复制":(look=="dark" ? "复制深色":"复制浅色")){copyCode(app)}
                 .disabled(draft.problem != nil).controlSize(.small)
         }.padding(11).background(.white.opacity(0.042),in:RoundedRectangle(cornerRadius:11))
     }
@@ -333,13 +351,15 @@ struct AppStudio:View {
                 Text("常用").tag(false)
                 Text("本机应用").tag(true)
             }.labelsHidden().pickerStyle(.segmented)
-            Text("回到预览，点「应用所选」才会写入。").font(.callout).foregroundStyle(.secondary)
+            Toggle("新主题也选这些应用",isOn:$rememberApps)
+                .font(.callout).help("点返回预览后记住。只在这台 Mac 上预选，应用前可以修改。")
             ScrollView{
                 VStack(alignment:.leading,spacing:8){
                     if !allApps{
-                        ForEach(Array(style.targets.filter{$0.role=="general"}.reversed())){option($0)}
-                        if let code=style.targets.first(where:{$0.key=="vscode" && $0.installed}){option(code)}
-                        copyRow("Codex","在「设置 → 外观」导入对应的浅色或深色主题。")
+                        ForEach(["codex","google","vscode","focus","common"],id:\.self){key in
+                            if let target=style.targets.first(where:{$0.key==key && $0.installed}){option(target)}
+                        }
+                        copyRow("Codex 手动导入","不授权也可以复制到设置里的「外观」。")
                         copyRow("Slack","在「偏好设置 → 外观」的自定义主题中导入。")
                         Text("复制只写入剪贴板。手动导入的颜色需在原软件中切回。")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
@@ -368,25 +388,119 @@ struct AppStudio:View {
                 Spacer()
                 Image(systemName:packMode==mode ? "checkmark.circle.fill":"circle").font(.title3)
                     .foregroundStyle(packMode==mode ? accent:.secondary)
-            }.padding(14).background(packMode==mode ? accent.opacity(0.09):.white.opacity(0.04),in:RoundedRectangle(cornerRadius:13))
+            }.padding(.vertical,9).padding(.horizontal,12).background(packMode==mode ? accent.opacity(0.09):.white.opacity(0.04),in:RoundedRectangle(cornerRadius:13))
                 .overlay(RoundedRectangle(cornerRadius:13).strokeBorder(packMode==mode ? accent.opacity(0.4):Color.clear))
         }.buttonStyle(.plain)
     }
+    private func has(_ key:String)->Bool{
+        !removed.contains(key) && (replacements[key] != nil || style.videos?[key] != nil)
+    }
+    private func resetReceipt(){
+        message="";output=nil
+    }
+    private func chooseVideo(_ key:String){
+        let panel=NSOpenPanel()
+        panel.title=key=="lock" ? "选择一段锁屏视频":"选择 0.5 到 6 秒的解锁片段"
+        panel.allowedContentTypes=[.quickTimeMovie,.mpeg4Movie]
+        panel.allowsMultipleSelection=false;panel.canChooseDirectories=false
+        guard panel.runModal() == .OK,let url=panel.url else{return}
+        replacements[key]=url;removed.remove(key)
+        if packMode=="colors" || packMode=="lite" || key=="lock" && style.videos?["lock"]==nil{
+            packMode=has("lock") ? "clip":"full"
+        }
+        resetReceipt()
+    }
+    private func movieRow(_ key:String)->some View{
+        let isLock=key=="lock",available=has(key),source=replacements[key]
+        let info=style.videos?[key]
+        let path=plan.rows.first(where:{$0.key==key})?.image
+        return VStack(alignment:.leading,spacing:11){
+            HStack{
+                Label(isLock ? "锁屏时循环":"解锁后播放一次",systemImage:isLock ? "lock.display":"door.left.hand.open")
+                    .font(.system(size:14,weight:.semibold))
+                Spacer()
+                if removed.contains(key) || source != nil{
+                    Button("复原"){removed.remove(key);replacements[key]=nil;resetReceipt()
+                        if isLock{packMode=has("lock") ? "clip":"full"}
+                    }.buttonStyle(.link)
+                }
+                if available{
+                    Button{
+                        removed.insert(key);replacements[key]=nil
+                        if isLock && packMode=="clip"{packMode="full"}
+                        resetReceipt()
+                    }label:{Image(systemName:"minus.circle")}.buttonStyle(.plain).foregroundStyle(.secondary)
+                        .help("仅在另存时移除这段").accessibilityLabel(isLock ? "移除锁屏视频":"移除解锁片段")
+                }
+            }
+            HStack(spacing:14){
+                Button{movie=PreviewMovie(file,key,plan.digest,local:source)}label:{
+                    ZStack{
+                        Color.black.opacity(0.34)
+                        if available,source==nil,let path,let pic=NSImage(contentsOfFile:path){
+                            Image(nsImage:pic).resizable().scaledToFill().frame(width:112,height:66).clipped()
+                        }
+                        Image(systemName:available ? "play.circle.fill":"film")
+                            .foregroundStyle(.white).font(.title).shadow(radius:5)
+                    }.frame(width:112,height:66).clipShape(RoundedRectangle(cornerRadius:10))
+                }.buttonStyle(.plain).disabled(!available).accessibilityLabel(isLock ? "播放锁屏原片":"播放解锁片段")
+                VStack(alignment:.leading,spacing:6){
+                    if available{
+                        Text(source?.lastPathComponent ?? info?.detail ?? "").lineLimit(1).truncationMode(.middle)
+                        Text(source==nil ? (info?.specification ?? ""):"另存前会核对画面与时长。").foregroundStyle(.secondary)
+                    }else{
+                        Text(isLock ? "一段无声风景":"无声短片，0.5–6 秒")
+                        Text(removed.contains(key) ? "已从副本移除":"支持 MOV 和 MP4").foregroundStyle(.secondary)
+                    }
+                    Button(available ? "换一段…":"添加视频…"){chooseVideo(key)}.buttonStyle(.link)
+                }.font(.system(size:11.5))
+            }
+        }.padding(14).background(.white.opacity(0.05),in:RoundedRectangle(cornerRadius:14))
+    }
+    private var media:some View{
+        VStack(alignment:.leading,spacing:14){
+            Text(plan.name).font(.system(size:21,weight:.semibold)).lineLimit(1)
+            Text("原包 "+weight(style.bytes)+(style.videoBytes>0 ? "   ·   视频 "+weight(style.videoBytes):"   ·   没有视频")).foregroundStyle(.secondary)
+            movieRow("lock")
+            movieRow("entry")
+            if has("entry") && !["colors","lite"].contains(packMode){
+                Toggle("登录后也播放解锁片段",isOn:$login)
+                Text("复用同一段。使用者需开启景匣登录自启动，验证前的画面仍由 Mac 显示。")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            }else{
+                Text(["colors","lite"].contains(packMode) ? "右侧的选项不带视频。选择完整主题或添加新视频即可带上片段。":"两段视频分别保存，原包和本机设置保持不变。")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            }
+            Spacer(minLength:0)
+        }.frame(width:390,alignment:.leading).onChange(of:login){_,_ in resetReceipt()}
+    }
     private var share:some View{
-        VStack(alignment:.leading,spacing:13){
+        VStack(alignment:.leading,spacing:10){
             Text("另存为 .scenepack").font(.system(size:18,weight:.semibold))
-            Text("原文件 "+weight(style.bytes)+"。只保存到你选的位置。").foregroundStyle(.secondary)
-            formatChoice("colors","只分享配色","日夜色板和分场景配色，通常只有几 KB。","paintpalette")
-            if plan.rows.contains(where:{$0.key != "apps" && $0.key != "lock"}){
-                formatChoice("lite","日常分享","保留图片和桌面设计，省去锁屏视频。"+(style.videoBytes>0 ? "视频占 "+weight(style.videoBytes)+"。":""),"photo.on.rectangle")
+            if has("lock"){
+                formatChoice("clip","原画短片","只截锁屏开头。保留图片和整段解锁动画。","scissors")
+                if packMode=="clip"{
+                    Picker("锁屏时长",selection:$seconds){
+                        ForEach([5,10,15,30],id:\.self){s in Text("\(s) 秒").tag(s)}
+                    }.pickerStyle(.segmented).onChange(of:seconds){_,_ in resetReceipt()}
+                    if replacements["lock"]==nil,let length=style.videos?["lock"]?.seconds,length<=Double(seconds){
+                        Text(String(format:"原片 %.2f 秒，将完整保留。",length)).font(.caption).foregroundStyle(accent)
+                    }else{
+                        Text("按原始帧截取约 \(seconds) 秒，不重新编码。").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
             }
-            if plan.rows.contains(where:{$0.key != "apps"}){
-                formatChoice("full","完整主题","保留原包全部组件，加入这次编辑的应用配色。","shippingbox")
+            if plan.rows.contains(where:{$0.key != "apps"}) || has("lock") || has("entry"){
+                formatChoice("full",has("lock") ? "完整原片":"完整主题","保留所选素材的完整长度和原始画质。","shippingbox")
             }
+            if has("lock") || has("entry"){
+                formatChoice("lite","不含视频","保留原图、桌面设计和应用配色。","photo.on.rectangle")
+            }
+            formatChoice("colors","只分享配色","只带日夜色板和分场景配色。","paintpalette")
             if packMode != "colors" {
                 if designFile != nil{
-                    Toggle("带上本机保存的热点、动效和 Dock 编辑",isOn:$withEdits)
-                        .help("只带上当前桌面在景匣中保存的设计，不含登录、授权或安装记录。")
+                    Toggle("带上本机的热点、动效和上下栏图案",isOn:$withEdits)
+                        .help("同名图案优先用本机保存的版本，其他图案沿用包内原图。不含登录、授权或安装记录。")
                 }
                 if plan.rows.contains(where:{["desktop","terminal","chrome"].contains($0.key)}){
                     Toggle("用深色色板统一包内的桌面、终端和 Chrome",isOn:$unify)
@@ -412,19 +526,19 @@ struct AppStudio:View {
                     Text("另存主题").tag(StylePage.share)
                 }.labelsHidden().pickerStyle(.segmented).frame(width:236)
                 Spacer()
-                Text("v2").font(.system(size:11,design:.monospaced)).foregroundStyle(.secondary).frame(width:36)
+                Text(has("entry") || plan.format=="scene.pack/3" ? "v3":"v2").font(.system(size:11,design:.monospaced)).foregroundStyle(.secondary).frame(width:36)
             }.padding(.horizontal,26).frame(height:57)
             Divider()
             HStack(alignment:.top,spacing:24){
-                preview
+                Group{if page == .apps{preview}else{media}}
                 Divider()
-                Group{if page == .apps{selection}else{share}}.frame(maxWidth:.infinity,alignment:.topLeading)
+                Group{if page == .apps{selection}else{ScrollView{share.padding(.trailing,4)}}}.frame(maxWidth:.infinity,alignment:.topLeading)
             }.padding(.horizontal,25).padding(.vertical,17)
             Divider()
             HStack{
                 let note=draft.problem ?? (working.isEmpty ? message:working)
                 if !working.isEmpty{ProgressView().controlSize(.small)}
-                Text(note.isEmpty ? (page == .apps ? "这里是效果示意。返回预览后再决定是否应用。":"新版景匣可以打开旧包。新版主题需要景匣 1.6 或更高版本。"):note)
+                Text(note.isEmpty ? (page == .apps ? "这里是效果示意。返回预览后再决定是否应用。":"图片保持原样。带解锁动画或普通视频的主题需要景匣 1.7。"):note)
                     .font(.callout).foregroundStyle(draft.problem==nil ? Color.secondary:Color.orange).lineLimit(2).help(note)
                 Spacer()
                 Button{
@@ -438,6 +552,7 @@ struct AppStudio:View {
         }.frame(width:887,height:627).background(ink)
             .disabled(!working.isEmpty).interactiveDismissDisabled(!working.isEmpty)
             .environment(\.colorScheme,.dark).tint(accent)
+            .sheet(item:$movie){PackMoviePlayer(movie:$0)}
             .onChange(of:look){_,_ in copied="";message=""}
     }
     private func sample(_ path:String){
@@ -491,10 +606,11 @@ struct AppStudio:View {
         generate(out)
     }
     private func finish(){
-        if plan.format=="scene.pack/2" && draft==style.colors{
+        if plan.rows.contains(where:{$0.key=="apps"}) && draft==style.colors{
+            Model.defaults(rememberApps ? choices:[],look:look)
             m.acceptColors(choices,look:look,copy:nil,preview:nil,thumbs:nil);dismiss()
         }else if choices.isEmpty && draft==style.colors{
-            dismiss()
+            Model.defaults([],look:look);dismiss()
         }else{generate(nil)}
     }
     private func generate(_ destination:URL?){
@@ -502,28 +618,46 @@ struct AppStudio:View {
         working=destination==nil ? "正在核对新版主题":"正在另存并核对"
         let mode=destination==nil ? "full":packMode,source=file,colors=draft,digest=plan.digest
         let mergeDesktop=destination != nil && mode != "colors" && withEdits ? designFile:nil
+        let originalBars=plan.rows.first{$0.key=="bars"}
         let sync=destination != nil && mode != "colors" && unify
+        var extra=[String]()
+        if destination != nil && ["clip","full"].contains(mode){
+            if mode=="clip" && has("lock"){extra+=["--seconds",String(seconds)]}
+            for key in ["lock","entry"]{
+                if let url=replacements[key]{extra+=["--"+key,url.path]}
+                else if removed.contains(key){extra.append("--no-"+key)}
+            }
+            if has("entry"){extra.append(login ? "--on-login":"--unlock-only")}
+        }
+        let videoArgs=extra,includeColors=destination==nil || colors != style.colors || mode=="colors"
         Task{
             defer{working=""}
             do{
-                let result=try await Task.detached{() throws -> (URL,Plan?,URL?,Int) in
+                let result=try await Task.detached{() throws -> (URL,Plan?,URL?,ShareReport) in
                     let dir=try fresh()
                     var retain=false
                     defer{if !retain{try? FileManager.default.removeItem(at:dir)}}
                     let out=destination ?? dir.appendingPathComponent("draft.scenepack")
                     let path=dir.appendingPathComponent("palette.json")
                     try JSONEncoder().encode(colors).write(to:path)
-                    var args=["share",source.path,out.path,"--mode",mode,"--palette",path.path,"--expect",digest]
+                    var args=["share",source.path,out.path,"--mode",mode,"--expect",digest]
+                    if includeColors{args+=["--palette",path.path]}
                     if let mergeDesktop {
                         let art=try DesktopArt(file:URL(fileURLWithPath:mergeDesktop))
+                            .previewing(originalBars?.bars,images:originalBars?.barImages ?? [:])
                         let snapshot=try StudioBridge.read(art)
                         let scene=dir.appendingPathComponent("edited.blockskin")
-                        try SceneExport.portable(snapshot.design,art:art).write(to:scene,options:.withoutOverwriting)
+                        var portable=snapshot.design
+                        if snapshot.design.appearance.bars?.art != nil,
+                           let spec=try SceneExport.artwork(snapshot.design,art:art,in:dir,preferInstalled:true){
+                            args+=["--bars",spec.path]
+                            portable.appearance.bars=nil
+                        }
+                        try SceneExport.portable(portable,art:art).write(to:scene,options:.withoutOverwriting)
                         args+=["--desktop-edits",scene.path]
                     }
                     if sync{args.append("--sync-colors")}
-                    _=try run(args)
-                    let bytes=try out.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
+                    let bytes=try JSONDecoder().decode(ShareReport.self,from:run(args+videoArgs))
                     if destination != nil{return (out,nil,nil,bytes)}
                     let thumbs=try fresh()
                     do{
@@ -534,8 +668,9 @@ struct AppStudio:View {
                     }catch{try? FileManager.default.removeItem(at:thumbs);throw error}
                 }.value
                 if let destination{
-                    output=destination;message="已另存 "+destination.lastPathComponent+"  ·  "+weight(result.3)
+                    output=destination;message=result.3.receipt
                 }else{
+                    Model.defaults(rememberApps ? choices:[],look:look)
                     m.acceptColors(choices,look:look,copy:result.0,preview:result.1,thumbs:result.2)
                     dismiss()
                 }

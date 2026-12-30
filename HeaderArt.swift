@@ -1,48 +1,127 @@
 import AppKit
 
-/// Opaque menu backing and a separate, scalable 24-point mark. Nothing here
-/// depends on an item's title, the status area, or the position of a notch.
+/// Artwork is part of the wallpaper view. The real status item is drawn separately.
 enum HeaderArt {
-    static func bar(_ bounds:NSRect, skin s:Skin) {
-        guard !bounds.isEmpty,let g=NSGraphicsContext.current?.cgContext else{return}
-        g.saveGState();defer{g.restoreGState()}
-        g.clip(to:bounds)
-        g.translateBy(x:bounds.minX,y:bounds.minY)
-        let w=bounds.width,h=bounds.height
-        let r=NSRect(origin:.zero,size:bounds.size)
-        // Limit bright imported colors over the dark undercoat so light
-        // menu titles keep their contrast.
-        func tint(_ rgb:Int,_ opacity:CGFloat)->NSColor {
-            let peak=max(1,(rgb>>16)&255,(rgb>>8)&255,rgb&255)
-            return lakeColor(rgb,min(opacity,64/CGFloat(peak)))
-        }
-        fill(NSBezierPath(rect:r),0x040509)
-        if s.tape {
-            shade(r,[tint(s.surface,0.78),tint(s.base,0.78),tint(s.surface,0.53)])
-            tapeTrim(w,h,s)
-        } else if s.modern {
-            shade(r,[tint(s.surface,0.78),tint(s.base,0.83),tint(s.base,0.73),tint(s.surface,0.65)])
-            orbitalTrim(w,h,s)
-        } else {
-            shade(r,[lakeColor(s.surface),lakeColor(0x3b2114),lakeColor(0x2c190e),lakeColor(s.base)])
-            cabinTrim(w,h,s)
-        }
-        strip(0,h-0.5,w,0.5,s.ink,0.18)
+    static func ornamentRect(_ b:NSRect,menuHeight:CGFloat)->NSRect{
+        let top=b.maxY-max(0,menuHeight)
+        let height=min(max(0,top-b.minY),min(52,max(22,(b.width/33).rounded())))
+        return NSRect(x:b.minX,y:top-height,width:b.width,height:height)
     }
 
-    static func emblem(in r:NSRect, skin s:Skin) {
+    // Older banners sometimes include an opaque background. Keep it very faint
+    // so a legacy pack cannot paint a second menu beneath the system one.
+    private static let densities=NSCache<NSImage,NSNumber>()
+    private static func weight(_ image:NSImage)->CGFloat{
+        if let cached=densities.object(forKey:image){return CGFloat(cached.doubleValue)}
+        guard let source=image.cgImage(forProposedRect:nil,context:nil,hints:nil),
+              let mask=CGContext(data:nil,width:32,height:8,bitsPerComponent:8,bytesPerRow:128,
+                                 space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue),
+              let pixels=mask.data else{return 0.38}
+        mask.interpolationQuality = .medium
+        mask.draw(source,in:CGRect(x:0,y:0,width:32,height:8))
+        let coverage=withExtendedLifetime(mask){
+            stride(from:3,to:1024,by:4).reduce(0){$0+Int(pixels.load(fromByteOffset:$1,as:UInt8.self))}
+        }
+        let strength:CGFloat=coverage>256*170 ? 0.14:0.52
+        densities.countLimit=24
+        densities.setObject(NSNumber(value:Double(strength)),forKey:image)
+        return strength
+    }
+    static func ornament(in bounds:NSRect,menuHeight:CGFloat,skin original:Skin){
+        let s=original.appearance.bars?.tinted(original) ?? original
+        let r=ornamentRect(bounds,menuHeight:menuHeight)
+        let banner=s.layer("top")
+        guard !r.isEmpty,banner != nil || s.appearance.bars?.top != nil,
+              let g=NSGraphicsContext.current?.cgContext,g.boundingBoxOfClipPath.intersects(r) else{return}
+        let strength=banner.map(weight) ?? 0.45
+        let alpha=[0.0,0.7,1.0,0.82,0.0].map{CGColor(gray:1,alpha:CGFloat($0)*strength)}
+        guard let fade=CGGradient(colorsSpace:CGColorSpaceCreateDeviceGray(),colors:alpha as CFArray,
+                                  locations:[0,0.12,0.32,0.56,1]) else{return}
+        g.saveGState();defer{g.restoreGState()}
+        g.clip(to:r)
+        g.beginTransparencyLayer(in:r,auxiliaryInfo:nil)
+        if let banner{
+            BarPaint.strip(banner,in:r,cap:s.appearance.bars?.topCap,fit:s.appearance.bars?.topFit)
+        }else{
+            g.saveGState()
+            g.translateBy(x:r.minX,y:r.minY)
+            let w=r.width,h=r.height
+            if let style=s.appearance.bars?.top,style != "classic"{atmosphere(style,w,h,s)}
+            else if s.tape{tapeTrim(w,h,s)}
+            else if s.modern{orbitalTrim(w,h,s)}
+            else{cabinTrim(w,h,s)}
+            g.restoreGState()
+        }
+        g.setBlendMode(.destinationIn)
+        g.drawLinearGradient(fade,start:.init(x:r.midX,y:r.maxY),end:.init(x:r.midX,y:r.minY),options:[])
+        g.endTransparencyLayer()
+    }
+
+    static func emblem(in r:NSRect, skin original:Skin) {
+        let s=original.appearance.bars?.tinted(original) ?? original
         guard !r.isEmpty,let g=NSGraphicsContext.current?.cgContext else{return}
         g.saveGState();defer{g.restoreGState()}
+        if let image=s.layer("mark"){BarPaint.fit(image,in:r);return}
         let scale=min(r.width,r.height)/24
         g.clip(to:r)
         g.translateBy(x:r.midX,y:r.midY)
         g.scaleBy(x:scale,y:scale)
+        switch s.appearance.bars?.mark {
+        case "none":return
+        case "moon":
+            let p=circle(-1,0,9.6)
+            g.saveGState();p.addClip();p.append(circle(3.7,3.4,8.8));p.windingRule = .evenOdd
+            gradient(p,[s.ink,s.signal],-54)
+            g.restoreGState();spark(4.5,2.4,4.6,s.accent)
+            return
+        case "star":spark(0,0,11,s.signal);spark(6,5,3.2,s.accent);return
+        default:break
+        }
         if s.tape {g.rotate(by:0.12)}
         else if s.modern {g.rotate(by:0.42)}
         g.translateBy(x:-12,y:-12)
         if s.tape {cassette(s)}
         else if s.modern {planet(g,s)}
         else {cabin(s)}
+    }
+
+    private static func spark(_ x:CGFloat,_ y:CGFloat,_ r:CGFloat,_ c:Int) {
+        let q=r*0.24
+        fill(poly([x,y+r,x+q,y+q,x+r*0.8,y,x+q,y-q,x,y-r,x-q,y-q,x-r*0.8,y,x-q,y+q]),c)
+    }
+
+    private static func atmosphere(_ style:String,_ w:CGFloat,_ h:CGFloat,_ s:Skin) {
+        if style=="minimal"{strip(0,0,w,0.8,s.ink,0.23);return}
+        if style=="aurora" {
+            for n in 0..<4 {
+                let curve=NSBezierPath(),phase=CGFloat(n)*1.37
+                for i in 0...90 {
+                    let t=CGFloat(i)/90
+                    let y=(0.3+0.21*sin(t*9+phase)+0.13*cos(t*15-phase))*h
+                    let point=NSPoint(x:t*w,y:y)
+                    if i==0{curve.move(to:point)}else{curve.line(to:point)}
+                }
+                let color=n%2==0 ? s.accent:s.signal
+                lakeStroke(curve,lakeColor(color,0.095),1)
+                curve.line(to:.init(x:w,y:0));curve.line(to:.zero);curve.close()
+                NSGradient(colors:[lakeColor(color,0.115),lakeColor(color,0)])?.draw(in:curve,angle:-90)
+            }
+        }else{
+            var last:NSPoint?
+            for i in 0...Int(w/26) {
+                let x=CGFloat(i)*26+CGFloat(i*13%9),y=CGFloat((i*19+i*i)%13)/13*h*0.78+2
+                let pt=NSPoint(x:x,y:y)
+                if let last,i%5 != 0{
+                    let p=NSBezierPath();p.move(to:last);p.line(to:pt)
+                    lakeStroke(p,lakeColor(s.accent,0.13),0.8)
+                }
+                if i%7==0{spark(x,y,2.7,s.signal)}
+                else{fill(circle(x,y,0.65),s.ink,0.42)}
+                last=pt
+            }
+        }
+        shade(.init(x:0,y:0,width:w,height:1.4),[lakeColor(s.accent,0.13),lakeColor(s.accent,0.83),
+              lakeColor(s.signal,0.8),lakeColor(s.accent,0.6),lakeColor(s.accent,0.15)],0)
     }
 
     private static func tapeTrim(_ w:CGFloat,_ h:CGFloat,_ s:Skin) {
@@ -206,5 +285,43 @@ enum HeaderArt {
     }
     private static func gradient(_ p:NSBezierPath,_ colors:[Int],_ angle:CGFloat = -90) {
         NSGradient(colors:colors.map{lakeColor($0)})?.draw(in:p,angle:angle)
+    }
+}
+
+/// Map a wide strip onto any width. Caps are specified as a percentage of the
+/// source height. The artwork keeps its proportions on different display scales.
+enum BarPaint{
+    static func fit(_ image:NSImage,in box:NSRect,alpha:CGFloat=1){
+        let s=image.size
+        guard s.width>0,s.height>0,!box.isEmpty else{return}
+        let f=min(box.width/s.width,box.height/s.height)
+        let w=s.width*f,h=s.height*f
+        image.draw(in:NSRect(x:box.midX-w/2,y:box.midY-h/2,width:w,height:h),from:.zero,operation:.sourceOver,
+                   fraction:alpha,respectFlipped:false,hints:[.interpolation:NSImageInterpolation.high.rawValue])
+    }
+    static func strip(_ image:NSImage,in r:NSRect,cap:Int?,fit:String?){
+        let w=image.size.width,h=image.size.height
+        guard w>1,h>0,r.width>1,r.height>0 else{return}
+        let scale=r.height/h
+        let source=min(max(0,(w-1)/2),h*CGFloat(cap ?? 95)/100)
+        let tip=min(source*scale,max(0,(r.width-1)/2))
+        let middle=r.width-2*tip
+        func slice(_ x:CGFloat,_ length:CGFloat,_ dest:CGFloat,_ width:CGFloat){
+            if width<=0 || length<=0{return}
+            image.draw(in:NSRect(x:r.minX+dest,y:r.minY,width:width,height:r.height),
+                       from:NSRect(x:x,y:0,width:length,height:h),operation:.sourceOver,fraction:1,
+                       respectFlipped:false,hints:[.interpolation:NSImageInterpolation.high.rawValue])
+        }
+        slice(0,source,0,tip)
+        slice(w-source,source,r.width-tip,tip)
+        let tile=(w-2*source)*scale
+        if fit=="tile",tile>=1,middle/tile<1024{
+            var x:CGFloat=0
+            while x<middle{
+                let width=min(tile,middle-x)
+                slice(source,width/scale,tip+x,width)
+                x+=tile
+            }
+        }else{slice(source,w-2*source,tip,middle)}
     }
 }

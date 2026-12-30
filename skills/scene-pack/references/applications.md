@@ -6,7 +6,9 @@
 | --- | --- | --- |
 | 各种小软件、微信、QQ、飞书有统一风格 | 选 focus，在普通前台窗口外侧加主题色描边 | 需运行景匣桌面。不会改聊天气泡。全屏、窗口贴边、低电量、锁屏时隐藏 |
 | VS Code 及同类编辑器 | vscode、cursor、codium、windsurf、antigravity 共用颜色映射，在默认用户 settings.json 添加一段可撤销的配色 | 分别指定目标。编辑器已自定义的颜色优先。选择浅色或深色后应用，必要时重载窗口 |
-| Codex、Slack | 在配色页复制当前浅色或深色主题文本 | 在原软件的外观设置中导入。Codex 对应同一明暗模式。先保留原配色以便切回。版本不支持时逐项复制色值 |
+| Codex 桌面端 | `codex` 生成两套外观文本。可在景匣「应用连接」主动开启跟随 | 通过外观设置的复制和导入按钮读回核对。首次需允许景匣控制应用。按钮或格式不匹配时，可手动复制导入。保留字体，手动修改过的配色需重新核对 |
+| Google 搜索网页版 | `google` 让本地扩展读取选中的色板，只配色首页和搜索栏 | 首次需在 Chrome 启用开发者模式并加载一次固定目录。以后回到标签页读取新颜色。旧版独立的 Google 外观扩展要先停用 |
+| Slack | 用 `codes` 生成浅色和深色的四色值 | 在 Slack 的外观设置里应用。手动导入前先保存原配色 |
 | iTerm2、Typora、Zed、Ghostty | iterm、typora、zed、ghostty 写入两套独立主题文件 | 在软件内选用 ScenePack Light 或 Dark。Ghostty 可选 light:ScenePack Light,dark:ScenePack Dark |
 | Obsidian | obsidian 导出日夜 CSS 片段 | 在应用配色结果点「显示文件」，复制到需要的库的 .obsidian/snippets 并启用 |
 | 支持变量的其他工具 | common 生成 colors.json 和支持 prefers-color-scheme 的 colors.css | 在工具内引用所需文件。不能直接读取这些文件的应用不会自动换肤 |
@@ -34,7 +36,7 @@
 
 ## 切换和关闭
 
-从 Skill 目录运行。VS Code 可以用 --targets vscode，Codex 和 Slack 使用 codes 返回的两组导入文本，不列入 --targets。下例演示了不同操作，按用户要求选用。plan 不写入应用设置。应用时传入预览返回的摘要替换 DIGEST。只要配色就只选 apps。要开启描边还要确保桌面正在运行。不要为了看效果擅自启动桌面或隐藏 Dock。
+从 Skill 目录运行。VS Code 可以用 `--targets vscode`，配色跟随可用 `--targets codex google`。命令行只准备本地配色文件。首次使用请在景匣「应用连接」里完成设置。Slack 只提供配色文本。下例演示了不同操作，按用户要求选用。plan 不写入应用设置。应用时传入预览返回的摘要替换 DIGEST。只要配色就只选 apps。要开启描边还要确保桌面正在运行。不要为了看效果擅自启动桌面或隐藏 Dock。
 
 ```sh
 python3 scripts/scene.py apps
@@ -48,7 +50,7 @@ python3 scripts/scene.py off --dry-run
 python3 scripts/scene.py off
 ```
 
-- 默认只改所选。整套切换加 --replace 并选择 desktop。新选择应用成功后，停用没选的景匣访达、终端、应用配色和动态系统墙纸。浏览器内的开关和手动导入的主题仍归各应用管理。
-- 如果用户只想回到上一批，先查 history，再 undo 对应记录。off 会检查登录项、解锁动画、桌面与 Dock、访达、终端、应用配色、系统墙纸和独立屏保。off 不会重置锁屏姓名、认证、屏保计时或删除主题。遇到 attention 要报告哪一项保留了，避免清理恢复资料。
+- 默认只改所选。整套切换加 --replace 并选择 desktop。新选择应用成功后，停用没选的景匣访达背景、终端、应用配色、包内解锁动画和动态系统墙纸。浏览器内的开关和手动导入的主题仍归各应用管理。
+- 如果用户只想回到上一批，先查 history，再 undo 对应记录。off 会检查登录项、解锁动画、桌面与 Dock、访达、文件图标与标签、终端、应用配色、系统墙纸和独立屏保。off 不会重置锁屏姓名、认证、屏保计时或删除主题。遇到 attention 要报告哪一项保留了，避免清理恢复资料。
 - VS Code 配色仅写入带边界标记的颜色块。重复切换时保留外部编辑。不要自行重写整个配置。编辑器和终端须另开窗口检查。通用文件输出到 ~/Library/Application Support/Blockdesk Workshop/AppColors。恢复时移除景匣生成且未经修改的派生文件，用户复制出去的文件保留。
 - Codex 导入文本和 Slack 的四色值由 codes 命令从配色生成。原软件若不接受，不修改内部数据库、不注入脚本、不关闭签名保护。在软件设置中按色值手动选色，说明版本限制。

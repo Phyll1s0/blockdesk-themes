@@ -111,11 +111,13 @@ enum LiveDesign {
         }else{
             snapshot=try SceneProfiles.standard.load(base)
         }
-        Skin.current=value.rendering(base)
+        let night=Skin.current.barNight
+        Skin.current=value.rendering(base);Skin.current.barNight=night
     }
     static func update(_ changes:(inout SceneDesign)->Void)throws{
         snapshot=try SceneProfiles.standard.update(base,expected:snapshot,changes)
-        Skin.current=value.rendering(base)
+        let night=Skin.current.barNight
+        Skin.current=value.rendering(base);Skin.current.barNight=night
         DesktopMotion.notify()
     }
 }

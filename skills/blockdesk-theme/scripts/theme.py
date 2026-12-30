@@ -30,6 +30,31 @@ def validate_image(img):
     require(640<=w<=6144 and 360<=h<=4096 and h<=w<=3*h and w*h<=16000000,"Use a landscape PNG within the size limits")
     return w,h
 
+BAR_CHOICES={
+    "topFit":("tile","stretch"),
+    "dockFit":("tile","stretch"),
+    "top":("classic","aurora","constellation","minimal"),
+    "dock":("classic","glass","jewels","minimal"),
+    "mark":("auto","moon","star","none"),
+    "indicator":("auto","dash","dot","diamond"),
+}
+
+def validate_bars(data):
+    require(isinstance(data,dict) and data and set(data)<=set(BAR_CHOICES)|{"opacity","accent","signal","topCap","dockCap","iconScale"},
+            "请检查 bars.json 的图层、颜色和拉伸参数，至少填一项。")
+    for key,value in data.items():
+        if key in ("topCap","dockCap"):
+            require(type(value) is int and 0<=value<=300,key+" 请填 0 到 300 之间的整数，以横幅高度的百分比表示。")
+        elif key=="iconScale":
+            require(type(value) is int and 55<=value<=100,"原生应用图标比例应为 55 到 100 的整数。")
+        elif key=="opacity":
+            require(type(value) is int and 40<=value<=100,"Dock 不透明度应为 40 到 100 的整数。")
+        elif key in ("accent","signal"):
+            require(isinstance(value,str) and re.fullmatch("#[0-9a-fA-F]{6}",value),"桌面上沿和 Dock 的颜色请用 #RRGGBB。")
+        else:
+            require(value in BAR_CHOICES[key],key+" 可选 "+"、".join(BAR_CHOICES[key])+"。")
+    return data
+
 def validate(data):
     require(isinstance(data, dict) and set(data) <= {"format","name","scene","palette","png","nightPng","hotspots","material","appearance"},
             "Unknown theme fields")
@@ -54,9 +79,10 @@ def validate(data):
         require("png" not in data and "nightPng" not in data,"Only embedded scenes include a PNG")
     if "appearance" in data:
         appearance=data["appearance"]
-        require(isinstance(appearance,dict) and set(appearance)=={"enabled","dockSize","tuning"} and
+        require(isinstance(appearance,dict) and set(appearance)-{"bars"}=={"enabled","dockSize","tuning"} and
                 type(appearance["enabled"]) is bool and type(appearance["dockSize"]) is int and
                 appearance["dockSize"] in (0,42,52,62,72),"Invalid desktop appearance")
+        if "bars" in appearance:validate_bars(appearance["bars"])
         t=appearance["tuning"]
         require(isinstance(t,dict) and set(t)=={"look","style","density","speed","ripple","glow"}
                 and t["look"] in ("auto","day","night") and t["style"] in ("mixed","stars","bubbles")

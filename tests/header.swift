@@ -1,14 +1,12 @@
 import AppKit
 
-// In-process only. Read live status, keep all test panels off screen, and
-// dispatch the same NSButton actions as the interactive bar to a local recorder.
-// No global preferences, audio writes, activation or UI automation.
+// Offscreen artwork, safe-area geometry and controls. Do not activate the desktop
+// or write system preferences when running this test.
 @main struct HeaderTests {
     static func main() throws {
         let app=NSApplication.shared
         app.setActivationPolicy(.accessory)
         let before=app.currentSystemPresentationOptions
-        let state=LiveStatus.read()
         let custom=try Skin.read(URL(fileURLWithPath:"Sixth.blockskin"))
         precondition(!NSScreen.screens.isEmpty)
         let programs=(0..<16).map{ n in
@@ -39,42 +37,52 @@ import AppKit
                 precondition(shelf.bounds.height+6==73)
             }
         }
-        for skin in [Skin.orbit, Skin.lake, custom]{
-            Skin.current=skin
-            for screen in NSScreen.screens{
-                let panel=HeaderPanel(screen:screen,data:state)
-                let f=screen.frame
-                if let strip=NativeEdge.layout(frame:f,visible:screen.visibleFrame,cutout:screen.safeAreaInsets.top){
-                    let accent=NativeEdge(rect:strip)
-                    precondition(accent.ignoresMouseEvents && !accent.canBecomeKey && !accent.canBecomeMain)
-                    precondition(f.contains(strip) && !screen.visibleFrame.intersects(strip) && strip.height==3)
-                    precondition(accent.frame==strip && !accent.isVisible)
-                }
-                precondition(!panel.isVisible && !panel.canBecomeKey && panel.hidesOnDeactivate)
-                precondition(panel.frame.minX==f.minX && panel.frame.maxY==f.maxY && panel.frame.width==f.width)
-                precondition(panel.frame.height>=screen.safeAreaInsets.top && panel.frame.size==panel.bar.bounds.size)
-                panel.bar.checkButtons()
-                guard let children=panel.bar.accessibilityChildren() as? [NSButton] else {fatalError("Missing buttons")}
-                var hits=[HeaderItem]()
-                panel.bar.select={key,rect,bar in
-                    precondition(bar === panel.bar && rect.width>0)
-                    hits.append(key)
-                }
-                defer{panel.bar.select=nil}
-                for b in children{
-                    let box=panel.convertToScreen(b.convert(b.bounds,to:nil))
-                    precondition(panel.frame.contains(box))
-                    if let left=screen.auxiliaryTopLeftArea,let right=screen.auxiliaryTopRightArea{
-                        precondition(box.maxX<=left.maxX || box.minX>=right.minX)
+        for skin in [Skin.orbit,Skin.lake,custom]{
+            let icon=NativeMark.badge(skin)
+            precondition(icon.size==NSSize(width:18,height:18) && !icon.isTemplate)
+        }
+        for screen in NSScreen.screens{
+            let gap=MenuTrim.height(for:screen)
+            precondition(gap>=screen.safeAreaInsets.top && gap>=screen.frame.maxY-screen.visibleFrame.maxY)
+        }
+        let b=NSRect(x:0,y:0,width:960,height:140)
+        let source=URL(fileURLWithPath:"examples/fontaine/bars")
+        var art=custom
+        for slot in ["top","top-dark","mark","mark-dark"]{
+            let png=source.appendingPathComponent("bar-"+slot+".png")
+            art.barImages[slot]=NSImage(contentsOf:png)!
+        }
+        let eyes=[(0,0,24,24),(0,25,24,25),(32,0,24,32),(32,38,25,38),(38,64,38,64),(76,0,25,76)]
+        for (cutout,visible,thickness,expected) in eyes{
+            let h=MenuTrim.inset(cutout:CGFloat(cutout),visibleGap:CGFloat(visible),thickness:CGFloat(thickness))
+            precondition(h==CGFloat(expected))
+            let rect=HeaderArt.ornamentRect(b,menuHeight:h)
+            precondition(rect.maxY==b.maxY-h && rect.height>0)
+            for dark in [false,true]{
+                art.barNight=dark
+                let data=try artData(size:b.size){HeaderArt.ornament(in:b,menuHeight:h,skin:art)}
+                let result=NSBitmapImageRep(data:data)!
+                var inside:CGFloat=0,outside:CGFloat=0
+                for y in 0..<result.pixelsHigh{
+                    for x in stride(from:0,to:result.pixelsWide,by:5){
+                        let value=result.colorAt(x:x,y:y)!.alphaComponent
+                        // PNG rows run from the top of the bitmap.
+                        if y<expected || y>=expected+Int(rect.height){outside=max(outside,value)}
+                        else{inside=max(inside,value)}
                     }
-                    precondition(b.accessibilityLabel()?.isEmpty==false)
-                    b.performClick(nil)
                 }
-                precondition(hits.count==children.count && hits.contains(.home))
-                if f.width>=1024{precondition(hits.contains(.battery)==(state.battery != nil))}
-                print("PASS",skin.name,panel.frame,"buttons",hits.count)
+                precondition(outside==0 && inside>0.04 && inside<0.55,"Unexpected alpha \(inside) / \(outside) at inset \(h)")
             }
         }
+        let opaque=NSImage(size:NSSize(width:128,height:32),flipped:false){r in
+            NSColor.black.setFill();r.fill();return true
+        }
+        art.barImages=["top":opaque]
+        let legacy=try artData(size:b.size){HeaderArt.ornament(in:b,menuHeight:32,skin:art)}
+        let bitmap=NSBitmapImageRep(data:legacy)!
+        let peak=(0..<bitmap.pixelsHigh).map{bitmap.colorAt(x:300,y:$0)!.alphaComponent}.max()!
+        precondition(peak>0 && peak<=0.15)
+        print("PASS · both artwork variants, 6 menu insets, no overlap, faint legacy banner")
         precondition(app.currentSystemPresentationOptions==before)
     }
 }

@@ -57,6 +57,13 @@ enum DesktopMotion: String {
         var unlockGate:Bool?
         var gateFrames:Int?
         var gateVideo:Bool?
+        // Only a running host can attest to the decoded art, as distinct
+        // from how many files the importer saved.
+        var barLayers,expectedBarLayers:Int?
+        var barNight,topArtwork,dockArtwork:Bool?
+        var headerMode:String?
+        var menuBadge:Bool?
+        var menuInset:Double?
     }
 
     static func state(enabled: Bool, reduced: Bool, power: Bool, thermal: ProcessInfo.ThermalState,

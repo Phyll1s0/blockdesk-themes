@@ -13,6 +13,8 @@ struct Landing:View {
     @ViewState private var page=0
     @ViewState private var automation=false
     @ViewState private var movie=false
+    @ViewState private var creator=false
+    @ViewState private var made:URL?
     private var saver:Recent?{m.history.first{$0.saverKey != nil}}
 
     private func update(_ action:String?=nil){
@@ -65,6 +67,12 @@ struct Landing:View {
             Text("SCENEPACK").font(.system(size:10,weight:.semibold)).tracking(2.3)
                 .foregroundStyle(.white.opacity(0.72)).padding(.leading,3)
             Spacer()
+            Button{made=nil;creator=true}label:{
+                Label("做主题",systemImage:"wand.and.stars")
+                    .font(.system(size:13,weight:.semibold)).padding(.horizontal,14).frame(height:34)
+                    .background(.black.opacity(0.36),in:Capsule())
+                    .overlay(Capsule().stroke(.white.opacity(0.22)))
+            }.help("打开创作指南，或把素材文件夹做成主题包")
             Button{m.choose()}label:{
                 Label("打开主题包",systemImage:"plus")
                     .font(.system(size:13,weight:.semibold)).padding(.horizontal,17).frame(height:34)
@@ -83,7 +91,7 @@ struct Landing:View {
             VStack(alignment:.leading,spacing:9){
                 HStack(spacing:7){
                     Circle().fill(status.running ? accent:Color.white.opacity(0.76)).frame(width:7,height:7)
-                    Text(art.installed ? (status.running ? "当前桌面   ·   "+status.state : "桌面未启动   ·   预览"):"内置主题预览")
+                    Text(art.installed ? (status.running ? "当前桌面   ·   "+status.state+status.layerSummary : "桌面未启动   ·   预览"):"内置主题预览")
                         .font(.system(size:12,weight:.medium)).foregroundStyle(.white.opacity(0.88))
                 }
                 Text(art.name).font(.system(size:33,weight:.semibold)).lineLimit(1).minimumScaleFactor(0.52)
@@ -218,6 +226,7 @@ struct Landing:View {
             }
             Menu{
                 if status.running { Button("仅停止桌面"){update("--quit-and-restore")} }
+                Button("应用连接…"){m.links=true}
                 Button("预览潮汐电台"){m.sample()}
                 Button("访达日夜对照"){m.sample("finder")}
                 Divider()
@@ -236,6 +245,9 @@ struct Landing:View {
         }.background(ink).buttonStyle(.plain)
             .onChange(of:m.revision){_,_ in page=0;update()}
             .onChange(of:pageCount){_,n in page=min(page,n-1)}
+            .sheet(isPresented:$creator,onDismiss:{
+                if let url=made{made=nil;m.load(url)}
+            }){CreatorPanel{made=$0}}
             .sheet(isPresented:$details){if let r=m.report{OffDetails(report:r)}}
             .sheet(isPresented:$automation,onDismiss:{m.refresh();update()}){
                 AutomationPanel(themeVideo:saver.flatMap{ entry in

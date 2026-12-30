@@ -10,13 +10,19 @@ let accent=Color(red:0.38,green:0.91,blue:0.78)
 let ink=Color(red:0.053,green:0.072,blue:0.103)
 private let panel=Color(red:0.085,green:0.108,blue:0.14)
 private let engine=Bundle.main.resourceURL!.appendingPathComponent("Engine/pack.py")
-private let kindNames=["desktop":"桌面与 Dock","finder":"访达","terminal":"终端","chrome":"Chrome","lock":"动态锁屏","apps":"应用配色"]
-private let symbol=["desktop":"macwindow","finder":"folder","terminal":"terminal","chrome":"globe","lock":"lock.display","apps":"paintpalette"]
+private let kindNames=["desktop":"桌面","bars":"桌面上沿与 Dock","finder":"访达","terminal":"终端","chrome":"Chrome","lock":"动态锁屏","apps":"应用配色","entry":"解锁动画","items":"文件外观"]
+private let symbol=["desktop":"macwindow","bars":"menubar.dock.rectangle","finder":"folder","terminal":"terminal","chrome":"globe","lock":"lock.display","apps":"paintpalette","entry":"door.left.hand.open","items":"doc.on.doc"]
 struct Item:Decodable,Identifiable {
     let key,name,status,detail:String
     let image,folder,designFile:String?
-    let userSaver,nativeLock,start:Bool?
+    let userSaver,nativeLock,start,needsDesktop,needsLogin,onLogin:Bool?
     let gallery:[String]?
+    let rules:[FileRule]?
+    let itemStyle:String?
+    let bars:SceneBars?
+    let barImages:[String:String]?
+    let barSlots:[String]?
+    let barTarget,activeDesktop:String?
     let size:Int
     var id:String{key}
     var label:String{
@@ -36,7 +42,7 @@ struct Plan:Decodable{
 struct Recent:Decodable,Identifiable{let id,name,state:String;let keys:[String];let admin:Bool;let chromeKey,saverKey:String?;let nativeLock:Bool?}
 struct ResultInfo:Decodable{
     let message,error,chromeKey,name:String?
-    let targets:[String]?
+    let targets,restoredTargets,cleared:[String]?
     let folders,preserved:[String]?
     let items:[Recent]?
     let admin,complete,chrome:Bool?
@@ -69,6 +75,15 @@ func fresh() throws ->URL{
 }
 
 @MainActor final class Model:ObservableObject{
+    static var defaultTargets:Set<String>{Set(UserDefaults.standard.stringArray(forKey:"SceneAppDefaultsV1") ?? [])}
+    static func defaults(_ keys:Set<String>,look:String){
+        let prefs=UserDefaults.standard
+        if keys.isEmpty{
+            prefs.removeObject(forKey:"SceneAppDefaultsV1");prefs.removeObject(forKey:"SceneAppLookV1")
+        }else{
+            prefs.set(keys.sorted(),forKey:"SceneAppDefaultsV1");prefs.set(look,forKey:"SceneAppLookV1")
+        }
+    }
     @Published var plan:Plan?
     @Published var active="desktop"
     @Published var frame=0
@@ -82,6 +97,11 @@ func fresh() throws ->URL{
     @Published var skipped=0
     @Published var report:ResultInfo?
     @Published var stylePage:StylePage?
+    @Published var barEditor=false
+    @Published var links=false
+    @Published var fileArtEditor=false
+    @Published var filesEditor=false
+    @Published var fileScope:FileReview?
     @Published var appChoices=Set<String>()
     @Published var appLook="dark"
     @Published var exported:URL?
@@ -92,6 +112,17 @@ func fresh() throws ->URL{
     func showStyles(_ page:StylePage = .apps){
         guard available,plan?.style != nil else{return}
         stylePage=page
+    }
+    func acceptDraft(_ copy:URL,_ preview:Plan,_ thumbs:URL,component:String){
+        clearCache();discardDraft()
+        current=copy;draft=copy.deletingLastPathComponent();plan=preview;cache=thumbs
+        frame=0
+        if ready.contains(component){selected.insert(component)}
+        selected.formIntersection(ready)
+        active=preview.rows.first(where:{$0.key==component})?.key ?? preview.rows.first?.key ?? ""
+        replace=false
+        note=component=="items" ? "规则已更新。要改本机文件，请先选择文件夹并核对明细。":"新图案只在预览中。点「应用所选」或「只收藏」保存副本。"
+        if !preview.rows.contains(where:{$0.key==component}){note="已从预览副本中移除这项，原包和本机设置保留。"}
     }
     func acceptColors(_ choice:Set<String>,look:String,copy:URL?,preview:Plan?,thumbs:URL?){
         if let copy,let preview,let thumbs{
@@ -109,14 +140,46 @@ func fresh() throws ->URL{
     @Published var revision=0
     private var refreshID=0
     @Published var editor:DesktopArt?
+    private var artworkRequest:DesktopArt?
+    func editArtwork(_ art:DesktopArt){
+        artworkRequest=art;editor=nil
+    }
+    func continueArtwork(){
+        guard let art=artworkRequest else{return}
+        artworkRequest=nil
+        if plan != nil,current != nil{barEditor=true;return}
+        // From the home page start with the *current* artwork, including edits
+        // from other packs. Do not substitute an old copy with a similar name.
+        busy="正在准备这套桌面的图案"
+        Task{
+            defer{busy=""}
+            do{
+                let output=try await Task.detached{
+                    try DraftPack.create{out in
+                        let revision=try StudioBridge.read(art)
+                        try SceneExport.create(revision.design,art:art,url:out)
+                    }
+                }.value
+                selected=[];appChoices=[]
+                acceptDraft(output.0,output.1,output.2,component:"bars")
+                note="只编辑当前桌面的上下栏，无需重新安装桌面。"
+                barEditor=true
+            }catch{self.error=error.localizedDescription}
+        }
+    }
     @Published var assistant:ChromeExport?
+    @Published var media:PreviewMovie?
     func editPreview(_ path:String) {
         guard let cache,busy.isEmpty,editor==nil,assistant==nil,
               path==cache.appendingPathComponent("verified.blockskin").path else{return}
         busy="正在打开编辑器"
         Task{
             defer{busy=""}
-            do{editor=try await Task.detached{try DesktopArt(file:URL(fileURLWithPath:path))}.value}
+            let artwork=selected.contains("bars") ? plan?.rows.first{$0.key=="bars"}:nil
+            do{editor=try await Task.detached{
+                let art=try DesktopArt(file:URL(fileURLWithPath:path))
+                return try art.previewing(artwork?.bars,images:artwork?.barImages ?? [:])
+            }.value}
             catch{self.error=error.localizedDescription}
         }
     }
@@ -133,15 +196,22 @@ func fresh() throws ->URL{
     var cache:URL?
     var item:Item?{plan?.rows.first{$0.id==active}}
     var total:Int{plan?.style?.bytes ?? plan?.rows.reduce(0){$0+$1.size} ?? 0}
-    var ready:Set<String>{Set(plan?.rows.filter{["ready","same"].contains($0.status) && ($0.key != "apps" || !appChoices.isEmpty)}.map{$0.key} ?? [])}
+    var ready:Set<String>{Set(plan?.rows.filter{(["ready","same"].contains($0.status) || ($0.key=="items" && $0.status=="manual" && fileScope != nil)) && ($0.key != "apps" || !appChoices.isEmpty)}.map{$0.key} ?? [])}
     var stored:ThemeCard?{themes.first{$0.id==plan?.digest}}
+    func choose(_ key:String,_ on:Bool){
+        if on{selected.insert(key)}
+        else{
+            selected.remove(key)
+            if key=="desktop"{selected.remove("bars");replace=false}
+        }
+    }
     var replacing:Bool{replace && selected.contains("desktop")}
     var missing:String{
-        let labels=["finder":"访达","terminal":"终端","lock":"锁屏","apps":"应用配色"]
-        return ["finder","terminal","apps","lock"].filter{!selected.contains($0)}.compactMap{labels[$0]}.joined(separator:"、")
+        let labels=["finder":"访达","terminal":"终端","lock":"锁屏","apps":"应用配色","entry":"解锁动画"]
+        return ["finder","terminal","apps","lock","entry"].filter{!selected.contains($0)}.compactMap{labels[$0]}.joined(separator:"、")
     }
     var available:Bool{
-        busy.isEmpty && assistant==nil && editor==nil && stylePage==nil && NSApp.mainWindow?.attachedSheet==nil
+        busy.isEmpty && assistant==nil && editor==nil && !barEditor && !fileArtEditor && !filesEditor && !links && stylePage==nil && NSApp.mainWindow?.attachedSheet==nil
     }
     func open(_ item:ThemeCard){
         guard let file=item.source else{error="找不到对应的主题副本。";return}
@@ -215,8 +285,31 @@ func fresh() throws ->URL{
         let pane=NSOpenPanel()
         pane.title="选择景匣主题包"
         pane.allowedContentTypes=[UTType(filenameExtension:"scenepack") ?? .data]
-        pane.canChooseDirectories=false;pane.allowsMultipleSelection=false
-        if pane.runModal() == .OK,let u=pane.url{load(u)}
+        pane.canChooseDirectories=false;pane.allowsMultipleSelection=true
+        if pane.runModal() == .OK{receive(pane.urls)}
+    }
+    func receive(_ urls:[URL]){
+        guard available,!urls.isEmpty else{return}
+        if urls.count==1{load(urls[0]);return}
+        guard urls.allSatisfy({$0.isFileURL && $0.pathExtension.lowercased()=="scenepack"}) else{
+            error="请选择本机的 .scenepack 文件。";return
+        }
+        guard confirm("把 \(urls.count) 个主题加入主题库？","逐个检查并保存副本。不会切换主题或修改系统设置。","检查并收藏") else{return}
+        busy="正在检查主题";resetNote()
+        Task{
+            var good=0,issues=[String]()
+            for (index,url) in urls.enumerated(){
+                busy="正在收藏  \(index+1) / \(urls.count)"
+                do{
+                    _=try await Task.detached{try run(["library","add",url.path])}.value
+                    good+=1
+                }catch{issues.append(url.lastPathComponent+" · "+error.localizedDescription)}
+            }
+            if good>0{clearCache();discardDraft();current=nil;plan=nil;selected=[]}
+            note="已核对并收藏 \(good) 个主题。未更改系统设置。"
+            if !issues.isEmpty{error=note+"\n有 \(issues.count) 个文件未导入。\n"+issues.prefix(5).joined(separator:"\n")}
+            busy="";refresh()
+        }
     }
     func load(_ u:URL,keep:Bool=false,initial:String?=nil,card:ThemeCard?=nil,showStyle:Bool=false){
         guard busy.isEmpty,assistant==nil,editor==nil,NSApp.mainWindow?.attachedSheet==nil else{return}
@@ -239,8 +332,11 @@ func fresh() throws ->URL{
                 clearCache();cache=tmp;current=u;plan=p
                 if !keepSelection{
                     let last=card ?? stored
-                    appChoices=Set(last?.targets ?? []).intersection(p.style?.targets.filter{$0.installed}.map{$0.key} ?? [])
-                    appLook=last?.look ?? (NSApp.effectiveAppearance.bestMatch(from:[.darkAqua,.aqua]) == .aqua ? "light":"dark")
+                    let saved = last?.selected.isEmpty == false
+                    let targets=p.rows.contains(where:{$0.key=="apps"}) ? (saved ? Set(last?.targets ?? []):Self.defaultTargets):[]
+                    appChoices=targets.intersection(p.style?.targets.filter{$0.installed}.map{$0.key} ?? [])
+                    let look=saved ? last?.look:UserDefaults.standard.string(forKey:"SceneAppLookV1")
+                    appLook=look ?? (NSApp.effectiveAppearance.bestMatch(from:[.darkAqua,.aqua]) == .aqua ? "light":"dark")
                 }
                 if !keep || item == nil {active=initial ?? p.rows.first?.id ?? "desktop"}
                 if item==nil{active=p.rows.first?.id ?? "desktop"}
@@ -250,21 +346,23 @@ func fresh() throws ->URL{
                 else if showStyle{selected=ready.intersection(["apps"]);replace=false}
                 else if let last=card ?? stored,!last.selected.isEmpty{
                     selected=ready.intersection(last.selected)
+                    if last.selected.contains("desktop") && !selected.contains("desktop"){selected.remove("bars")}
                     replace=last.replace && selected.count==last.selected.count
                     if last.native != LockGallery.supported && selected.contains("lock"){
                         selected.remove("lock");replace=false
                     }
                     if selected.count != last.selected.count {note="有组件暂时不可用，已只勾选可用项。"}
                 }else{
-                    selected=ready.subtracting(["lock","chrome","apps"])
-                    replace=selected.contains("desktop") && !p.rows.contains{$0.status=="blocked"}
+                    selected=ready.subtracting(["lock","chrome","entry","items"])
+                    if p.rows.contains(where:{$0.key=="desktop"}) && !selected.contains("desktop"){selected.remove("bars")}
+                    replace=false
                 }
                 if showStyle{stylePage = .apps}
             }catch{self.error=error.localizedDescription}
             busy="";refresh()
         }
     }
-    func clearCache(){if let u=cache{try? fs.removeItem(at:u);cache=nil}}
+    func clearCache(){fileScope=nil;selected.remove("items");if let u=cache{try? fs.removeItem(at:u);cache=nil}}
     func refresh(){
         refreshID+=1
         let request=refreshID
@@ -286,21 +384,46 @@ func fresh() throws ->URL{
         box.addButton(withTitle:button);box.addButton(withTitle:"取消")
         return box.runModal() == .alertFirstButtonReturn
     }
+    var accessNote:String{
+        guard let plan,!selected.isEmpty else{return "预览和收藏无需管理员密码。"}
+        let entry=plan.rows.first{$0.key=="entry" && selected.contains($0.key)}
+        var details=[String]()
+        if selected.contains("bars") && !selected.contains("desktop"){details.append("更新当前桌面的上下栏")}
+        if selected.contains("items"),let fileScope{details.append("访达 · "+String(fileScope.count)+" 项")}
+        if selected.contains("apps") && appChoices.contains("codex"){details.append("Codex 需允许控制")}
+        if selected.contains("chrome") || (selected.contains("apps") && appChoices.contains("google")){
+            details.append("Chrome 内确认")
+        }
+        if entry?.needsDesktop==true && !selected.contains("desktop"){details.append("需启动桌面")}
+        if entry?.needsLogin==true{details.append("登录自启动未开")}
+        let admin=plan.rows.contains{$0.key=="lock" && selected.contains("lock") && $0.status=="ready" && $0.nativeLock != true && $0.userSaver != true}
+        return ([admin ? "需管理员验证":"无需管理员密码"]+details).joined(separator:" · ")
+    }
     func apply(){
         guard let p=plan,let file=current,!selected.isEmpty,selected.isSubset(of:ready) else{return}
         let keys=p.rows.filter{selected.contains($0.key)}.map{$0.key}
         let native=keys.contains("lock") && p.rows.contains{$0.key=="lock" && $0.nativeLock == true}
-        let elevated = !native && p.rows.contains{$0.key=="lock" && keys.contains("lock") && $0.userSaver != true}
-        var text="本次启用"+p.rows.filter{keys.contains($0.key)}.map{$0.name}.joined(separator:"、")+"。"
+        let elevated = !native && p.rows.contains{$0.key=="lock" && keys.contains("lock") && $0.status=="ready" && $0.userSaver != true}
+        var text=accessNote+"\n\n本次启用"+p.rows.filter{keys.contains($0.key)}.map{$0.name}.joined(separator:"、")+"。"
         if replacing && !missing.isEmpty{text+="\n\n同时停用旧主题的"+missing+"效果，保留文件。"}
         else if !replacing{text+="\n\n没选的项目保持原样。"}
+        if keys.contains("bars") && !keys.contains("desktop"){
+            text+="\n\n图案会保存到当前景匣桌面。如果桌面已停止，下次启动时可见。"
+        }
         if stored==nil {text+="主题库会在本机保存副本（"+weight(total)+"）。"}
         if keys.contains("desktop") && p.rows.contains(where:{$0.key=="desktop" && $0.start==true}){
             text+="\n\n将启动景匣桌面，运行时默认隐藏系统 Dock。可在景匣首页停止并恢复。"
         }
         if elevated{text+="\n\n会备份并替换共享航拍「红杉国家公园日出」，影响本机使用它的账户。请只在系统终端的 Password 提示处授权。"}
         if native{text+="\n\n将为当前账户设置动态系统墙纸，锁屏时播放。保留独立屏保、空闲计时和密码设置。可以撤销。"}
-        else if keys.contains("lock") && !elevated{text+="\n\n只为当前账户安装屏保，保留现有选择。可在系统设置中切换。"}
+        else if keys.contains("lock") && !elevated && p.rows.contains(where:{$0.key=="lock" && $0.status=="ready"}){text+="\n\n只为当前账户安装屏保，保留现有选择。可在系统设置中切换。"}
+        if keys.contains("items"){
+            guard let scope=fileScope else{error="请先核对要更改的文件。";return}
+            text+="\n\n"+scope.summary+"。只修改「"+scope.name+"」这一层。以后从主题库切换时不会自动重做文件。"
+        }
+        if keys.contains("entry"){
+            text+="\n\n启用主题解锁片段，在验证后播放。随景匣桌面运行，不会开启系统登录项。"
+        }
         if keys.contains("apps"){
             let names=appNames.joined(separator:"、")
             text+="\n\n应用配色 · "+names+"。只操作上述目标。"
@@ -312,6 +435,13 @@ func fresh() throws ->URL{
         guard confirm("应用「"+p.name+"」？",text,"应用") else{return}
         var args=["apply",file.path,"--expect",p.digest,"--remember"]
         if native{args.append("--native-lock")}
+        if keys.contains("bars"),let layer=p.rows.first(where:{$0.key=="bars"}){
+            guard let target=keys.contains("desktop") ? layer.barTarget:layer.activeDesktop else{
+                error="没有可核对的目标桌面，请重新打开主题。";return
+            }
+            args+=["--bar-target",target]
+        }
+        if keys.contains("items"),let scope=fileScope{args+=scope.flags}
         if replacing{args.append("--replace")}
         if keys.contains("apps"){args+=["--look",appLook,"--targets"]+appChoices.sorted()}
         execute(args+["--only"]+keys,admin:elevated)
@@ -335,6 +465,10 @@ func fresh() throws ->URL{
         resetNote()
         Task{
             do{
+                if removing && CodexAppearance.hasBackup{
+                    do{_=try await CodexAppearance.sync(nil)}
+                    catch{links=true;throw Failure("为保留恢复资料，已暂停清理。"+error.localizedDescription)}
+                }
                 var raw:Data
                 if admin{
                     let tmp=try fresh()
@@ -357,6 +491,8 @@ func fresh() throws ->URL{
                 let status=try JSONDecoder().decode(ResultInfo.self,from:raw)
                 if let e=status.error{throw Failure(e)}
                 note=status.message ?? "已完成"
+                let connectionProblem=await connect(status,action:args.first ?? "",applying:applying,stopping:stopping)
+                if let connectionProblem{note+=" "+connectionProblem}
                 if let id=status.chromeKey,let name=status.name {lastChrome=ChromeExport(id:id,name:name)}
                 if removing || args.first=="undo"{lastChrome=nil}
                 if let targets=status.targets,targets.contains("common") || targets.contains("obsidian"){
@@ -377,6 +513,7 @@ func fresh() throws ->URL{
                     if stopping{
                         report=status
                         note=status.complete==true ? "已恢复 Mac 原貌，主题和编辑都保留。":"有设置需要检查，详情中可查看原因。"
+                        if let connectionProblem{note="部分应用需要检查。"+connectionProblem;report=nil}
                         if status.chrome==true {note+=" Chrome 请单独确认。"}
                     }else if status.complete==false{
                         self.error=note
@@ -398,11 +535,12 @@ struct Preview:View{
             HStack{Button{m.home()}label:{Label("返回首页",systemImage:"chevron.left").font(.system(size:14,weight:.semibold)).foregroundStyle(accent)}.buttonStyle(.plain)
                 Spacer()
                 Button{m.showStyles(.share)}label:{Label("另存主题",systemImage:"square.and.arrow.up")}.buttonStyle(.plain).foregroundStyle(accent)
-                if plan.format=="scene.pack/1"{
-                    Button{m.showStyles()}label:{Label("添加应用配色",systemImage:"paintpalette")}.buttonStyle(.plain).foregroundStyle(accent)
-                }else{
-                    Text("·").foregroundStyle(.secondary)
-                }
+                Menu{
+                    Button("上下栏图案…"){m.barEditor=true}
+                    Button("文件图标与标签…"){m.fileArtEditor=true}
+                    Button(plan.rows.contains(where:{$0.key=="apps"}) ? "应用配色…":"添加应用配色…"){m.showStyles()}
+                }label:{Label("调整主题",systemImage:"slider.horizontal.3")}
+                .menuStyle(.borderlessButton).fixedSize()
                 Text("v"+plan.version).font(.system(size:10,weight:.medium,design:.monospaced)).tracking(1).foregroundStyle(.secondary)}
             Spacer(minLength:4)
             VStack(alignment:.leading,spacing:6){
@@ -413,7 +551,14 @@ struct Preview:View{
                 ZStack{
                     Color.black.opacity(0.45)
                     let index=(row.key=="finder" && row.pictures.count==1) ? 0:m.frame
-                    if row.key=="apps",let style=plan.style{
+                    if let rules=row.rules{
+                        FileSamples(rules:rules)
+                    }else if row.key=="desktop",m.selected.contains("bars"),
+                             let art=plan.rows.first(where:{$0.key=="bars"}),let options=art.bars{
+                        BarSample(options:options,source:row.designFile,images:art.barImages ?? [:],night:m.frame==1)
+                    }else if let bars=row.bars{
+                        BarSample(options:bars,source:plan.rows.first{$0.key=="desktop"}?.designFile,images:row.barImages ?? [:],night:m.frame==1)
+                    }else if row.key=="apps",let style=plan.style{
                         PaletteCanvas(colors:style.colors,look:m.appLook,role:"general",border:m.appChoices.contains("focus"))
                     }else if row.pictures.indices.contains(index),let im=NSImage(contentsOfFile:row.pictures[index]){
                         if row.key=="finder"{
@@ -425,6 +570,14 @@ struct Preview:View{
                 }.aspectRatio(16/9,contentMode:.fit).clipShape(RoundedRectangle(cornerRadius:15)).overlay(RoundedRectangle(cornerRadius:15).stroke(.white.opacity(0.1)))
                 HStack{
                     Text(row.name).font(.system(size:16,weight:.semibold))
+                    if row.key=="bars" && (row.barSlots?.contains(where:{$0.hasSuffix("-dark")})==true ||
+                         (plan.rows.first{$0.key=="desktop"}?.pictures.count ?? 0)>1) ||
+                         row.key=="desktop" && row.pictures.count<2 && m.selected.contains("bars") &&
+                         plan.rows.first(where:{$0.key=="bars"})?.barSlots?.contains(where:{$0.hasSuffix("-dark")})==true{
+                        ForEach(0...1,id:\.self){n in
+                            Button(n==0 ? "白天":"夜晚"){m.frame=n}.buttonStyle(.borderless).foregroundStyle(m.frame==n ? accent:.secondary)
+                        }
+                    }
                     if row.pictures.count>1 || row.key=="finder" && !row.pictures.isEmpty{
                         ForEach(0..<(row.key=="finder" ? 2:row.pictures.count),id:\.self){n in
                             Button{m.frame=n}label:{
@@ -437,11 +590,24 @@ struct Preview:View{
                     Spacer();Text(weight(row.size)).foregroundStyle(.secondary).monospacedDigit()
                 }
                 Text(row.detail).font(.system(size:13)).lineSpacing(3).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true).frame(minHeight:55,alignment:.topLeading)
+                if ["lock","entry"].contains(row.key),let file=m.current,row.image != nil{
+                    Button{m.media=PreviewMovie(file,row.key,plan.digest)}label:{Label("播放这段视频",systemImage:"play.circle")}.buttonStyle(.link)
+                }
                 if row.key=="apps"{
                     HStack{
                         Button{m.showStyles()}label:{Label("配色与应用…",systemImage:"paintpalette.fill")}.buttonStyle(.link)
                         Text(m.appNames.joined(separator:"、")).lineLimit(1).foregroundStyle(.secondary)
                     }
+                }
+                if row.key=="items",row.status != "blocked"{
+                    HStack{
+                        Button{m.filesEditor=true}label:{Label(m.fileScope==nil ? "选文件夹，预览改动…":"重新核对文件…",systemImage:"folder.badge.gearshape")}.buttonStyle(.link)
+                        Button{m.fileArtEditor=true}label:{Label("编辑图标与标签",systemImage:"pencil")}.buttonStyle(.link)
+                        if let scope=m.fileScope{Text(scope.summary).foregroundStyle(accent).lineLimit(1)}
+                    }
+                }
+                if row.key=="bars"{
+                    Button{m.barEditor=true}label:{Label("调整上下栏图案",systemImage:"photo.on.rectangle.angled")}.buttonStyle(.link)
                 }
                 if let design=row.designFile, row.key=="desktop"{
                     Button{m.editPreview(design)}label:{Label("编辑这套桌面",systemImage:"slider.horizontal.3")}.buttonStyle(.link)
@@ -459,7 +625,10 @@ struct Preview:View{
 struct Content:View{
     @ObservedObject var m:Model
     @ViewState private var over=false
-    private var rowHeight:CGFloat{(m.plan?.rows.count ?? 0)>5 ? 43:49}
+    private var rowHeight:CGFloat{
+        let n=m.plan?.rows.count ?? 0
+        return n>=9 ? 29:(n>=8 ? 33:(n==7 ? 37:(n==6 ? 42:47)))
+    }
     private func choice(_ row:Item)->some View{
         let flag=m.ready.contains(row.key)
         return HStack(spacing:12){
@@ -468,14 +637,16 @@ struct Content:View{
                     Image(systemName:symbol[row.key] ?? "photo").font(.system(size:17)).foregroundStyle(m.active==row.key ? accent:.secondary).frame(width:24)
                     Text(row.name).font(.system(size:14,weight:.medium))
                     Spacer()
-                    Text(row.key=="apps" && row.status != "blocked" ? (m.appChoices.isEmpty ? "选应用…":"已选 "+String(m.appChoices.count)+" 项"):row.label).font(.system(size:12)).foregroundStyle(row.status=="same" ? accent:.white.opacity(0.55))
+                    Text(row.key=="items" && row.status=="manual" ? (m.fileScope.map{String($0.count)+" 项"} ?? "选文件夹…") : row.key=="apps" && row.status != "blocked" ? (m.appChoices.isEmpty ? "选应用…":"已选 "+String(m.appChoices.count)+" 项"):row.label).font(.system(size:12)).foregroundStyle(row.status=="same" ? accent:.white.opacity(0.55))
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
-            if row.key=="apps" && m.appChoices.isEmpty && row.status != "blocked"{
+            if row.key=="items" && row.status=="manual" && m.fileScope==nil{
+                Button{m.active="items";m.filesEditor=true}label:{Image(systemName:"chevron.right").frame(width:16)}.buttonStyle(.plain).accessibilityLabel("选择并核对文件夹")
+            }else if row.key=="apps" && m.appChoices.isEmpty && row.status != "blocked"{
                 Button{m.showStyles()}label:{Image(systemName:"chevron.right").frame(width:16)}.buttonStyle(.plain).accessibilityLabel("选择应用")
             }else if flag{
                 Toggle("",isOn:Binding(get:{m.selected.contains(row.key)},set:{on in
-                    if on {m.selected.insert(row.key)} else{m.selected.remove(row.key)}
+                    m.choose(row.key,on)
                     m.active=row.key;m.frame=0
                 })).labelsHidden().toggleStyle(.checkbox).accessibilityLabel("导入"+row.name)
             }else{Image(systemName:row.status=="same" ? "checkmark.circle.fill":"info.circle").foregroundStyle(row.status=="same" ? accent:.secondary).frame(width:16)}
@@ -498,14 +669,17 @@ struct Content:View{
                             Divider().frame(height:13)
                             Button("换个包…"){m.choose()}
                         }.buttonStyle(.plain).foregroundStyle(accent).padding(.bottom,7)
-                        ForEach(plan.rows){r in choice(r)}
+                        if plan.rows.count>6 {
+                            ScrollView{VStack(spacing:plan.rows.count>8 ? 4:6){ForEach(plan.rows){r in choice(r)}}.padding(.trailing,5)}
+                        }else{ForEach(plan.rows){r in choice(r)}}
                         if m.selected.contains("desktop"){
                             Picker("应用方式",selection:$m.replace){
-                                Text("切换整套").tag(true)
                                 Text("只改所选").tag(false)
+                                Text("切换整套").tag(true)
                             }.labelsHidden().pickerStyle(.segmented).padding(.top,5)
                         }
                         VStack(alignment:.leading,spacing:5){
+                            Text(m.accessNote).foregroundStyle(accent).help(m.accessNote)
                             Text(m.replacing ? (m.missing.isEmpty ? "切换到新主题，保留旧主题的文件和编辑。":"会收起旧主题的"+m.missing+"效果。"):"没选的项目保持原样。")
                             if !m.note.isEmpty {
                                 Text(m.note).foregroundStyle(.orange)
@@ -552,13 +726,35 @@ struct Content:View{
         .sheet(item:$m.stylePage){page in
             if let plan=m.plan,let style=plan.style,let url=m.current{AppStudio(m:m,style:style,plan:plan,file:url,page:page)}
         }
-        .sheet(item:$m.editor){DesktopInspector(art:$0)}
+        .sheet(isPresented:$m.links){AppLinks()}
+        .sheet(isPresented:$m.fileArtEditor){
+            if let plan=m.plan,let url=m.current{FileArtEditor(m:m,plan:plan,file:url)}
+        }
+        .sheet(isPresented:$m.filesEditor){
+            if let plan=m.plan,let url=m.current,let rules=plan.rows.first(where:{$0.key=="items"})?.rules{
+                FileScopeEditor(m:m,file:url,digest:plan.digest,rules:rules)
+            }
+        }
+        .sheet(isPresented:$m.barEditor){
+            if let plan=m.plan,let url=m.current{BarEditor(m:m,plan:plan,file:url)}
+        }
+        .sheet(item:$m.editor,onDismiss:{m.continueArtwork()}){art in DesktopInspector(art:art,editArtwork:{m.editArtwork(art)})}
+        .sheet(item:$m.media){PackMoviePlayer(movie:$0)}
         .sheet(item:$m.assistant){ChromeAssistant(theme:$0)}
         .onDrop(of:[UTType.fileURL],isTargeted:$over){ providers in
-            guard let first=providers.first else{return false}
-            first.loadObject(ofClass:NSURL.self){ item,_ in
-                if let url=item as? URL{DispatchQueue.main.async{m.load(url)}}
-            };return true
+            guard !providers.isEmpty,m.available else{return false}
+            Task{@MainActor in
+                var urls=[URL]()
+                for provider in providers{
+                    let url:URL?=await withCheckedContinuation{done in
+                        _=provider.loadObject(ofClass:NSURL.self){obj,_ in done.resume(returning:obj as? URL)}
+                    }
+                    guard let url else{m.error="没能读取全部文件，请从访达重新选择。";return}
+                    urls.append(url)
+                }
+                m.receive(urls)
+            }
+            return true
         }.alert("景匣",isPresented:Binding(get:{!m.error.isEmpty},set:{if !$0{m.error=""}})){Button("好"){m.error=""}} message:{Text(m.error)}
     }
 }
@@ -592,13 +788,13 @@ struct Content:View{
     @objc func resetThemes(){m.uninstall(themesOnly:true)}
     @objc func removeApp(){m.uninstall()}
     @objc func openFile(){m.choose()}
-    func application(_ application:NSApplication,open urls:[URL]){if let first=urls.first{m.load(first)};window?.makeKeyAndOrderFront(nil)}
+    func application(_ application:NSApplication,open urls:[URL]){m.receive(urls);window?.makeKeyAndOrderFront(nil)}
     func windowShouldClose(_ sender:NSWindow)->Bool{
         if !m.busy.isEmpty { NSSound.beep();return false }
         return true
     }
     func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply {
-        m.busy.isEmpty && m.editor==nil && m.stylePage==nil ? .terminateNow:.terminateCancel
+        m.busy.isEmpty && m.editor==nil && !m.links && !m.barEditor && !m.fileArtEditor && !m.filesEditor && m.stylePage==nil ? .terminateNow:.terminateCancel
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool{true}
     func applicationWillTerminate(_ n:Notification){m.clearCache();m.discardDraft()}

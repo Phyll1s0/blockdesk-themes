@@ -1,0 +1,27 @@
+/* Only the canvas and search controls. Keep account menus, suggestions and results native. */
+@media (forced-colors: none) {
+  html[data-scenepack=home] body:not(:has(#rso, #res)):has(form[action="/search"],form[role=search]) {
+    background:
+      radial-gradient(ellipse at 84% 18%, color-mix(in srgb, var(--sp-signal) 19%, transparent), transparent 54%),
+      radial-gradient(ellipse at 12% 60%, color-mix(in srgb, var(--sp-accent) 23%, transparent), transparent 64%),
+      var(--sp-base) !important;
+  }
+  html[data-scenepack=home] body:not(:has(#rso, #res)) :is(.L3eUgb, .o3j99, .KxwPGc, .c93Gbe, #gb, #fbar) {
+    background: transparent !important;
+  }
+  html[data-scenepack] :is(form#tsf,form[action="/search"],form[role=search]) :is(.RNNXgb,.A8SBwf:has(.gLFyf)) {
+    border-color: var(--sp-accent) !important;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--sp-accent) 65%, transparent),
+                0 8px 36px color-mix(in srgb, var(--sp-accent) 20%, transparent) !important;
+    border-radius: 28px;
+  }
+  html[data-scenepack] form[action="/search"] input[type=submit] {
+    background-color: var(--sp-surface) !important;
+    border: 1px solid color-mix(in srgb, var(--sp-accent) 45%, transparent) !important;
+    color: var(--sp-ink) !important;
+    border-radius: 12px !important;
+  }
+  html[data-scenepack=home] body:not(:has(#rso,#res)) :is(#fbar,#gb) a:not([role=button], [role=menu] *, [role=dialog] *) {
+    color:var(--sp-ink) !important;
+  }
+}

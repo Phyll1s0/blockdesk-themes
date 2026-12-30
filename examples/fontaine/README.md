@@ -1,17 +1,23 @@
 # 原神 · 枫丹幕间
 
-这是一个本地创作示例。主题从用户自己的素材目录构建。仓库只保存热点、配色、构建脚本、离线预览模板和独立屏保源码。游戏画面与人物相关插画不随代码发布。
+这是一个本地创作示例。主题从用户自己的素材目录构建。仓库提供原创的拱桥、提灯、文件图标、热点、配色、构建脚本、离线预览模板和独立屏保源码。游戏画面与人物相关插画不随代码发布。
+
+## 先试拱桥和提灯
+
+[下载「枫丹 · 蓝金拱桥与提灯」](https://github.com/Phyll1s0/scene-pack/releases/download/v1.7.0/Fontaine-Bars.scenepack)。在景匣 1.7 打开，选择「只改所选」，勾选「桌面上沿与 Dock」。确认当前桌面的名字，再点「应用所选」。只想预览也可以在日夜图之间切换。
+
+桥拱在 Mac 菜单栏下方淡入桌面。菜单栏里的景匣徽记是一盏提灯，点开可以单独关闭淡纹或恢复普通图标。Dock 的金色底座、应用图标和运行状态各用一张图。要画自己的版本，参照[图案说明](../../skills/scene-pack/references/artwork.md)和[这组透明 PNG](bars/)。
 
 ## 只试配色
 
-[下载「枫丹 · 湖光」配色包](https://github.com/Phyll1s0/scene-pack/releases/download/v1.6.0/Fontaine-Colors.scenepack)，用景匣 1.6 打开。通用配色取湖水的青蓝和路灯的金色，终端背景更深，阅读模式偏暖。可以直接点「配色与应用」预览，选择想适配的软件。
+[下载「枫丹 · 湖光」配色包](https://github.com/Phyll1s0/scene-pack/releases/download/v1.7.0/Fontaine-Colors.scenepack)，用景匣 1.7 打开。通用配色取湖水的青蓝和路灯的金色，终端背景更深，阅读模式偏暖。可以直接点「配色与应用」预览，选择想适配的软件。
 
 这份示例只用了[颜色数值](palette.json)。没有图片、视频或安装指令，也可以从仓库根目录自行生成。
 
 ```sh
 python3 -B skills/scene-pack/scripts/scene.py design Fontaine-Colors.scenepack \
   --id fontaine-colors --name '枫丹 · 湖光' --palette examples/fontaine/palette.json \
-  --version 1.6.0 --license MIT
+  --version 1.7.0 --license MIT
 ```
 
 ## 从图片打包
@@ -27,16 +33,24 @@ python3 -B skills/scene-pack/scripts/scene.py design Fontaine-Colors.scenepack \
 | 相机 | 照片 |
 | 钟楼 | 时钟 |
 
-有可用的无音轨日景视频时，可以先用 `swift pack/encode.swift Local/Fontaine/login/day.mp4 Local/Fontaine/login/sky.mov 1` 生成锁屏素材。没有 `login/sky.mov` 时构建桌面、访达、终端、Chrome 和应用配色五项。包含视频时还会另存无视频版。两种情况都生成一份仅配色的本地副本。
+上面的图片会生成桌面、桌面上沿与 Dock、访达背景、文件外观、终端、Chrome 和应用配色七项。文件外观使用[规则和文件夹图标](items/)，实际应用前在本机选文件夹、查看明细。主题包不记录这个文件夹的路径。访达背景会随系统切换日夜，文件图标用同一张图，建议在深浅底上都看一遍。
 
-在仓库根目录执行以下命令。请用新的输出目录。脚本默认用仓库中的打包工具。若要测试与景匣 1.6 配套的 Skill，可先设置 `SCENE_PACK_SKILL="$HOME/.codex/skills/scene-pack"`。构建、检查和预览均不会导入。
+锁屏和解锁可以独立加入，缺哪一项就跳过哪一项。
+
+- **按下锁屏键**　把一段无声的石桥循环放在 `login/sky.mov`。也可以用 `swift pack/encode.swift Local/Fontaine/login/day.mp4 Local/Fontaine/login/sky.mov 1` 生成。
+- **验证通过后**　把自己的开门录屏剪成 0.5 至 6 秒，保留门出现、推开和白光过渡，去掉片尾等待。放在素材目录的 `entry.mp4` 或 `entry.mov`，只放一个。也可以在构建命令末尾加 `--entry 路径` 指定文件。两者都没有时，脚本还会找旧名 `解锁开门预览.mp4`。横向、无音轨、最高每秒 60 帧，详见[视频规格](../../skills/scene-pack/references/guide.md)。
+- **需要重启登录后也播放**　打开生成的包，在「另存主题」勾选「登录后也播放」，并在本机开启「登录后自动启动」。登录密码和系统验证由 macOS 处理。
+
+脚本还会生成仅配色的副本。有视频时另存无视频版，有锁屏视频时再另存默认约 15 秒的原画短片版。解锁动画在原画短片版里完整保留。
+
+在仓库根目录执行以下命令。请用新的输出目录。脚本默认用仓库中的打包工具。若要测试与景匣 1.7 配套的 Skill，可先设置 `SCENE_PACK_SKILL="$HOME/.codex/skills/scene-pack"`。构建、检查和预览均不会导入。
 
 ```sh
 mkdir -p .build
 bash examples/fontaine/build.sh Local/Fontaine .build/fontaine
 ```
 
-需要安装时，在景匣中打开生成的 `Fontaine.scenepack`，勾选所需组件。景匣自带桌面和 Dock。Chrome 导出后按[浏览器步骤](../../docs/chrome.md)启用。在 macOS 27 上，用景匣 1.6 或更新版本勾选「锁屏动画」，按锁屏键就能看到包里的视频。此项会同时更换当前账户的系统墙纸。
+需要安装时，在景匣中打开生成的 `Fontaine.scenepack`，勾选所需组件。景匣自带桌面和 Dock。Chrome 导出后按[浏览器步骤](../../docs/chrome.md)启用。在 macOS 27 上，用景匣 1.7 或更新版本勾选「锁屏动画」，按锁屏键就能看到包里的视频。此项会同时更换当前账户的系统墙纸。
 
 白昼、黄昏、夜晚三段都有时，从「自动化与锁屏 → 更换 → 选择视频」一次加入三段，点缩略图选定按锁屏键时看的那一段。也可以用下面的命令把三段加入图库，先用夜晚。
 
@@ -44,15 +58,15 @@ bash examples/fontaine/build.sh Local/Fontaine .build/fontaine
 scenepack wallpaper add --clip 白昼 login/day.mp4 --clip 黄昏 login/dusk.mp4 --clip 夜晚 login/night.mp4 --pick 3
 ```
 
-想在解锁后看门打开，先点「解锁开门」旁的「预览」。这里用的是景匣自己绘制的门。景匣 1.5 可以用你自己的横向录屏。先选定夜晚，点「选视频」，截取开门的 0.5 到 6 秒，保存后再预览。白昼和黄昏可以单独设置。喜欢再开开关。想让空闲屏保随时间变化，可选用[独立屏幕保护程序](screensaver/README.md)。这些设置都保留系统验证。
+只想换一段开门录屏时，把 `entry.mp4` 单独放到空文件夹，点「做主题」，打开新包，只勾「解锁动画」。应用后可在「自动化与锁屏」里预览。若偏好不同锁屏各用一段本机视频，先撤销包内解锁片段，再去「解锁开门」为选中的锁屏视频设置。想让空闲屏保随时间变化，可选用[独立屏幕保护程序](screensaver/README.md)。这些设置都保留系统验证。
 
 ## 在景匣里调枫丹
 
-打开生成的包，在「桌面与 Dock」下点「编辑这套桌面」。如果已经在用枫丹，在首页点「编辑桌面」即可。
+打开生成的包，在「桌面」下点「编辑这套桌面」。如果已经在用枫丹，在首页点「编辑桌面」即可。
 
 - **动效** 从[枫丹的气泡参数](appearance.json)开始。密度 135%，速度 85%，跟随系统日夜。可和[海湾的星光](../../demo/harbor/appearance.json)对比。
 - **热点** 拖动钟楼、提灯或桌上的书，拉动四角调范围。切到「本机裁切」，再点「测试点击」。点提灯只预览日夜，点书本只显示访达动作。原始坐标在 [zones.json](zones.json)。
-- **外观** 拿蓝色面板和金色灯光作对照，换 Dock 风格，检查顶栏的文字对比度。
+- **外观** 拿蓝色面板和金色灯光作对照，检查 Dock 图标和底座的对比度。菜单栏只留一盏提灯，拱桥不遮挡系统菜单。
 
 点「保存到此主题」，导入时就会用你设的这套参数。如果正在使用这套桌面，点「保存并应用」。导出只打包桌面，记得为新文件另取名字。
 
