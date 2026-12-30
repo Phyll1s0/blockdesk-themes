@@ -137,6 +137,8 @@ struct AutomationPanel:View {
     @AppStorage(GateSettings.key) private var gateEnabled=false
     @ViewState private var gateError:String?
     @ViewState private var previewing=false
+    @ViewState private var gateEditor:LockGallery.Clip?
+    @ViewState private var gateMovie:URL?
     @ViewState private var requestedAccess=false
     @Environment(\.dismiss) private var dismiss
     @ViewState private var job:Task<Void,Never>?
@@ -236,6 +238,13 @@ struct AutomationPanel:View {
         confirm=show
     }
 
+    private func readGate(){
+        gateError=nil
+        gateMovie=nil
+        guard let clip=library.snapshot?.current else{return}
+        do{gateMovie=try GateClipStore.shared.find(clip.id,verify:false)}
+        catch{gateError=error.localizedDescription}
+    }
     private var gateHint:String{
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion{
             return "系统已开启「减弱动态效果」，开门动画暂时停用。"
@@ -249,7 +258,8 @@ struct AutomationPanel:View {
             default:break
             }
         }
-        return "解锁后，门向两侧打开，露出桌面。全程约 1.5 秒。"
+        if gateMovie != nil{return "解锁后播放这张锁屏的自选片段，随后回到桌面。"}
+        return "使用内置开门动画，时长约 1.5 秒。"
     }
     private var gateRow:some View{
         HStack(spacing:14){
@@ -265,24 +275,31 @@ struct AutomationPanel:View {
                 }
             }.font(.system(size:12))
             Spacer(minLength:4)
+            if let clip=library.snapshot?.current {
+                Button(gateMovie==nil ? "选视频":"编辑视频"){gateEditor=clip}
+                    .accessibilityLabel(gateMovie==nil ? "选择解锁视频":"编辑解锁视频")
+                    .help("为「"+clip.name+"」单独设置解锁时播放的片段")
+                    .disabled(previewing || library.busy || library.reading)
+            }
             Button("预览"){
                 gateError=nil
                 let screens=(NSApp.keyWindow?.screen ?? NSScreen.main).map{[$0]} ?? []
-                guard GatePlayback.shared.play(on:screens) else{
+                let expected=gateMovie != nil
+                previewing=true
+                guard GatePlayback.shared.play(on:screens,finished:{success in
+                    previewing=false
+                    if !success || (expected && GatePlayback.shared.usedVideo != true){
+                        gateError=expected ? "未能播放片段，请检查或更换视频。":"显示器没有显示动画，请重新预览。"
+                    }
+                }) else{
+                    previewing=false
                     gateError="暂时无法预览，请检查显示器和「减弱动态效果」。"
                     return
-                }
-                previewing=true
-                DispatchQueue.main.asyncAfter(deadline:.now()+GatePlayback.duration+0.1){
-                    previewing=false
-                    if GatePlayback.shared.presentedFrames==0{
-                        gateError="显示器没有显示动画，请重新预览。"
-                    }
                 }
             }.accessibilityLabel("预览解锁开门").disabled(previewing)
             Toggle("解锁开门",isOn:$gateEnabled).toggleStyle(.switch).labelsHidden()
                 .accessibilityLabel("解锁开门")
-                .help("仅在解锁后播放约 1.5 秒。不读取屏幕、密码或指纹。")
+                .help("系统验证通过后播放。不会读取屏幕、密码或指纹。")
         }
     }
     private var galleryRow:some View{
@@ -390,7 +407,12 @@ struct AutomationPanel:View {
                 .padding(.horizontal,8)
         }.padding(24).frame(width:590).background(ink).preferredColorScheme(.dark).tint(accent)
         .interactiveDismissDisabled(library.busy)
-        .sheet(isPresented:$openGallery){LockLibraryView(library:library,source:themeVideo)}
+        .sheet(isPresented:$openGallery,onDismiss:{library.refresh()}){LockLibraryView(library:library,source:themeVideo)}
+        .sheet(item:$gateEditor){clip in
+            GateEditor(wallpaper:clip,existing:gateMovie,changed:{readGate()})
+        }
+        .onChange(of:library.snapshot?.active,initial:true){_,_ in readGate()}
+        .onChange(of:library.reading){_,reading in if !reading{readGate()}}
         .onAppear{verify()}.onDisappear{job?.cancel();GatePlayback.shared.stop()}
         .onReceive(DistributedNotificationCenter.default().publisher(for:GateLatch.lock)){_ in
             GatePlayback.shared.stop()

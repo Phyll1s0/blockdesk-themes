@@ -96,6 +96,15 @@ float3 particles(float2 uv,float t) {
 fragment float4 gate_fragment(Varying in [[stage_in]],constant float4& params [[buffer(0)]],
                               texture2d<float> poster [[texture(0)]]){
     float t=params.z;
+    // A video replaces the whole illustration. Preserve its proportions,
+    // crop about its centre, and fade directly back to the desktop.
+    if(params.w<0.){
+        constexpr sampler videoSampler(coord::normalized,address::clamp_to_edge,filter::linear);
+        float ratio=(params.x/params.y)/(-params.w);
+        float2 q=(in.pos.xy/params.xy-.5)*min(float2(1.),float2(ratio,1./ratio))+.5;
+        float opacity=smoothstep(0.,.035,t)*(1.-smoothstep(.875,1.,t));
+        return float4(poster.sample(videoSampler,q).rgb,1.)*opacity;
+    }
     float life=smoothstep(0.,.07,t)*(1.-smoothstep(.773,.986,t));
     float2 uv=(in.pos.xy-.5*params.xy)/params.y;
     uv.y=-uv.y;
@@ -210,19 +219,22 @@ final class GateRenderer {
         }catch{NSLog("Gate renderer: %@",error.localizedDescription);return nil}
     }
     @discardableResult
-    func draw(_ texture:MTLTexture,_ t:Double,poster:MTLTexture?=nil,drawable:CAMetalDrawable?=nil)->Bool{
+    func draw(_ texture:MTLTexture,_ t:Double,poster:MTLTexture?=nil,frame:GateFilm.Frame?=nil,
+              drawable:CAMetalDrawable?=nil)->Bool{
         let pass=MTLRenderPassDescriptor()
         let target=pass.colorAttachments[0]!
         target.texture=texture;target.loadAction = .dontCare;target.storeAction = .store
         guard let cmd=queue.makeCommandBuffer(),let enc=cmd.makeRenderCommandEncoder(descriptor:pass) else{return false}
         enc.setRenderPipelineState(pipeline)
-        let ratio=poster.map{Float($0.width)/Float($0.height)} ?? 0
-        enc.setFragmentTexture(poster ?? stub,index:0)
+        let picture=frame?.texture ?? poster
+        let ratio=(picture.map{Float($0.width)/Float($0.height)} ?? 0)*(frame==nil ? 1 : -1)
+        enc.setFragmentTexture(picture ?? stub,index:0)
         var data=SIMD4<Float>(Float(texture.width),Float(texture.height),Float(t),ratio)
         enc.setFragmentBytes(&data,length:MemoryLayout.size(ofValue:data),index:0)
         enc.drawPrimitives(type:.triangle,vertexStart:0,vertexCount:3)
         enc.endEncoding()
         if let drawable{cmd.present(drawable)}
+        if let frame{cmd.addCompletedHandler{_ in withExtendedLifetime(frame){}}}
         cmd.commit()
         if drawable==nil{cmd.waitUntilCompleted();return cmd.status == .completed}
         return true
@@ -254,16 +266,23 @@ enum GatePoster {
         return try? Data(contentsOf:url)
     }
 
-    static func current(device:MTLDevice)->MTLTexture?{
-        guard ProcessInfo.processInfo.operatingSystemVersion.majorVersion==27 else{return nil}
-        let root=FileManager.default.homeDirectoryForCurrentUser
+    private static var root:URL {
+        FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/com.apple.wallpaper")
+    }
+    static func currentID()->String?{
+        guard ProcessInfo.processInfo.operatingSystemVersion.majorVersion==27 else{return nil}
         guard let raw=read(root.appendingPathComponent("Store/Index.plist")),
               let index=try? PropertyListSerialization.propertyList(from:raw,format:nil) as? Map,
               let id=selected(index),
               let data=read(root.appendingPathComponent("aerials/manifest/entries.json")),
               let assets=(try? JSONSerialization.jsonObject(with:data) as? Map)?["assets"] as? [Map],
-              assets.contains(where:{($0["id"] as? String)==id && ($0["previewImage"] as? String)=="https://scenepack.invalid/"+id+".png"}),
+              assets.contains(where:{($0["id"] as? String)==id && ($0["previewImage"] as? String)=="https://scenepack.invalid/"+id+".png"})
+        else{return nil}
+        return id
+    }
+    static func current(device:MTLDevice)->MTLTexture?{
+        guard let id=currentID(),
               let bytes=read(root.appendingPathComponent("aerials/thumbnails/"+id+".png")),
               let src=CGImageSourceCreateWithData(bytes as CFData,nil),
               let info=CGImageSourceCopyPropertiesAtIndex(src,0,nil) as? [CFString:Any],
@@ -327,27 +346,81 @@ private final class GatePanel:NSPanel {
     static let duration=1.55
     private var renderer:GateRenderer?
     private var poster:MTLTexture?
+    private var film:GateFilm?
+    private var loading:Task<GateFilm?,Never>?
+    private var source:URL?
+    private var waiting=false
+    private var onFinish:((Bool)->Void)?
+    private(set) var usedVideo:Bool?
     private var panels=[GatePanel]()
     // In-memory only. No lock timestamps, screen data or account identifiers.
     private(set) var presentedFrames:Int?
     private var began=0.0
     private var generation=0
-    var playing:Bool{!panels.isEmpty}
+    var playing:Bool{waiting || !panels.isEmpty}
+
+    private func currentClip()->URL?{
+        guard let key=GatePoster.currentID() else{return nil}
+        return try? GateClipStore.shared.find(key,verify:false)
+    }
 
     func prepare(){
+        loading?.cancel()
+        loading=nil
+        source=nil
         if renderer==nil{renderer=GateRenderer()}
-        if let renderer{poster=GatePoster.current(device:renderer.device)}
+        guard let renderer else{return}
+        poster=GatePoster.current(device:renderer.device)
+        guard let key=GatePoster.currentID(),let url=try? GateClipStore.shared.find(key,verify:false) else{return}
+        source=url
+        let device=renderer.device
+        loading=Task.detached(priority:.userInitiated){
+            guard !Task.isCancelled,(try? GateClipStore.shared.find(key))==url else{return nil}
+            return try? await GateFilm(url:url,device:device)
+        }
+        // Release a prewarmed decoder if the user leaves the Mac locked.
+        let token=generation
+        DispatchQueue.main.asyncAfter(deadline:.now()+15){[weak self] in
+            guard let self,self.generation==token else{return}
+            self.loading?.cancel();self.loading=nil;self.source=nil
+        }
     }
 
     @discardableResult
-    func play(on screens:[NSScreen],prepared:Bool=false)->Bool{
+    func play(on screens:[NSScreen],prepared:Bool=false,finished:((Bool)->Void)?=nil)->Bool{
         if playing{stop()}
         guard !screens.isEmpty,!NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
               GateSession.current == .desktop else{stop();return false}
-        if !prepared || renderer==nil{prepare()}
-        guard let renderer,GateSession.current == .desktop else{stop();return false}
+        if !prepared || renderer==nil || source != currentClip(){prepare()}
+        guard renderer != nil,GateSession.current == .desktop else{stop();return false}
         generation+=1
         let token=generation
+        onFinish=finished
+        presentedFrames=0
+        usedVideo=false
+        if let loading{
+            waiting=true
+            Task{@MainActor [weak self] in
+                let clip=await loading.value
+                guard let self,self.generation==token,self.waiting else{return}
+                guard let clip,self.currentClip()==clip.url else{self.stop();return}
+                self.loading=nil
+                self.film=clip
+                self.usedVideo=true
+                self.start(on:screens,token:token)
+            }
+            // A slow or unreadable file must never interrupt later activity.
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.45){[weak self] in
+                guard let self,self.generation==token,self.waiting else{return}
+                self.stop()
+            }
+        }else{start(on:screens,token:token)}
+        return true
+    }
+    private func start(on screens:[NSScreen],token:Int){
+        waiting=false
+        guard let renderer,GateSession.current == .desktop,
+              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else{stop();return}
         for screen in screens {
             let bounds=screen.frame
             let panel=GatePanel(contentRect:bounds,styleMask:[.borderless,.nonactivatingPanel],
@@ -373,20 +446,21 @@ private final class GatePanel:NSPanel {
             panel.setAccessibilityElement(false)
             panels.append(panel)
         }
-        presentedFrames=0
         began=CACurrentMediaTime()
         for panel in panels{
             panel.orderFrontRegardless()
             (panel.contentView as? MTKView)?.isPaused=false
         }
-        DispatchQueue.main.asyncAfter(deadline:.now()+Self.duration+0.06){[weak self] in
+        DispatchQueue.main.asyncAfter(deadline:.now()+(film?.duration ?? Self.duration)+0.06){[weak self] in
             guard let self,self.generation==token else{return}
             self.stop()
         }
-        return true
     }
     func stop(){
         generation+=1
+        waiting=false
+        loading?.cancel();loading=nil;source=nil
+        film=nil
         for panel in panels{
             let view=panel.contentView as? MTKView
             view?.isPaused=true;view?.delegate=nil
@@ -395,11 +469,15 @@ private final class GatePanel:NSPanel {
         }
         panels.removeAll()
         poster=nil
+        let callback=onFinish
+        onFinish=nil
+        callback?((presentedFrames ?? 0)>0)
     }
     func mtkView(_ view:MTKView,drawableSizeWillChange size:CGSize){}
     func draw(in view:MTKView){
         guard playing,let drawable=view.currentDrawable else{return}
-        let t=min(1,(CACurrentMediaTime()-began)/Self.duration)
+        let elapsed=max(0,CACurrentMediaTime()-began)
+        let t=min(1,elapsed/(film?.duration ?? Self.duration))
         if view === panels.first?.contentView{
             let token=generation
             drawable.addPresentedHandler{[weak self] result in
@@ -410,6 +488,6 @@ private final class GatePanel:NSPanel {
                 }
             }
         }
-        renderer?.draw(drawable.texture,t,poster:poster,drawable:drawable)
+        renderer?.draw(drawable.texture,t,poster:poster,frame:film?.frame(at:elapsed),drawable:drawable)
     }
 }

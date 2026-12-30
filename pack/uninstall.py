@@ -380,6 +380,34 @@ def _auxiliary(report, preview=False):
     cache = library / 'Caches' / identifier
     desktop = library / 'Preferences' / (BUNDLES['workshop'][0] + '.plist')
     merged = EXISTS(TARGETS['app'] / NESTED_HOST) and not EXISTS(TARGETS['workshop'])
+    clips = engine.STATE.parent / 'UnlockClips'
+    if merged and EXISTS(clips):
+        # The exporter owns exactly one private, content-addressed movie per
+        # wallpaper UUID. Never follow a link or remove the original recording.
+        try:
+            _no_links(clips)
+            def private_folder(path):
+                info = path.lstat()
+                need(stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid()
+                     and not info.st_mode & 0o077, '解锁视频目录权限有变化')
+            private_folder(clips)
+            for folder in clips.iterdir():
+                private_folder(folder)
+                need(re.fullmatch(r'[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}', folder.name),
+                     '解锁视频目录中有其他内容')
+                files = list(folder.iterdir())
+                need(len(files) == 1 and re.fullmatch(r'[0-9a-f]{64}\.mov', files[0].name),
+                     '解锁视频目录中有其他文件')
+                movie = files[0]
+                info = _regular(movie)
+                need(info.st_uid == os.getuid() and not info.st_mode & 0o077
+                     and 0 < info.st_size <= 48 * 1024 * 1024 and digest(movie) == movie.stem,
+                     '解锁片段已修改')
+            yield clips
+        except (OSError, ValueError) as exc:
+            message = f'{clips}（{exc}）'
+            if message not in report['preserved']:
+                report['preserved'].append(message)
     for path in ((prefs, cache, desktop) if merged else (prefs, cache)):
         if not EXISTS(path):
             continue
@@ -534,6 +562,8 @@ def _run(dry_run, themes_only):
             lines.append('还原 macOS 15 共享航拍需在本机终端授权，影响使用该航拍的其他账户。')
         if report['aerial']:
             lines.append('收回景匣的锁屏动画。若你已换用其他墙纸，保留你的选择。')
+        if str(engine.STATE.parent / 'UnlockClips') in report['planned']:
+            lines.append('解锁视频的无声副本会移至废纸篓，原录屏保留。')
     else:
         lines.append(f"已撤销 {len(report['restored'])} 批导入，已将 {len(report['removed'])} 项移至废纸篓。")
     if problems:

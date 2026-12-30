@@ -1,6 +1,6 @@
 # 景匣 ScenePack
 
-[下载景匣 1.4.0 · Apple 芯片](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.4.0/ScenePack-Mac-arm64.zip) · [创作 Skill](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.4.0/scene-pack.zip) · [潮汐电台主题包](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.4.0/Tidal-Radio.scenepack) · [离线演示](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.4.0/Tidal-Radio.html)
+[下载景匣 1.5.0 · Apple 芯片](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.5.0/ScenePack-Mac-arm64.zip) · [创作 Skill](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.5.0/scene-pack.zip) · [潮汐电台主题包](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.5.0/Tidal-Radio.scenepack) · [离线演示](https://github.com/Phyll1s0/blockdesk-themes/releases/download/v1.5.0/Tidal-Radio.html)
 
 在画面上把一个方框拖到灯塔，选「终端」，这座灯塔就能打开终端。换一套桌面，再切回来，灯塔还在原来的位置，海面上也还是你选的星光。
 
@@ -76,8 +76,10 @@ bash install.sh
 **按一下锁屏键，就能看见你的视频。** 在 macOS 27 上，打开「自动化与锁屏」，点「选择」，挑一段无声的横向 MOV 或 MP4。也可以点首页的「潮汐电台」，只勾选「锁屏动画」再导入。等景匣显示「已加载」，用平常的锁屏键试一下。
 
 - 一次可以加三段。点缩略图换片，点「恢复原墙纸」换回去。景匣用当前账户的系统墙纸播放视频，退出景匣后也能看到它。原有独立屏保和计时保持不变。
-- 想让门在解锁时打开，先点 **解锁开门 → 预览**。打开开关后，景匣桌面会在系统验证通过后播放约 1.5 秒的动画。门后就是原来的窗口，你可以直接操作。请保持桌面和动态效果开启。
-- 两项都不需要管理员密码、辅助功能或录屏权限。景匣按锁屏视频的缩略图绘制转场，门出现时画面可能与上一帧有出入。已在 macOS 27.3 测过锁屏播放。系统航拍目录没有公开格式，升级后可能需要重设。[查看限制和命令行用法](pack/README.md#按锁屏键就播放)
+- 想让门在解锁时打开，先点 **解锁开门 → 预览**。打开开关后，系统验证通过，门就会打开，露出原来的窗口。内置动画约 1.5 秒。请保持桌面和动态效果开启。
+- **用自己的录屏开门**　在「锁屏动画」选好一张，再点「解锁开门」旁的「选视频」。拖进本机的横向 MOV 或 MP4，调起点和时长，点「播放片段」。满意后点「保存片段」，回到上一页点「预览」看全屏效果。
+- 每张锁屏可以配一段 0.5 到 6 秒的视频。比如白天配日光下开门的片段，夜晚配星空下的片段。换回同一张锁屏时，之前选的片段也会回来。只在本机保存无声副本，不写入主题包。想换回内置效果，点「编辑视频 → 恢复内置开门」。
+- 两项都不需要管理员密码、辅助功能或录屏权限。内置转场使用锁屏缩略图，自选片段从你选的起点播放。两者都可能与锁屏的最后一帧有出入。已在 macOS 27.3 测过按键锁屏和解锁开门。系统航拍目录没有公开格式，升级后可能需要重设。[查看限制和命令行用法](pack/README.md#按锁屏键就播放)
 
 ![解锁效果示意，海湾上的双扇门打开，露出夜晚的灯塔](docs/unlock-gate.gif)
 
@@ -141,6 +143,8 @@ bash demo/build.sh .build/tidal-radio
 python3 -I -B -m unittest discover -s tests -p 'scene_*.py'
 bash tests/motion.sh
 bash tests/studio.sh
+bash tests/gate_clip.sh
+bash tests/gate_editor.sh
 bash tests/movie_preview.sh .build/tidal-radio/aerial.mov
 ```
 

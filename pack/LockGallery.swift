@@ -67,6 +67,7 @@ struct LockGallery: Decodable, Sendable {
             do{
                 let result=try await Task.detached{try LockGallery.perform(args)}.value
                 guard generation==request else{return}
+                if args.isEmpty && (result.active != snapshot?.active || !result.loaded){note=nil}
                 snapshot=result
                 if !args.isEmpty {
                     note = args.first=="restore" ? "已恢复原墙纸。视频仍在这里，可随时重新选用。":
@@ -170,7 +171,7 @@ struct LockLibraryView:View {
             HStack(spacing:10){
                 if let source{
                     Button("使用主题视频"){library.use(source)}.help("使用「"+source.name+"」的锁屏视频")
-                        .buttonStyle(.borderedProminent).foregroundStyle(ink)
+                        .buttonStyle(.borderedProminent)
                 }
                 Button("选择视频…"){library.chooseMovie()}
                 Spacer()

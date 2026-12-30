@@ -56,6 +56,7 @@ enum DesktopMotion: String {
         var dockSize=0
         var unlockGate:Bool?
         var gateFrames:Int?
+        var gateVideo:Bool?
     }
 
     static func state(enabled: Bool, reduced: Bool, power: Bool, thermal: ProcessInfo.ThermalState,

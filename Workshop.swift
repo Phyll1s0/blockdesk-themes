@@ -491,6 +491,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             report.unlockGate=GateSettings.enabled
             if report.unlockGate==true{
                 report.gateFrames=MainActor.assumeIsolated{GatePlayback.shared.presentedFrames}
+                report.gateVideo=MainActor.assumeIsolated{GatePlayback.shared.usedVideo}
             }
         }
         guard let data=try? JSONEncoder().encode(report) else{return}
