@@ -50,7 +50,7 @@ class Style:
         self.doc=scene.read_document(path/"assets")
         self.report=session.read_json(path/"ecosystem.json")
         self.provider=Gtk.CssProvider()
-        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),self.provider,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),self.provider,Gtk.STYLE_PROVIDER_PRIORITY_USER+1)
         self.phase=None
         self.images=[]
         self.bar=None
@@ -191,11 +191,13 @@ class Hotbar:
                 else: ctx.remove_class("active")
             if self.win.get_mapped() and self.win.get_window():
                 art=self.style.icon_path("terminal",snap["phase"])
+                native_bg=self.win.get_style_context().get_background_color(Gtk.StateFlags.NORMAL)
+                background="#%02X%02X%02X"%(round(native_bg.red*255),round(native_bg.green*255),round(native_bg.blue*255))
                 evidence=dict(mapped=True,phase=snap["phase"],workspace=selected[0] if selected else None,
                               palette=self.style.doc["phases"][snap["phase"]],
                               icon_sha256=hashlib.sha256(art.read_bytes()).hexdigest() if art else None,
                               width=self.win.get_allocated_width(),height=self.win.get_allocated_height(),
-                              v4_dock=self.style.dock_evidence)
+                              v4_dock=self.style.dock_evidence, actual_background=background)
                 if evidence!=self.last:
                     scene.atomic_json(self.path/"hotbar.json",evidence); self.last=evidence
         except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):

@@ -58,6 +58,7 @@ def main():
                 if args.v4:
                     assert state["v4_dock"]["size"]==32 and state["v4_dock"]["radius"]==10
                     assert state["v4_dock"]["colors"]["background"]==state["palette"]["surface"]
+                    wait_for(hotbar,lambda s:s["actual_background"]==s["palette"]["surface"].upper())
                 # Probe a real separate GTK client launched with the private XDG
                 # environment; global CSS and icon preference have real effect.
                 def gtk_probe(phase):
@@ -110,11 +111,32 @@ GLib.timeout_add(400,sample);Gtk.main()
                 if args.v4:
                     assert after["v4_dock"]["size"]==48 and after["v4_dock"]["radius"]==12
                     assert after["v4_dock"]["colors"]["background"]==after["palette"]["base"]
+                    wait_for(hotbar,lambda s:s["actual_background"]==s["palette"]["base"].upper() and s["phase"]=="night")
                 gtk_probe("night")
                 assert json.loads((session/"session.json").read_text())["pid"]==before
                 time.sleep(1)
                 night=args.shots/"Wayfarer-native-night-inventory.png"; world("screenshot",session,night)
                 assert day.read_bytes()!=night.read_bytes()
+                if args.entry=="import":
+                    # Run the same native review window and actual Apply button
+                    # in the nested compositor with a disposable in-session config.
+                    data=json.loads((session/"session.json").read_text())
+                    e=env.copy();e.update(XDG_RUNTIME_DIR=str(session/"runtime"),WAYLAND_DISPLAY=data["display"],GDK_BACKEND="wayland")
+                    for key,folder in (("XDG_CONFIG_HOME","config"),("XDG_DATA_HOME","data"),("XDG_CACHE_HOME","cache"),("XDG_STATE_HOME","state")):e[key]=str(session/folder)
+                    e.pop("DISPLAY",None);e.pop("DBUS_SESSION_BUS_ADDRESS",None)
+                    result_path=root/"gui-result.json";approved=root/"click-apply"
+                    gui=subprocess.Popen(["/usr/bin/python3","-B",str(ROOT/"tests/importer_gui_smoke.py"),str(pack),str(result_path),str(approved)],
+                                         env=e,stdout=log,stderr=log)
+                    try:
+                        view=wait_for(lambda:json.loads(result_path.read_text()),lambda r:r.get("state")=="reviewed",40)
+                        assert view["selected"]==["kitty"],view
+                        world("screenshot",session,args.shots/"ScenePack-import-review.png")
+                        approved.write_text("apply")
+                        done=wait_for(lambda:json.loads(result_path.read_text()),lambda r:r.get("state")=="restored",40)
+                        assert done["byte_exact"],done
+                        assert gui.wait(timeout=10)==0
+                    finally:
+                        if gui.poll() is None:gui.terminate();gui.wait(timeout=10)
                 assert (session/"chrome/theme/manifest.json").is_file()
                 assert (session/"app-themes/kitty/dark.conf").is_file()
                 assert all(not list(Path(env[key]).iterdir()) for key in ("XDG_CONFIG_HOME","XDG_CACHE_HOME","XDG_STATE_HOME","XDG_DATA_HOME"))

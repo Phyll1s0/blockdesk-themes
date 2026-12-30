@@ -47,12 +47,19 @@ def digest_obj(obj):
     return hashlib.sha256(app_transactions.canonical(obj)).hexdigest()
 
 
-def snapshot_file(file,out,maximum=MAX):
+def portable_limit():
+    try:
+        import skinpack_v4
+        return skinpack_v4.LIMIT_ARCHIVE
+    except ImportError:return MAX
+
+def snapshot_file(file,out,maximum=None):
     """Bound a private snapshot; pin the source fd, no symlinks or special files."""
+    maximum=portable_limit() if maximum is None else maximum
     fd=os.open(file,os.O_RDONLY|os.O_CLOEXEC|os.O_NOFOLLOW|os.O_NONBLOCK)
     try:
         before=os.fstat(fd)
-        require(stat.S_ISREG(before.st_mode) and 0<before.st_size<maximum,"Choose a regular portable theme smaller than 850 MiB.")
+        require(stat.S_ISREG(before.st_mode) and 0<before.st_size<maximum,"Choose a regular portable theme smaller than the supported archive size limit.")
         total=0
         with os.fdopen(os.dup(fd),"rb") as stream,out.open("xb") as dest:
             while True:
@@ -76,7 +83,7 @@ def source(file):
     with tempfile.TemporaryDirectory(prefix="scene-ecosystem-") as temp:
         root=Path(temp)
         original=root/("source"+file.suffix.lower())
-        original_digest=snapshot_file(file,original,16*1024**2+1 if file.suffix.lower()==".blockskin" else MAX)
+        original_digest=snapshot_file(file,original,16*1024**2+1 if file.suffix.lower()==".blockskin" else portable_limit())
         if file.suffix.lower()==".blockskin":
             skin=archive.skin(original)
             package=root/"wrapped.scenepack"
@@ -145,7 +152,7 @@ def plan(package,raw,manifest,source_digest,phase,apps=(),targets=None,descripto
     if advanced:=manifest.get("_v4"):
         import skinpack_v4
         from component_style import resolve_native
-        extra,dock,required=resolve_native(advanced,skinpack_v4)
+        extra,dock,required=resolve_native(advanced,skinpack_v4,phases)
         report["package"]={k:advanced[k] for k in ("format","id","name","version")}
         report["components"].extend(extra)
         report["required_unsupported"]=required
@@ -238,7 +245,7 @@ def prepare_into(path,package,raw,manifest,original_digest,phase,full_export=Tru
     require(not report.get("required_unsupported"),"Required v4 components unsupported: "+", ".join(report.get("required_unsupported",[])))
     # Called only on an exclusively created private destination.
     dest=path/"source.scenepack"
-    snapshot_file(package,dest)
+    snapshot_file(package,dest,MAX)
     source_info=world_scene.materialize(path/"assets",dest)
     require(source_info["phases"]==phases,"Renderer and plan palette disagree.")
     if report.get("native_dock") is not None:

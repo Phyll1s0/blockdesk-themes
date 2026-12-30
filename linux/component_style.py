@@ -33,7 +33,7 @@ def accepted(style,assets):
         else:ignored.append("assets."+k)
     return {"style":good,"assets":bound},ignored
 
-def resolve_native(manifest,schema):
+def resolve_native(manifest,schema,palettes):
     rows=[];phases={p:{} for p in PHASES};required_unsupported=[]
     for id in sorted(manifest["components"]):
         ignored=[];required=False;has_supported=False
@@ -42,6 +42,17 @@ def resolve_native(manifest,schema):
             required=row["required"]
             if id=="dock":
                 supported,unhandled=accepted(row["style"],row["assets"])
+                colors=palettes[phase]
+                slots=supported["style"].setdefault("colors",{})
+                foreground=slots.get("foreground","ink");background=slots.get("background","base")
+                fg=colors.get(foreground,foreground);bg=colors.get(background,background)
+                import palette
+                if palette.contrast(palette.rgb(fg),palette.rgb(bg))<4.5:
+                    # Preserve the background if possible; make the text readable.
+                    # Required exact component styles are not silently adjusted.
+                    replacement=max(("#000000","#FFFFFF"),key=lambda c:palette.contrast(palette.rgb(c),palette.rgb(bg)))
+                    slots["foreground"]=replacement
+                    unhandled.append("style.colors.foreground (contrast fallback)")
                 phases[phase]=supported
                 has_supported=True
                 ignored.extend(phase+":"+f for f in unhandled)
@@ -69,6 +80,9 @@ def css_for(dock,colors,asset_root):
         path=asset_root/Path(assets["background"]).name
         if path.is_file() and not path.is_symlink():backdrop=f'background-image:url("{path.as_uri()}"); background-size:100% 100%;'
     font={"system":"sans-serif","mono":"monospace","serif":"serif"}.get(style.get("font"),"sans-serif")
+    import palette
+    indicator=color("indicator","accent")
+    active_foreground=max(("#000000","#FFFFFF"),key=lambda c:palette.contrast(palette.rgb(c),palette.rgb(indicator)))
     css=f"""
         .hotbar {{background-color:{color("background","base")}; border-top:{border}px solid {color("border","accent")}; opacity:{opacity}; font-family:{font};}}
         .hotbar label {{color:{color("foreground","ink")};}}
@@ -76,5 +90,6 @@ def css_for(dock,colors,asset_root):
         .hotbarstrip .slot {{border:{border}px solid {color("border","accent")}; border-radius:{radius}px; padding:{spacing}px; min-width:{size}px;}}
         .hotbarstrip .slot:hover {{border-color:{color("accent","accent")};}}
         .hotbar .active {{background-color:{color("indicator","accent")};}}
+        .hotbar .active label {{color:{active_foreground};}}
     """
     return css,dict(radius=radius,border=border,spacing=spacing,size=size,opacity=opacity,colors=mapped,background=assets.get("background"))
