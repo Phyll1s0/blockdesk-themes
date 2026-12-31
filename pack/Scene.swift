@@ -40,10 +40,11 @@ struct WorkspacePreset:Decodable {
     let look,start:String?
     var restoring:[String]?=nil
 }
-enum ImportScope {case selected,workspace,whole}
+enum ImportScope {case selected,workspace,whole,asPack}
 struct Plan:Decodable{
     var preset:WorkspacePreset?=nil
     var presetIssue:String?=nil
+    var worldID:String?=nil
     let name,version,id,digest,author,license:String
     let rows:[Item]
     let format:String?
@@ -60,6 +61,8 @@ struct ResultInfo:Decodable{
     let items:[Recent]?
     let admin,complete,chrome:Bool?
     var workspace:Bool?=nil
+    var asPack:Bool?=nil
+    var worldID:String?=nil
     let checks:[OffStep]?
     let problems:[String]?
     var pending,backups:Int?
@@ -147,6 +150,7 @@ func fresh() throws ->URL{
     @Published var history:[Recent]=[]
     @Published var themes:[ThemeCard]=[]
     @Published var mode:ImportScope = .selected
+    @Published var choices:PackChoices?
     static let linkable:Set<String>=["desktop","bars","finder","terminal","apps"]
     var replace:Bool{
         get { mode == .whole }
@@ -434,7 +438,10 @@ func fresh() throws ->URL{
                 if !keepSelection{
                     let last=card ?? stored
                     let saved = last?.selected.isEmpty == false
-                    let targets=p.rows.contains(where:{$0.key=="apps"}) ? (saved ? Set(last?.targets ?? []):Self.defaultTargets):[]
+                    mode = .selected;choices=nil
+                    let offerPack = !saved && initial==nil && !showStyle && p.worldID != nil && p.presetIssue==nil && p.permits(["desktop"]) && p.rows.contains{$0.key=="desktop" && ["ready","same"].contains($0.status)}
+                    let proposed=offerPack ? PackChoices.availableTargets(p,defaults:.standard,preferred:Self.defaultTargets):Self.defaultTargets
+                    let targets=p.rows.contains(where:{$0.key=="apps"}) ? (saved ? Set(last?.targets ?? []):proposed):[]
                     appChoices=targets.intersection(p.style?.targets.filter{$0.installed}.map{$0.key} ?? [])
                     let look=saved ? last?.look:UserDefaults.standard.string(forKey:"SceneAppLookV1")
                     appLook=look ?? (NSApp.effectiveAppearance.bestMatch(from:[.darkAqua,.aqua]) == .aqua ? "light":"dark")
@@ -455,12 +462,14 @@ func fresh() throws ->URL{
                     if last.native != LockGallery.supported && selected.contains("lock"){
                         selected.remove("lock");replace=false
                     }
+                    if last.asPack==true && selected.count==last.selected.count {choosePack(p,remembered:last)}
                     if selected.count != last.selected.count {note="有组件暂时不可用，已只勾选可用项。"}
                 }else{
                     selected=ready.subtracting(["lock","chrome","entry","items"])
                     if p.rows.contains(where:{$0.key=="desktop"}) && !selected.contains("desktop"){selected.remove("bars")}
                     replace=false
-                    if p.preset?.recommended==true {selectMode(.workspace)}
+                    if p.presetIssue==nil && mayChoosePack {choosePack(p)}
+                    else if p.preset?.recommended==true {selectMode(.workspace)}
                     if let detail=p.presetIssue{note="无法核对已接入的配色。"+detail}
                 }
                 if showStyle{stylePage = .apps}
@@ -550,8 +559,15 @@ func fresh() throws ->URL{
         // A preview can be committed in one click when all managed effects
         // follow and there are no new app targets or removals to confirm.
         let sameScope=followsManaged
-        guard sameScope || confirm("应用「"+p.name+"」？",text,"应用") else{return}
+        if mode == .asPack {
+            guard asPack,choices?.world==p.worldID,!elevated,
+                  PackChoices.canApply(p,keys:selected,ready:ready,targets:appChoices) else{
+                error="选择已变化，请重新预览后启用。";return
+            }
+        }
+        guard asPack || sameScope || confirm("应用「"+p.name+"」？",text,"应用") else{return}
         var args=["apply",file.path,"--expect",p.digest,"--remember"]
+        if asPack{args.append("--as-pack")}
         if native{args.append("--native-lock")}
         if keys.contains("bars"),let layer=p.rows.first(where:{$0.key=="bars"}){
             guard let target=keys.contains("desktop") ? layer.barTarget:layer.activeDesktop else{
@@ -564,7 +580,7 @@ func fresh() throws ->URL{
         if linking{args.append("--workspace")}
         if sameScope{args.append("--follow-managed")}
         if keys.contains("apps"){args+=["--look",appLook,"--targets"]+appChoices.sorted()}
-        execute(args+["--only"]+keys,admin:elevated)
+        execute(args+["--only"]+keys,admin:elevated,options:asPack ? choices:nil)
     }
     func undo(){
         guard let latest=history.first else{return}
@@ -575,7 +591,7 @@ func fresh() throws ->URL{
         guard confirm("撤销最近一次「"+latest.name+"」导入？",text,"撤销") else{return}
         execute(["undo",latest.id],admin:admin)
     }
-    func execute(_ args:[String],admin:Bool){
+    func execute(_ args:[String],admin:Bool,options:PackChoices?=nil){
         guard busy.isEmpty else{return}
         let removing=args.first=="uninstall"
         let stopping=args.first=="off"
@@ -612,7 +628,11 @@ func fresh() throws ->URL{
                 let status=try JSONDecoder().decode(ResultInfo.self,from:raw)
                 if let e=status.error{throw Failure(e)}
                 note=status.message ?? "已完成"
-                let connectionProblem=await connect(status,action:args.first ?? "",applying:applying,stopping:stopping)
+                if let options{
+                    for warning in await finishPack(options,status){note+=" "+warning}
+                }
+                let confirmed=status.asPack==true && status.complete==true && status.worldID==options?.world ? options:nil
+                let connectionProblem=await connect(status,action:args.first ?? "",applying:applying,stopping:stopping,options:confirmed)
                 if let connectionProblem{note+=" "+connectionProblem}
                 if let id=status.chromeKey,let name=status.name {lastChrome=ChromeExport(id:id,name:name)}
                 if removing || args.first=="undo"{lastChrome=nil}
@@ -767,6 +787,15 @@ struct Content:View{
         let n=m.plan?.rows.count ?? 0
         return n>=9 ? 29:(n>=8 ? 33:(n==7 ? 37:(n==6 ? 42:47)))
     }
+    private func packFootnote(_ plan:Plan)->String{
+        if let lock=plan.rows.first(where:{$0.key=="lock"}),!m.selected.contains("lock"){
+            return lock.nativeLock==true ? "未更换锁屏，可在「自己选组件」中查看。":"锁屏需单独设置，请在「自己选组件」中查看。"
+        }
+        if plan.rows.contains(where:{$0.key=="items" || $0.key=="chrome"}){
+            return "文件图标和独立 Chrome 组件请在「自己选组件」里设置。"
+        }
+        return "自动收藏这套主题，以后在首页点「切换」即可。"
+    }
     private func choice(_ row:Item)->some View{
         let flag=m.ready.contains(row.key)
         return HStack(spacing:12){
@@ -799,9 +828,25 @@ struct Content:View{
                 HStack(spacing:0){
                     Preview(m:m,plan:plan)
                     VStack(alignment:.leading,spacing:9){
+                        if m.asPack,let options=Binding($m.choices){
+                            HStack{
+                                Text("随包启用").font(.title2.bold())
+                                Spacer()
+                                Button("自己选组件"){m.mode = .selected}.buttonStyle(.plain).foregroundStyle(accent)
+                            }.padding(.bottom,4)
+                            ScrollView{PackPreview(m:m,plan:plan,options:options).frame(maxWidth:.infinity,alignment:.leading)}
+                            VStack(alignment:.leading,spacing:4){
+                                Text("只改上面列出的项目，缺少的影片保留原样。").foregroundStyle(accent)
+                                Text(!m.note.isEmpty ? m.note:packFootnote(plan)).foregroundStyle(.secondary)
+                            }.font(.system(size:12)).fixedSize(horizontal:false,vertical:true)
+                        }else{
                         HStack{
                             Text("选择组件").font(.title2.bold())
                             Spacer()
+                            if m.mayChoosePack {
+                                Button("随包启用"){m.choosePack(plan)}
+                                Divider().frame(height:13)
+                            }
                             Button(m.selected==m.ready ? "清空":"全选可用"){m.selected=m.selected==m.ready ? []:m.ready}
                                 .disabled(m.ready.isEmpty)
                             Divider().frame(height:13)
@@ -834,6 +879,7 @@ struct Content:View{
                         }.font(.system(size:12)).foregroundStyle(.secondary).lineLimit(2)
                             .fixedSize(horizontal:false,vertical:true).padding(.top,4)
                         Spacer(minLength:4)
+                        }
                         Divider().padding(.bottom,4)
                         HStack(spacing:13){
                             Button{if let f=m.current{m.load(f,keep:true,card:m.stored)}}label:{Image(systemName:"arrow.clockwise").font(.system(size:14))}.buttonStyle(.plain).help("重新检查")
@@ -846,7 +892,7 @@ struct Content:View{
                             }
                             Spacer()
                             Button{m.apply()}label:{
-                                Text(m.selected.isEmpty ? "请选择组件":m.linking ? "联动换装  ·  \(m.selected.count)":"应用所选  ·  \(m.selected.count)").font(.system(size:14,weight:.semibold)).frame(minWidth:133,minHeight:38)
+                                Text(m.selected.isEmpty ? "请选择组件":m.asPack ? "一键启用":m.linking ? "联动换装  ·  \(m.selected.count)":"应用所选  ·  \(m.selected.count)").font(.system(size:14,weight:.semibold)).frame(minWidth:133,minHeight:38)
                                 .foregroundStyle(m.selected.isEmpty ? Color.secondary:ink).background(m.selected.isEmpty ? .white.opacity(0.07):accent,in:RoundedRectangle(cornerRadius:11))
                             }.buttonStyle(.plain).disabled(m.selected.isEmpty || !plan.permits(m.selected))
                         }

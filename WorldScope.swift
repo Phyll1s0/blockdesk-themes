@@ -33,7 +33,7 @@ extension WorldCanvas{
     func scopeControls(_ set:(WorldHit,NSRect,String)->Void){
         set(.back,.init(x:904,y:104,width:40,height:40),"返回  Esc")
         if let saved=remembered{
-            set(.recall,.init(x:536,y:645,width:207,height:48),saved.workspace ? "立即联动换装":"核对上次选择的 \(saved.selected.count) 项")
+            set(.recall,.init(x:536,y:645,width:207,height:48),saved.asPack ? "随包启用":saved.workspace ? "立即联动换装":"核对上次选择的 \(saved.selected.count) 项")
         }
         if canReview{set(.review,.init(x:759,y:645,width:176,height:48),packageAvailable ? "到景匣选择要应用的组件":"打开景匣")}
         if canApply && !applied && theme.file != nil && theme.supported{
@@ -50,7 +50,7 @@ extension WorldPaint{
         let panel=WorldScope.panel,ink=dark ? chalk:WorldPicker.ink,weak=ink.withAlphaComponent(0.69)
         let gold=dark ? marker:menuGold,blue=dark ? pilot:menuBlue
         let entry=theme.recipe?.interface?.entry
-        let sync=view.remembered?.workspace==true && view.remembered?.targets.contains("google")==true &&
+        let sync=view.remembered?.immediate==true && view.remembered?.targets.contains("google")==true &&
             view.remembered?.selected.contains("apps")==true
         skyInk.withAlphaComponent(0.47).setFill();view.paintBoard.fill()
         lakeShadow(22,-6,skyInk.withAlphaComponent(0.45)){box(panel,dark ? rubber:menuPaper,dark ? lakeColor(0x48494B):menuGold,width:1.5,round:12)}
@@ -60,7 +60,7 @@ extension WorldPaint{
         label("主题组件",.init(x:346,y:101,width:139,height:42),23,ink,.bold,.left,title:!dark)
         label(theme.name,.init(x:495,y:105,width:dark ? 321:389,height:35),15,blue,.semibold,.left)
         let linked=view.remembered?.workspace==true
-        let note=linked ? "联动已选的 \(view.remembered?.selected.count ?? 0) 项，保留系统锁屏和个人视频。":keys.isEmpty ? "没有找到这份主题的原包，请在景匣中选择文件。":"包内有 \(keys.count) 项。快速切换只更新桌面和包内主题栏，其他设置保持原样。"
+        let note=view.remembered?.asPack==true ? "按上次选择启用勾选项。缺少的影片和未选的项目保持原样。":linked ? "联动已选的 \(view.remembered?.selected.count ?? 0) 项，保留系统锁屏和个人视频。":keys.isEmpty ? "没有找到这份主题的原包，请在景匣中选择文件。":"包内有 \(keys.count) 项。快速切换只更新桌面和包内主题栏，其他设置保持原样。"
         label(note,.init(x:347,y:146,width:589,height:30),14,ink,.medium,.left)
         let back=view.position(.back)
         disk(back.midX,back.midY,16,view.highlighted == .back ? gold:(dark ? carbon:ink))

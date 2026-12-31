@@ -51,12 +51,12 @@ struct GoogleConnection:Decodable{
 extension Model{
     /// An omitted target never triggers an external action. A previous opt-in only
     /// applies on explicit target selection or on restoring that exact component.
-    func connect(_ status:ResultInfo,action:String,applying:Bool,stopping:Bool)async->String?{
+    func connect(_ status:ResultInfo,action:String,applying:Bool,stopping:Bool,options:PackChoices?=nil)async->String?{
         let apps=status.targets ?? []
         var alerts=[String]()
         if applying && apps.contains("google"){
             do{
-                let google=try await GoogleConnection.read(prepare:true)
+                let google=try await GoogleConnection.read(prepare:true,newtab:options?.newTab==true ? true:nil)
                 if google.updated { alerts.append("Google 配色同步扩展已更新，请在 Chrome 里重新加载一次并刷新已打开的页面。"); links=true }
                 else if !google.verified{links=true}
                 else if status.googleWarning==nil{
@@ -68,15 +68,18 @@ extension Model{
         let selected=applying && apps.contains("codex")
         let restore=CodexAppearance.hasBackup && (stopping || action=="undo" && status.restoredTargets?.contains("codex")==true
                     || applying && status.cleared?.contains("应用配色")==true && !selected)
-        if selected && !CodexAppearance.following{
+        let connectNow=options?.codex==true && selected && !CodexAppearance.following
+        if selected && !CodexAppearance.following && !connectNow{
             if status.workspace != true{links=true}
         }
         else if selected || restore {
             do{
+                if connectNow && !CodexAppearance.trusted(true){throw Failure("请在系统提示中允许控制 Codex，然后在应用连接中同步。")}
                 let pair=try await LocalConnection.read("codex")
                 guard !selected || pair.codes != nil else{throw Failure("未找到所选的 Codex 配色。")}
                 busy=restore ? "正在核对 Codex 原配色":"正在同步 Codex 外观"
                 let answer=try await CodexAppearance.sync(pair.codes,allowReuse:selected && status.changed?.isEmpty==true)
+                if connectNow{UserDefaults.standard.set(true,forKey:CodexAppearance.enabled)}
                 note=note.replacingOccurrences(of:"已生成 Codex 日夜配色，需在景匣连接或手动导入。",with:"")+answer
             }catch{alerts.append(error.localizedDescription);links=true}
         }

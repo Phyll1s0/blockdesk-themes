@@ -99,6 +99,33 @@ MainActor.assumeIsolated {
             }
             return try JSONDecoder().decode(Plan.self,from:JSONSerialization.data(withJSONObject:fixture))
         }
+        let testSuite="test.pack."+UUID().uuidString
+        let localPrefs=UserDefaults(suiteName:testSuite)!
+        defer{localPrefs.removePersistentDomain(forName:testSuite)}
+        let snap=fixture
+        fixture["worldID"]=String(repeating:"b",count:64)
+        fixture["rows"]=rows.filter{($0["key"] as? String) != "lock"}.map{ row in
+            var item=row;item["status"]="ready";return item
+        } + ["lock","entry","items","chrome"].map{ ["key":$0,"name":$0,"detail":"test","status":"ready","size":1,"nativeLock":$0=="lock"] as [String:Any] }
+        let full=try JSONDecoder().decode(Plan.self,from:JSONSerialization.data(withJSONObject:fixture))
+        fixture=snap
+        let ready=Set(full.rows.map(\.key))
+        let scope=PackChoices.selection(full,ready:ready)
+        precondition(["desktop","lock","entry"].allSatisfy(scope.contains))
+        precondition(scope.isDisjoint(with:["items","chrome"]))
+        precondition(!PackChoices.canApply(full,keys:scope.union(["items"]),ready:ready,targets:[]))
+        precondition(!PackChoices.canApply(full,keys:["desktop","apps"],ready:ready,targets:["invented"]))
+        var settings=PackChoices.local(full.worldID!,inventory:localPrefs,prefs:localPrefs)
+        precondition(settings.scene && settings.rail && !settings.autoStart && settings.setupArrival)
+        settings.rail=false;settings.saveScene(localPrefs)
+        precondition(localPrefs.bool(forKey:"Inventory.OpenScene."+full.worldID!))
+        precondition(!PackChoices.local(full.worldID!,inventory:localPrefs,prefs:localPrefs).rail)
+        precondition(localPrefs.object(forKey:InventoryArrival.key)==nil)
+        precondition(localPrefs.object(forKey:CodexAppearance.enabled)==nil)
+        model.plan=full;model.choosePack(full)
+        precondition(model.asPack && !model.linking && !model.replacing)
+        try capture(Content(m:model),920,600,"one-click")
+        model.selectMode(.selected);model.selected=["desktop"];model.choices=nil
         model.plan=try preview(true)
         model.selectMode(.workspace)
         precondition(!model.linking && model.mode == .selected && model.note.contains("不可用"))

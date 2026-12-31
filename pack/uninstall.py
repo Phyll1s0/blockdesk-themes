@@ -457,16 +457,23 @@ def _auxiliary(report, preview=False):
             entries = [(path, path == cache)]
             if path in (prefs, desktop, inventory):
                 data = plistlib.loads(_regular_plist(path))
-                if path == desktop and not preview:
-                    # The helper verifies Dock via CFPreferences. The backing
-                    # plist may still show its previous value until cfprefsd
-                    # flushes it. Never delete a marker which is still there.
-                    for _ in range(12):
-                        if not isinstance(data, dict) or 'WorkshopDockRestoreV2' not in data:
+                if path in (desktop, prefs) and not preview:
+                    # Restoration has already been verified through preferences.
+                    # The on-disk plist on macOS can lag by several seconds.
+                    # Only the original owner can clear a recovery marker.
+                    marker = 'WorkshopDockRestoreV2' if path == desktop else 'SceneCodexRestoreV1'
+                    for _ in range(50):
+                        if not isinstance(data, dict) or marker not in data:
                             break
-                        time.sleep(0.1)
+                        time.sleep(0.2)
+                        if not EXISTS(path):
+                            break
                         _no_links(path)
                         data = plistlib.loads(_regular_plist(path))
+                    if not EXISTS(path):
+                        continue
+                    need(not isinstance(data, dict) or marker not in data,
+                         'Dock 恢复记录仍在，保留以便下次还原' if path == desktop else 'Codex 原配色仍待还原')
                 allowed = {'autoHideChromeNewTabFooter', 'UnlockGateEnabled', 'SceneAppDefaultsV1', 'SceneAppLookV1', 'GoogleLinkedV1','GoogleVerifiedVersionV2','SceneCodexFollowV1'}
                 if path == desktop:
                     allowed = {'ConfirmedSystemAppearance', 'DisableDesktopMotion', 'DesktopMotionTuning'}
@@ -490,6 +497,10 @@ def _auxiliary(report, preview=False):
                         return (kind in ('OpenScene','ReturnToScene','SideRail','SideFolded','DesktopHUD')
                                 and isinstance(value, bool))
                     if path == prefs:
+                        if key == 'PackAppChoicesV1':
+                            from adapters import appfiles
+                            return (isinstance(value, list) and len(value) <= len(appfiles.CATALOG) and
+                                    all(isinstance(v, str) and v in appfiles.CATALOG for v in value))
                         if key == 'InventoryArrivalV1':
                             return value in ('off', 'login', 'unlock', 'both')
                         if key == 'SceneCodexVerifiedColorsV1':

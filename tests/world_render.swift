@@ -227,6 +227,14 @@ import AppKit
         precondition(link(["desktop"]) != nil && link(["terminal"])==nil)
         precondition(link(keys,native:true)==nil && link(keys,whole:true)==nil)
         for key in ["lock","entry","items","chrome"] {precondition(link(keys+[key])==nil)}
+        func pack(_ ids:[String],native:Bool=false,whole:Bool=false)->WorldRecall?{
+            WorldRecall(key:digest,revision:18,components:keys+["lock","entry","items","chrome"],selected:ids,
+                        targets:[],replace:whole,native:native,look:"dark",asPack:true)
+        }
+        precondition(pack(["desktop"])?.immediate==true && pack(["terminal"])==nil)
+        precondition(pack(keys+["entry","lock"],native:true)?.asPack==true)
+        precondition(pack(keys+["lock"])==nil && pack(keys,whole:true)==nil && pack(keys,native:true)==nil)
+        precondition(pack(keys+["items"])==nil && pack(keys+["chrome"])==nil)
         let saved=selection(keys)!
         precondition(saved.arguments==["switch",digest,"--revision","18"])
         func review(_ state:String,_ selected:[String]=[],_ replace:Bool=false)->WorldRecall.Review {

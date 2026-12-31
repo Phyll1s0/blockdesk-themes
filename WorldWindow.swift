@@ -381,10 +381,10 @@ private final class InventoryPanel:NSWindow {
             }
         case .themes:menu()
         case .recall:
-            if let saved=canvas.remembered,saved.workspace,let engine{applySelection(saved,engine:engine)}
+            if let saved=canvas.remembered,saved.immediate,let engine{applySelection(saved,engine:engine)}
             else{reviewSelection()}
         case .apply:
-            if canvas.surface != .scope,let saved=canvas.remembered,saved.workspace,let engine {
+            if canvas.surface != .scope,let saved=canvas.remembered,saved.immediate,let engine {
                 applySelection(saved,engine:engine)
             }else{confirm()}
         case .undo:apply(undo:true)
@@ -397,17 +397,17 @@ private final class InventoryPanel:NSWindow {
     private func menu(){
         let menu=NSMenu()
         // Preview navigation never writes. Only these explicitly named items
-        // can repeat a previously confirmed local workspace in a single step.
+        // can repeat a previously confirmed local selection in a single step.
         if allowSwitch {
             var shown=Set<String>()
             for (i,source) in sources.enumerated(){
                 let pack=source.current ? openingSource:source
                 guard let pack,let digest=pack.digest,let saved=savedSelections[digest],
-                      saved.workspace,let id=pack.worldID,id != activeID,shown.insert(digest).inserted else{continue}
+                      saved.immediate,let id=pack.worldID,id != activeID,shown.insert(digest).inserted else{continue}
                 let label="切换到 "+pack.name+"   ·   联动 "+String(saved.selected.count)+" 项"
                 let item=NSMenuItem(title:label,action:#selector(switchWorkspace(_:)),keyEquivalent:"")
                 item.image=NSImage(systemSymbolName:"arrow.triangle.2.circlepath",accessibilityDescription:nil)
-                item.toolTip="保留锁屏和个人视频，联动配色 "+String(saved.targets.count)+" 项"
+                item.toolTip=saved.asPack ? ("随包启用"+(saved.selected.contains("lock") ? "，同步系统墙纸和锁屏":"，保留锁屏")+(saved.selected.contains("entry") ? "，同步进入片段":"")):"保留锁屏和个人视频，联动配色 "+String(saved.targets.count)+" 项"
                 item.tag=i;item.target=self;menu.addItem(item)
             }
             if menu.items.count>0{
@@ -477,7 +477,7 @@ private final class InventoryPanel:NSWindow {
         guard let engine,allowSwitch,sources.indices.contains(sender.tag) else{return}
         let source=sources[sender.tag]
         let pack=source.current ? openingSource:source
-        guard let pack,let key=pack.digest,let saved=savedSelections[key],saved.workspace else{return}
+        guard let pack,let key=pack.digest,let saved=savedSelections[key],saved.immediate else{return}
         applySelection(saved,engine:engine,destination:sender.tag)
     }
     @objc private func menuPick(_ sender:NSMenuItem){select(sender.tag)}
@@ -529,7 +529,7 @@ private final class InventoryPanel:NSWindow {
         guard sources.indices.contains(position) else{return}
         let source=sources[position]
         let target=source.current ? openingSource:source
-        guard (destination == nil && canvas.remembered==saved) || (saved.workspace && target?.digest==saved.key) else{return}
+        guard (destination == nil && canvas.remembered==saved) || (saved.immediate && target?.digest==saved.key) else{return}
         writing=true
         canvas.busy="正在应用中…"
         Task {
@@ -539,7 +539,7 @@ private final class InventoryPanel:NSWindow {
                 // A later full switch supersedes the quick-undo target. Its
                 // own receipt remains available from the manager's history.
                 lastSwitch=nil
-                if saved.workspace {
+                if saved.immediate {
                     guard let now=Self.liveTheme(),now.id==(target?.worldID ?? canvas.theme.id) else{
                         throw Skin.Invalid("桌面已变化，请重新打开图鉴核对。")
                     }
@@ -559,9 +559,10 @@ private final class InventoryPanel:NSWindow {
                     savedSelections[saved.key]=latest.first{$0.digest==saved.key}?.recall
                 }
                 didApply?()
-                if panel.isVisible && saved.workspace && result.complete != false {
+                if panel.isVisible && saved.immediate && result.complete != false {
                     let warning=[result.codexWarning,result.googleWarning].compactMap{$0}.joined(separator:"\n")
                     if !warning.isEmpty{alert("已切换桌面，有应用需要检查",warning)}
+                    else if saved.asPack{canvas.say("已切换至"+canvas.theme.name+" · 已启用 "+String(saved.selected.count)+" 项")}
                     else{canvas.say("已切换至"+canvas.theme.name+(canvas.design?.entry == nil ? " · 锁屏和开门已保留":" · 锁屏已保留"))}
                 }else if panel.isVisible {
                     alert(result.complete==false ? "有些更改需要检查":"已按上次选择启用",

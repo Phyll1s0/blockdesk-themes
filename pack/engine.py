@@ -28,6 +28,12 @@ def fingerprint(m):return hashlib.sha256(dump(m)).hexdigest()
 # Only the local user can choose this scope. A portable preset cannot
 # change login items, grant permissions, or specify application targets.
 WORKSPACE=frozenset(('desktop','bars','finder','terminal','apps'))
+# This is a local, reviewed selection, never read from a portable manifest.
+PACK_SCOPE=WORKSPACE | {'lock','entry'}
+
+def pack_selection(keys,native):
+    return 'desktop' in keys and set(keys)<=PACK_SCOPE and native==('lock' in keys)
+
 RESTORABLE=frozenset(('finder','terminal','apps'))
 
 def workspace_options(m):
@@ -260,7 +266,10 @@ def undo(token):
         restored=[key for step in r['steps'] if step['key']=='apps'
                   for key in step.get('receipt',{}).get('changes',{})]
         return dict(message=' '.join(notes) or '无需撤销',transaction=token,restoredTargets=restored)
-def apply(m,root,keys,expected=None,*,scope=None,expected_desktop=None,native=False,remember=None,replace=False,snapshot=None,targets=None,look="dark",quick=False,workspace=False,follow=False,allow_restore=True):
+def apply(m,root,keys,expected=None,*,scope=None,expected_desktop=None,native=False,remember=None,replace=False,snapshot=None,targets=None,look="dark",quick=False,workspace=False,follow=False,allow_restore=True,as_pack=False):
+    if as_pack:
+        need(expected and remember and not (replace or quick or workspace or follow or scope)
+             and pack_selection(keys,native),'随包启用只接受预览中已核对的桌面、外观和当前账户的锁屏或进入片段。')
     if workspace:
         need(not (native or replace or quick or scope) and 'desktop' in keys and set(keys)<=WORKSPACE,
              '联动换装只支持桌面、上下栏、访达、终端和应用配色。')
@@ -332,7 +341,7 @@ def apply(m,root,keys,expected=None,*,scope=None,expected_desktop=None,native=Fa
             try:
                 # A file list never becomes a standing authorization.
                 if not issues and set(keys)-{'items'} and not (quick and library.card(key)['selected']):
-                    library.remember(key,[k for k in keys if k!='items'],replace,native,targets,look,workspace=workspace)
+                    library.remember(key,[k for k in keys if k!='items'],replace,native,targets,look,workspace=workspace,as_pack=as_pack)
                 result['saved']=key
             except Exception as e:
                 issues.append('选择未记住，请重新预览。'+str(e))
@@ -343,6 +352,8 @@ def apply(m,root,keys,expected=None,*,scope=None,expected_desktop=None,native=Fa
                 result.update(chromeKey=Path(folders[0]).name,name=worldpack.public(m)['name'])
         if targets:
             result['targets']=targets
+        if as_pack:
+            result.update(asPack=True,worldID=worldpack.identity(m))
         if replace or remember or workspace:
             result['complete']=not issues
             result['problems']=issues

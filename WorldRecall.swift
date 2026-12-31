@@ -6,11 +6,12 @@ struct WorldRecall:Equatable {
     let key:String
     let revision:Int64
     let selected,targets:[String]
-    let replace,native,workspace:Bool
+    let replace,native,workspace,asPack:Bool
+    var immediate:Bool {workspace || asPack}
     let look:String
 
     init?(key:String,revision:Int64,components:[String],selected:[String],
-          targets:[String],replace:Bool,native:Bool,look:String,workspace:Bool=false){
+          targets:[String],replace:Bool,native:Bool,look:String,workspace:Bool=false,asPack:Bool=false){
         let ids=Set(selected)
         guard key.utf8.count==64,key.utf8.allSatisfy({(48...57).contains($0) || (97...102).contains($0)}),
               !selected.isEmpty,ids.count==selected.count,ids.isSubset(of:components),
@@ -18,9 +19,11 @@ struct WorldRecall:Equatable {
               !ids.contains("lock") || native,!replace || ids.contains("desktop"),
               !workspace || (!replace && !native && ids.contains("desktop") &&
                 ids.isSubset(of:["desktop","bars","finder","terminal","apps"])),
-              workspace || replace || !ids.isSubset(of:["desktop","bars"]) else{return nil}
+              !asPack || (!workspace && !replace && ids.contains("desktop") && native==ids.contains("lock") &&
+                ids.isSubset(of:["desktop","bars","finder","terminal","apps","lock","entry"])),
+              asPack || workspace || replace || !ids.isSubset(of:["desktop","bars"]) else{return nil}
         self.key=key;self.revision=revision;self.selected=selected;self.targets=targets
-        self.replace=replace;self.native=native;self.look=look;self.workspace=workspace
+        self.replace=replace;self.native=native;self.look=look;self.workspace=workspace;self.asPack=asPack
     }
     var arguments:[String]{["switch",key,"--revision",String(revision)]}
     struct Review:Decodable {
@@ -30,10 +33,11 @@ struct WorldRecall:Equatable {
         let selected:[String]
         let replace:Bool
         var workspace:Bool?=nil
+        var asPack:Bool?=nil
         let roles:[WorldEngine.Info.Role]?
     }
     func confirmation(_ review:Review)throws ->String{
-        guard review.digest==key,review.selected==selected,review.replace==replace,(review.workspace ?? false)==workspace,
+        guard review.digest==key,review.selected==selected,review.replace==replace,(review.workspace ?? false)==workspace,(review.asPack ?? false)==asPack,
               review.rows.count==selected.count,Set(review.rows.map(\.key))==Set(selected) else{
             throw Skin.Invalid("已保存的选择有变化，请重新打开主题。")
         }

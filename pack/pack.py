@@ -232,6 +232,7 @@ def _run(a):
             if a.targets:need('apps' in keys,'请同时选择 apps。')
             result=engine.plan(m,root,keys,a.thumbs,native=a.native_lock,targets=a.targets,look=a.look)
             if 'desktop' in keys and not a.only:
+                result['worldID']=worldpack.identity(m)
                 try:result['preset']=engine.workspace_preset(m)
                 except (OSError,ValueError) as exc:result['presetIssue']=str(exc)[:240]
             if a.thumbs:
@@ -246,7 +247,7 @@ def _run(a):
             scope=dict(folder=a.item_folder,mode=a.item_mode or 'icons',review=a.item_review)
         return engine.apply(m,root,keys,a.expect,scope=scope,expected_desktop=a.bar_target,native=a.native_lock,
                             remember=a.file if a.remember else None,replace=a.replace,targets=a.targets,look=a.look,workspace=a.workspace,
-                            follow=a.follow_managed,allow_restore=not a.follow_managed)
+                            follow=a.follow_managed,allow_restore=not a.follow_managed,as_pack=a.as_pack)
 def args():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--result',type=Path,help=argparse.SUPPRESS)
@@ -285,6 +286,7 @@ def args():
             a.add_argument('--follow-managed',action='store_true',help='仅联动仍接入的应用，需额外还原时中止')
             scope=a.add_mutually_exclusive_group()
             scope.add_argument('--workspace',action='store_true',help='联动外观，收起旧访达、终端和配色，保留锁屏与开门')
+            scope.add_argument('--as-pack',action='store_true',help='记住预览中核对过的外观与影片，保留未选择的项目')
             scope.add_argument('--replace',action='store_true',help='切换桌面后停用未选的景匣访达、终端与系统墙纸效果')
     a=sub.add_parser('wear',allow_abbrev=False,help='按包导入桌面、上下栏、访达、终端和本机已接入的配色，保留锁屏和个人视频')
     a.add_argument('file',type=Path)

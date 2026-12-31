@@ -54,7 +54,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
     var scopeOrigin:WorldSurface = .inventory
     var availableComponents:[String]=[]
     var remembered:WorldRecall?
-    var switchTitle:String {remembered?.workspace==true ? "联动换装":"仅换桌面"}
+    var switchTitle:String {remembered?.asPack==true ? "随包启用":remembered?.workspace==true ? "联动换装":"仅换桌面"}
     var packageAvailable:Bool{!availableComponents.isEmpty || !theme.components.isEmpty}
     var packageComponents:[String]{availableComponents.isEmpty ? theme.components:availableComponents}
     var editingWheel=false
