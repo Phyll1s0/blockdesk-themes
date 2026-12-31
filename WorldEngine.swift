@@ -27,6 +27,7 @@ struct WorldEngine {
             let components,selected,targets:[String]
             let updated:Int64
             let native,replace:Bool
+            let workspace:Bool?
             let worldID:String?
         }
         let themes:[Entry]
@@ -80,7 +81,7 @@ struct WorldEngine {
             let file=dir.appendingPathComponent(key+"/theme.scenepack")
             guard file.resolvingSymlinksInPath().path==file.path else{return nil}
             let recall=WorldRecall(key:key,revision:item.updated,components:item.components,selected:item.selected,
-                                   targets:item.targets,replace:item.replace,native:item.native,look:item.look)
+                                   targets:item.targets,replace:item.replace,native:item.native,look:item.look,workspace:item.workspace==true)
             return WorldSource(name:item.name,url:file,digest:key,worldID:item.worldID,components:item.components,
                                version:item.version,recall:recall)
         }

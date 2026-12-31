@@ -36,6 +36,21 @@
 
 ## 切换和关闭
 
+**桌面和已接入的配色一起换，锁屏、登录和开门不动**。先核对预览。确认 `rows` 全部可用、`restore.complete` 为真，且收起范围和 `targets` 符合用户的要求。替换 DIGEST 为本次预览的 `digest`。应用后把返回的 `saved` 用作 THEME_KEY。再次切换前用 `library list` 查该主题的 `updated`，用它替换 REVISION。
+
+```sh
+python3 scripts/scene.py wear coast.scenepack --dry-run
+python3 scripts/scene.py wear coast.scenepack --expect DIGEST
+python3 scripts/scene.py library list
+python3 scripts/scene.py switch THEME_KEY --revision REVISION --dry-run
+python3 scripts/scene.py switch THEME_KEY --revision REVISION
+python3 scripts/scene.py off --workspace --dry-run
+```
+
+`wear` 默认联动桌面、上下栏、访达窗口背景、终端和仍受管的应用配色。新包没带的旧访达背景、终端和应用配色会收起。同一桌面下已失效的受管图层也会清理。只对选择过的本机适配生效。先检查手动改动，再写入，遇到冲突保留并报告。只想改一部分，使用下面的 `apply --only`。需要恢复锁屏和开门时才考虑「含系统还原」或「恢复原貌」。
+
+**只改一项或完整关闭**
+
 从 Skill 目录运行。VS Code 可以用 `--targets vscode`，配色跟随可用 `--targets codex google`。命令行只准备本地配色文件。首次使用请在景匣「应用连接」里完成设置。Slack 只提供配色文本。下例演示了不同操作，按用户要求选用。plan 不写入应用设置。应用时传入预览返回的摘要替换 DIGEST。只要配色就只选 apps。要开启描边还要确保桌面正在运行。不要为了看效果擅自启动桌面或隐藏 Dock。
 
 ```sh

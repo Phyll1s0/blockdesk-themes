@@ -44,6 +44,21 @@ class Styles(unittest.TestCase):
     def file(self,key,index=0):
         return self.home/appfiles.files(key)[index]
 
+    def test_unedited_share_retains_palette_bytes_and_library_identity(self):
+        source=self.home/'compact.json'
+        with zipfile.ZipFile(self.first) as z:
+            data=json.loads(z.read('apps/palette.json'))
+        source.write_text(json.dumps(data,separators=(',',':'))+'\n')
+        authored=self.home/'authored.scenepack'
+        self.cli('create',authored,'--id','harbor','--name','港口','--apps',source)
+        first=self.cli('library','add',authored)
+        for mode in ('full','clip'):
+            out=self.home/(mode+'.scenepack')
+            self.cli('share',authored,out,'--mode',mode)
+            self.assertEqual(authored.read_bytes(),out.read_bytes())
+            self.assertEqual(first['key'],self.cli('library','add',out)['key'])
+        self.assertEqual(len(library.listing()['themes']),1)
+
     def test_palette_only_and_legacy_can_coexist(self):
         self.assertLess(self.first.stat().st_size,2200)
         m=self.cli('check',self.first)['manifest']
@@ -210,6 +225,17 @@ class Styles(unittest.TestCase):
         for p in engine.HISTORY.rglob('*.json'):
             self.assertNotIn(b'protected',p.read_bytes())
             self.assertNotIn(b'fontSize',p.read_bytes())
+
+    def test_only_active_verified_profiles_follow_a_new_workspace(self):
+        self.assertEqual(apps.managed(),([],None))
+        self.apply(self.first,['vscode','iterm','typora'],'light')
+        self.assertEqual(apps.managed(),(['vscode','iterm','typora'],'light'))
+        self.file('iterm').unlink()
+        self.assertEqual(apps.managed(),(['vscode','typora'],'light'))
+        self.file('typora').write_text('personal changes')
+        with self.assertRaisesRegex(ValueError,'手动修改'):apps.managed()
+        self.assertEqual(self.file('typora').read_text(),'personal changes')
+        self.assertFalse(self.file('iterm').exists())
 
     def test_reusable_all_apps_switch_off_then_undo(self):
         first=self.apply(self.first)

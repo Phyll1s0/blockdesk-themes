@@ -6,19 +6,21 @@ struct WorldRecall:Equatable {
     let key:String
     let revision:Int64
     let selected,targets:[String]
-    let replace,native:Bool
+    let replace,native,workspace:Bool
     let look:String
 
     init?(key:String,revision:Int64,components:[String],selected:[String],
-          targets:[String],replace:Bool,native:Bool,look:String){
+          targets:[String],replace:Bool,native:Bool,look:String,workspace:Bool=false){
         let ids=Set(selected)
         guard key.utf8.count==64,key.utf8.allSatisfy({(48...57).contains($0) || (97...102).contains($0)}),
               !selected.isEmpty,ids.count==selected.count,ids.isSubset(of:components),
               ids.isSubset(of:WorldScope.rows.map(\.id)),!ids.contains("items"),
               !ids.contains("lock") || native,!replace || ids.contains("desktop"),
-              replace || !ids.isSubset(of:["desktop","bars"]) else{return nil}
+              !workspace || (!replace && !native && ids.contains("desktop") &&
+                ids.isSubset(of:["desktop","bars","finder","terminal","apps"])),
+              workspace || replace || !ids.isSubset(of:["desktop","bars"]) else{return nil}
         self.key=key;self.revision=revision;self.selected=selected;self.targets=targets
-        self.replace=replace;self.native=native;self.look=look
+        self.replace=replace;self.native=native;self.look=look;self.workspace=workspace
     }
     var arguments:[String]{["switch",key,"--revision",String(revision)]}
     struct Review:Decodable {
@@ -27,10 +29,11 @@ struct WorldRecall:Equatable {
         let rows:[Row]
         let selected:[String]
         let replace:Bool
+        var workspace:Bool?=nil
         let roles:[WorldEngine.Info.Role]?
     }
     func confirmation(_ review:Review)throws ->String{
-        guard review.digest==key,review.selected==selected,review.replace==replace,
+        guard review.digest==key,review.selected==selected,review.replace==replace,(review.workspace ?? false)==workspace,
               review.rows.count==selected.count,Set(review.rows.map(\.key))==Set(selected) else{
             throw Skin.Invalid("已保存的选择有变化，请重新打开主题。")
         }
@@ -49,7 +52,7 @@ struct WorldRecall:Equatable {
         if selected.contains("lock"){lines.append("锁屏会同时更换系统墙纸。")}
         if selected.contains("entry"){lines.append("登录或解锁后将播放包里的片段。")}
         if selected.contains("chrome"){lines.append("Chrome 只导出组件，仍需在浏览器中启用。")}
-        lines.append(replace ? "已选整套切换。将收起未选择的访达背景、终端、应用配色、进入动画和系统墙纸效果。":"保留其他设置。")
+        lines.append(workspace ? "联动换装。保留锁屏、登录项和开门。":replace ? "已选整套切换。将收起未选择的访达背景、终端、应用配色、进入动画和系统墙纸效果。":"保留其他设置。")
         return lines.joined(separator:"\n")
     }
 }

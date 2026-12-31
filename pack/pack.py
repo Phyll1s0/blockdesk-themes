@@ -119,7 +119,7 @@ def run(a):
     if cmd=='history':return dict(items=engine.history())
     if cmd=='off':
         import lifecycle
-        return lifecycle.off(a.dry_run)
+        return lifecycle.off(a.dry_run,workspace=a.workspace)
     if cmd=='library':
         import library
         if a.action=='list':return library.listing()
@@ -155,6 +155,14 @@ def run(a):
         return dict(folder=str(verify_export(a.key)))
     with tempfile.TemporaryDirectory() as tmp:
         root=Path(tmp);m=read(a.file,root)
+        if cmd=='wear':
+            import engine
+            options=engine.workspace_options(m)
+            keys,targets,look=options['selected'],options['targets'],options['look'] or 'dark'
+            if a.dry_run:
+                return engine.workspace_plan(m,root,keys,targets,look)
+            return engine.apply(m,root,keys,a.expect,remember=a.file,workspace=True,follow=True,
+                                targets=targets or None,look=look)
         if cmd=='use-world':
             import engine
             need('desktop' in m['components'],'这套主题没有桌面。')
@@ -197,6 +205,9 @@ def run(a):
         if cmd=='plan':
             if a.targets:need('apps' in keys,'请同时选择 apps。')
             result=engine.plan(m,root,keys,a.thumbs,native=a.native_lock,targets=a.targets,look=a.look)
+            if 'desktop' in keys and not a.only:
+                try:result['preset']=engine.workspace_preset(m)
+                except (OSError,ValueError) as exc:result['presetIssue']=str(exc)[:240]
             if a.thumbs:
                 import palette
                 from adapters import appfiles
@@ -208,7 +219,8 @@ def run(a):
             need(a.item_folder and a.item_review,'请先用 review-items 核对文件夹，再传入 --item-folder 和 --item-review。')
             scope=dict(folder=a.item_folder,mode=a.item_mode or 'icons',review=a.item_review)
         return engine.apply(m,root,keys,a.expect,scope=scope,expected_desktop=a.bar_target,native=a.native_lock,
-                            remember=a.file if a.remember else None,replace=a.replace,targets=a.targets,look=a.look)
+                            remember=a.file if a.remember else None,replace=a.replace,targets=a.targets,look=a.look,workspace=a.workspace,
+                            follow=a.follow_managed,allow_restore=not a.follow_managed)
 def args():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--result',type=Path,help=argparse.SUPPRESS)
@@ -244,7 +256,14 @@ def args():
             a.add_argument('--item-mode',choices=['icons','tags','both'])
             a.add_argument('--item-review')
             a.add_argument('--remember',action='store_true',help='在本机保存副本并记住所选组件')
-            a.add_argument('--replace',action='store_true',help='切换桌面后停用未选的景匣访达、终端与系统墙纸效果')
+            a.add_argument('--follow-managed',action='store_true',help='仅联动仍接入的应用，需额外还原时中止')
+            scope=a.add_mutually_exclusive_group()
+            scope.add_argument('--workspace',action='store_true',help='联动外观，收起旧访达、终端和配色，保留锁屏与开门')
+            scope.add_argument('--replace',action='store_true',help='切换桌面后停用未选的景匣访达、终端与系统墙纸效果')
+    a=sub.add_parser('wear',allow_abbrev=False,help='按包导入桌面、上下栏、访达、终端和本机已接入的配色，保留锁屏和开门')
+    a.add_argument('file',type=Path)
+    a.add_argument('--dry-run',action='store_true',help='列出将应用和收起的组件')
+    a.add_argument('--expect',help='预览时的 digest')
     a=sub.add_parser('use-world',allow_abbrev=False,help='只切换已核对的桌面、应用图鉴和主题栏')
     a.add_argument('file',type=Path)
     a.add_argument('--expect',required=True)
@@ -292,6 +311,7 @@ def args():
     sub.add_parser('history');sub.add_parser('undo').add_argument('transaction')
     a=sub.add_parser('off',allow_abbrev=False,help='恢复系统外观，保留主题库、原文件和全部导入记录')
     a.add_argument('--dry-run',action='store_true',help='只核对状态，不改动系统')
+    a.add_argument('--workspace',action='store_true',help='只暂停桌面、访达背景、终端和配色，保留锁屏与登录设置')
     a=sub.add_parser('library',allow_abbrev=False,help='管理本机主题库')
     lib=a.add_subparsers(dest='action',required=True)
     lib.add_parser('list')

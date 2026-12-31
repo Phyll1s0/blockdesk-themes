@@ -90,7 +90,7 @@ private final class InventoryPanel:NSWindow {
         self.inventory=inventory
         let current=active ?? (theme.file == nil ? theme:nil)
         activeID=current?.id
-        inventory.update(prepared ?? catalog.inventory(),theme:theme.id)
+        inventory.update(prepared ?? catalog.inventory(),theme:theme.id,start:theme.recipe?.start)
         let canvas=WorldCanvas(theme:theme,inventory:inventory,systemDark:Self.dark)
         self.canvas=canvas
         panel=InventoryPanel(contentRect:canvas.bounds,styleMask:.borderless,backing:.buffered,defer:false)
@@ -126,7 +126,8 @@ private final class InventoryPanel:NSWindow {
     }
     static var dark:Bool{NSApp.effectiveAppearance.bestMatch(from:[.darkAqua,.aqua]) == .darkAqua}
     private func catalogSources(current:WorldTheme?) {
-        sources=[WorldSource(name:initial.name,url:initial.file,digest:initial.digest,current:initial.file==nil)]
+        sources=[WorldSource(name:initial.name,url:initial.file,digest:initial.digest,current:initial.file==nil,
+                             worldID:initial.id,components:initial.components)]
         if let file=initial.file {cache[file]=initial}
         if let current, current.id != initial.id {
             sources.append(WorldSource(name:current.name,url:nil,current:true))
@@ -228,7 +229,7 @@ private final class InventoryPanel:NSWindow {
     }
     @objc private func refresh(){
         guard isVisible else{return}
-        inventory.update(catalog.inventory(),theme:canvas.theme.id)
+        inventory.update(catalog.inventory(),theme:canvas.theme.id,start:canvas.theme.recipe?.start)
         canvas.sync()
     }
     private var librarySource:WorldSource?{
@@ -333,13 +334,8 @@ private final class InventoryPanel:NSWindow {
                 let theme=try await Task.detached(priority:.userInitiated){try engine.load(source)}.value
                 guard let self,self.loading==number else{return}
                 self.canvas.busy=""
-                if !self.sources[next].current{ self.sources[next].nameOverride(theme.name,digest:theme.digest) }
-                if let url=theme.file{
-                    if self.cache.count>=3,let discard=self.cache.keys.first(where:{$0 != self.initial.file && $0 != self.canvas.theme.file}){
-                        self.cache.removeValue(forKey:discard)
-                    }
-                    self.cache[url]=theme
-                }
+                if !self.sources[next].current{self.sources[next].acceptPreview(theme)}
+                self.cacheTheme(theme)
                 self.display(theme,index:next)
             }catch{
                 guard let self,self.loading==number else{return}
@@ -347,6 +343,13 @@ private final class InventoryPanel:NSWindow {
                 self.alert("无法预览这套主题",error.localizedDescription)
             }
         }
+    }
+    private func cacheTheme(_ theme:WorldTheme){
+        guard let url=theme.file else{return}
+        if cache[url]==nil,cache.count>=3,let discard=cache.keys.first(where:{$0 != initial.file && $0 != canvas.theme.file}){
+            cache.removeValue(forKey:discard)
+        }
+        cache[url]=theme
     }
     private func display(_ theme:WorldTheme,index:Int){
         self.index=index
@@ -376,8 +379,13 @@ private final class InventoryPanel:NSWindow {
                 canvas.say("无法打开下载文件夹。")
             }
         case .themes:menu()
-        case .recall:reviewSelection()
-        case .apply:confirm()
+        case .recall:
+            if let saved=canvas.remembered,saved.workspace,let engine{applySelection(saved,engine:engine)}
+            else{reviewSelection()}
+        case .apply:
+            if canvas.surface != .scope,let saved=canvas.remembered,saved.workspace,let engine {
+                applySelection(saved,engine:engine)
+            }else{confirm()}
         case .undo:apply(undo:true)
         case .review:
             let go=review,file=canvas.theme.file ?? librarySource?.url
@@ -387,6 +395,26 @@ private final class InventoryPanel:NSWindow {
     }
     private func menu(){
         let menu=NSMenu()
+        // Preview navigation never writes. Only these explicitly named items
+        // can repeat a previously confirmed local workspace in a single step.
+        if allowSwitch {
+            var shown=Set<String>()
+            for (i,source) in sources.enumerated(){
+                let pack=source.current ? openingSource:source
+                guard let pack,let digest=pack.digest,let saved=savedSelections[digest],
+                      saved.workspace,let id=pack.worldID,id != activeID,shown.insert(digest).inserted else{continue}
+                let label="切换到 "+pack.name+"   ·   联动 "+String(saved.selected.count)+" 项"
+                let item=NSMenuItem(title:label,action:#selector(switchWorkspace(_:)),keyEquivalent:"")
+                item.image=NSImage(systemSymbolName:"arrow.triangle.2.circlepath",accessibilityDescription:nil)
+                item.toolTip="保留锁屏和开门，联动配色 "+String(saved.targets.count)+" 项"
+                item.tag=i;item.target=self;menu.addItem(item)
+            }
+            if menu.items.count>0{
+                menu.addItem(.separator())
+                let preview=NSMenuItem(title:"仅预览",action:nil,keyEquivalent:"")
+                preview.isEnabled=false;menu.addItem(preview)
+            }
+        }
         for (i,source) in sources.enumerated(){
             let itemSource=source.current ? (openingSource ?? source):source
             let edition=itemSource.version.map{"  ·  v"+$0+"  ·  "+String(itemSource.components.count)+" 项"} ?? ""
@@ -444,6 +472,13 @@ private final class InventoryPanel:NSWindow {
         defaults.removeObject(forKey:"World.QuickDesktop.1")
         canvas.say("下次应用到桌面时会先确认。")
     }
+    @objc private func switchWorkspace(_ sender:NSMenuItem){
+        guard let engine,allowSwitch,sources.indices.contains(sender.tag) else{return}
+        let source=sources[sender.tag]
+        let pack=source.current ? openingSource:source
+        guard let pack,let key=pack.digest,let saved=savedSelections[key],saved.workspace else{return}
+        applySelection(saved,engine:engine,destination:sender.tag)
+    }
     @objc private func menuPick(_ sender:NSMenuItem){select(sender.tag)}
     @objc private func pickFile(){
         let picker=NSOpenPanel()
@@ -486,8 +521,14 @@ private final class InventoryPanel:NSWindow {
             }
         }
     }
-    private func applySelection(_ saved:WorldRecall,engine:WorldEngine){
-        guard !writing,canvas.busy.isEmpty else{return}
+    private func applySelection(_ saved:WorldRecall,engine:WorldEngine,destination:Int?=nil){
+        guard allowSwitch,!writing,canvas.busy.isEmpty,panel.isVisible,panel.attachedSheet==nil,
+              savedSelections[saved.key]==saved else{return}
+        let position=destination ?? index
+        guard sources.indices.contains(position) else{return}
+        let source=sources[position]
+        let target=source.current ? openingSource:source
+        guard (destination == nil && canvas.remembered==saved) || (saved.workspace && target?.digest==saved.key) else{return}
         writing=true
         canvas.busy="正在应用中…"
         Task {
@@ -497,6 +538,16 @@ private final class InventoryPanel:NSWindow {
                 // A later full switch supersedes the quick-undo target. Its
                 // own receipt remains available from the manager's history.
                 lastSwitch=nil
+                if saved.workspace {
+                    guard let now=Self.liveTheme(),now.id==(target?.worldID ?? canvas.theme.id) else{
+                        throw Skin.Invalid("桌面已变化，请重新打开图鉴核对。")
+                    }
+                    let applied=WorldTheme(skin:now.skin,recipe:now.recipe,scene:now.scene,
+                                           file:target?.url,digest:saved.key,components:target?.components ?? canvas.packageComponents)
+                    cacheTheme(applied)
+                    display(applied,index:position)
+                    canvas.enter(inventory.opensScene ? .scene:.inventory)
+                }
                 if saved.selected.contains("desktop"){
                     activeID=canvas.theme.id
                     appliedDigest=saved.key
@@ -507,7 +558,9 @@ private final class InventoryPanel:NSWindow {
                     savedSelections[saved.key]=latest.first{$0.digest==saved.key}?.recall
                 }
                 didApply?()
-                if panel.isVisible {
+                if panel.isVisible && saved.workspace && result.complete != false {
+                    canvas.say("已切换至"+canvas.theme.name+" · 锁屏和开门已保留")
+                }else if panel.isVisible {
                     alert(result.complete==false ? "有些更改需要检查":"已按上次选择启用",
                           result.message ?? "可以在景匣的记录中查看应用结果。")
                 }
@@ -571,7 +624,8 @@ private final class InventoryPanel:NSWindow {
 }
 
 private extension WorldSource {
-    mutating func nameOverride(_ name:String,digest:String?) {
-        self = WorldSource(name:name,url:url,digest:digest,current:current,bundled:bundled,worldID:worldID,components:components,version:version,recall:recall)
+    mutating func acceptPreview(_ theme:WorldTheme) {
+        self = WorldSource(name:theme.name,url:url,digest:theme.digest,current:current,bundled:bundled,
+                           worldID:theme.id,components:theme.components,version:version,recall:recall)
     }
 }

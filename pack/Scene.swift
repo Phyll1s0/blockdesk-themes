@@ -17,6 +17,7 @@ struct Item:Decodable,Identifiable {
     let image,folder,designFile:String?
     let userSaver,nativeLock,start,needsDesktop,needsLogin,onLogin:Bool?
     let gallery:[String]?
+    var phaseIndex:Int?=nil
     let rules:[FileRule]?
     let itemStyle:String?
     let bars:SceneBars?
@@ -33,7 +34,16 @@ struct Item:Decodable,Identifiable {
     }
     var pictures:[String]{gallery ?? (image.map{[$0]} ?? [])}
 }
+struct WorkspacePreset:Decodable {
+    let selected,targets:[String]
+    let recommended:Bool
+    let look,start:String?
+    var restoring:[String]?=nil
+}
+enum ImportScope {case selected,workspace,whole}
 struct Plan:Decodable{
+    var preset:WorkspacePreset?=nil
+    var presetIssue:String?=nil
     let name,version,id,digest,author,license:String
     let rows:[Item]
     let format:String?
@@ -47,6 +57,7 @@ struct ResultInfo:Decodable{
     let folders,preserved:[String]?
     let items:[Recent]?
     let admin,complete,chrome:Bool?
+    var workspace:Bool?=nil
     let checks:[OffStep]?
     let problems:[String]?
 }
@@ -89,13 +100,41 @@ func fresh() throws ->URL{
     @Published var plan:Plan?
     @Published var active="desktop"
     @Published var frame=0
-    @Published var selected=Set<String>()
+    @Published var selected=Set<String>(){
+        didSet{
+            if !selected.contains("desktop") || (mode == .workspace && !selected.isSubset(of:Self.linkable)){
+                mode = .selected
+            }
+        }
+    }
     @Published var busy=""
     @Published var note=""
     @Published var error=""
     @Published var history:[Recent]=[]
     @Published var themes:[ThemeCard]=[]
-    @Published var replace=false
+    @Published var mode:ImportScope = .selected
+    static let linkable:Set<String>=["desktop","bars","finder","terminal","apps"]
+    var replace:Bool{
+        get { mode == .whole }
+        set { mode = newValue ? .whole:.selected }
+    }
+    var linking:Bool {mode == .workspace && selected.contains("desktop") && selected.isSubset(of:Self.linkable)}
+    func selectMode(_ next:ImportScope){
+        if next == .workspace {
+            guard let preset=plan?.preset else{note=plan?.presetIssue ?? "请先核对本机配色。";return}
+            let choices=Set(preset.targets)
+            let desired=Set(preset.selected)
+            guard desired.contains("desktop"),desired.isSubset(of:Self.linkable),
+                  desired.contains("apps") == !choices.isEmpty,
+                  desired.isSubset(of:availableComponents(for:choices)) else{
+                note="部分组件不可用。请检查后再联动，当前选择已保留。";return
+            }
+            appChoices=choices
+            if !choices.isEmpty {appLook=preset.look ?? "dark"}
+            selected=desired
+        }
+        mode=next
+    }
     @Published var skipped=0
     @Published var report:ResultInfo?
     @Published var stylePage:StylePage?
@@ -198,7 +237,10 @@ func fresh() throws ->URL{
     var cache:URL?
     var item:Item?{plan?.rows.first{$0.id==active}}
     var total:Int{plan?.style?.bytes ?? plan?.rows.reduce(0){$0+$1.size} ?? 0}
-    var ready:Set<String>{Set(plan?.rows.filter{(["ready","same"].contains($0.status) || ($0.key=="items" && $0.status=="manual" && fileScope != nil)) && ($0.key != "apps" || !appChoices.isEmpty)}.map{$0.key} ?? [])}
+    private func availableComponents(for targets:Set<String>)->Set<String>{
+        Set(plan?.rows.filter{(["ready","same"].contains($0.status) || ($0.key=="items" && $0.status=="manual" && fileScope != nil)) && ($0.key != "apps" || !targets.isEmpty)}.map{$0.key} ?? [])
+    }
+    var ready:Set<String>{availableComponents(for:appChoices)}
     var stored:ThemeCard?{themes.first{$0.id==plan?.digest}}
     func choose(_ key:String,_ on:Bool){
         if on{selected.insert(key)}
@@ -208,9 +250,25 @@ func fresh() throws ->URL{
         }
     }
     var replacing:Bool{replace && selected.contains("desktop")}
+    private var matchesPreset:Bool{
+        guard linking,let preset=plan?.preset else{return false}
+        return selected==Set(preset.selected) && appChoices==Set(preset.targets)
+    }
+    var followsManaged:Bool{
+        guard matchesPreset,let preset=plan?.preset,preset.restoring?.isEmpty==true else{return false}
+        return appChoices.isEmpty || appLook==(preset.look ?? "dark")
+    }
     var missing:String{
         let labels=["finder":"访达","terminal":"终端","lock":"锁屏","apps":"应用配色","entry":"解锁动画"]
-        return ["finder","terminal","apps","lock","entry"].filter{!selected.contains($0)}.compactMap{labels[$0]}.joined(separator:"、")
+        if matchesPreset,let actual=plan?.preset?.restoring{return actual.compactMap{labels[$0]}.joined(separator:"、")}
+        let candidates=linking ? ["finder","terminal","apps"]:["finder","terminal","apps","lock","entry"]
+        return candidates.filter{!selected.contains($0)}.compactMap{labels[$0]}.joined(separator:"、")
+    }
+    var linkSummary:String{
+        if !missing.isEmpty{return "会收起旧主题的"+missing+"效果。"}
+        let names=["desktop":"桌面","bars":"上下栏","finder":"访达","terminal":"终端","apps":"应用配色"]
+        let list=plan?.rows.compactMap{selected.contains($0.key) ? names[$0.key]:nil} ?? []
+        return "联动"+list.joined(separator:"、")+"。"
     }
     var available:Bool{
         busy.isEmpty && assistant==nil && editor==nil && !barEditor && !fileArtEditor && !filesEditor && !links && stylePage==nil && NSApp.mainWindow?.attachedSheet==nil
@@ -239,9 +297,9 @@ func fresh() throws ->URL{
             execute(["library","remove",card.id,"--yes"],admin:false)
         }
     }
-    func off(){
+    func off(workspace:Bool=false){
         guard available else{return}
-        execute(["off"],admin:false)
+        execute(workspace ? ["off","--workspace"]:["off"],admin:false)
     }
     func home(){
         guard busy.isEmpty,assistant==nil,editor==nil,NSApp.mainWindow?.attachedSheet==nil else{return}
@@ -342,7 +400,7 @@ func fresh() throws ->URL{
                 }
                 if !keep || item == nil {active=initial ?? p.rows.first?.id ?? "desktop"}
                 if item==nil{active=p.rows.first?.id ?? "desktop"}
-                frame=0
+                frame=item?.phaseIndex ?? 0
                 if keepSelection{selected.formIntersection(ready)}
                 else if let initial{selected=ready.intersection([initial]);replace=false}
                 else if showStyle{selected=ready.intersection(["apps"]);replace=false}
@@ -350,6 +408,9 @@ func fresh() throws ->URL{
                     selected=ready.intersection(last.selected)
                     if last.selected.contains("desktop") && !selected.contains("desktop"){selected.remove("bars")}
                     replace=last.replace && selected.count==last.selected.count
+                    if last.workspace==true && selected.count==last.selected.count && appChoices==Set(last.targets) {
+                        mode = .workspace
+                    }
                     if last.native != LockGallery.supported && selected.contains("lock"){
                         selected.remove("lock");replace=false
                     }
@@ -358,6 +419,8 @@ func fresh() throws ->URL{
                     selected=ready.subtracting(["lock","chrome","entry","items"])
                     if p.rows.contains(where:{$0.key=="desktop"}) && !selected.contains("desktop"){selected.remove("bars")}
                     replace=false
+                    if p.preset?.recommended==true {selectMode(.workspace)}
+                    if let detail=p.presetIssue{note="无法核对已接入的配色。"+detail}
                 }
                 if showStyle{stylePage = .apps}
             }catch{self.error=error.localizedDescription}
@@ -388,6 +451,10 @@ func fresh() throws ->URL{
     }
     var accessNote:String{
         guard let plan,!selected.isEmpty else{return "预览和收藏无需管理员密码。"}
+        if linking{
+            let count=selected.contains("apps") ? appChoices.count:0
+            return count>0 ? "联动 \(count) 项配色 · 不改锁屏、登录和开门":"不改锁屏、登录和开门"
+        }
         let entry=plan.rows.first{$0.key=="entry" && selected.contains($0.key)}
         var details=[String]()
         if selected.contains("bars") && !selected.contains("desktop"){details.append("更新当前桌面的上下栏")}
@@ -408,7 +475,11 @@ func fresh() throws ->URL{
         let native=keys.contains("lock") && p.rows.contains{$0.key=="lock" && $0.nativeLock == true}
         let elevated = !native && p.rows.contains{$0.key=="lock" && keys.contains("lock") && $0.status=="ready" && $0.userSaver != true}
         var text=accessNote+"\n\n本次启用"+p.rows.filter{keys.contains($0.key)}.map{$0.name}.joined(separator:"、")+"。"
-        if replacing && !missing.isEmpty{text+="\n\n同时停用旧主题的"+missing+"效果，保留文件。"}
+        if linking {
+            text+="\n\n保留锁屏、屏保、登录项、开门片段和文件图标。"
+            if !missing.isEmpty{text+="会收起旧主题的"+missing+"效果。"}
+        }
+        else if replacing && !missing.isEmpty{text+="\n\n同时停用旧主题的"+missing+"效果，保留文件。"}
         else if !replacing{text+="\n\n没选的项目保持原样。"}
         if keys.contains("bars") && !keys.contains("desktop"){
             text+="\n\n图案会保存到当前景匣桌面。如果桌面已停止，下次启动时可见。"
@@ -432,10 +503,13 @@ func fresh() throws ->URL{
             text+="\n\n应用配色 · "+names+"。只操作上述目标。"
             if appChoices.contains("focus") {text+="窗口描边随景匣桌面运行。"}
             if appChoices.contains(where:{["vscode","codium","cursor","antigravity","windsurf"].contains($0)}){text+="将向默认用户的 settings.json 添加配色，保留已有颜色。"}
-            if replacing {text+="会收起其他应用的景匣配色。"}
+            if replacing || linking {text+="会收起其他应用的景匣配色。"}
         }
         if keys.contains("chrome"){text+="\n\n将生成 Chrome 文件。导入后可用安装助手逐项加载。"}
-        guard confirm("应用「"+p.name+"」？",text,"应用") else{return}
+        // A preview can be committed in one click when all managed effects
+        // follow and there are no new app targets or removals to confirm.
+        let sameScope=followsManaged
+        guard sameScope || confirm("应用「"+p.name+"」？",text,"应用") else{return}
         var args=["apply",file.path,"--expect",p.digest,"--remember"]
         if native{args.append("--native-lock")}
         if keys.contains("bars"),let layer=p.rows.first(where:{$0.key=="bars"}){
@@ -446,6 +520,8 @@ func fresh() throws ->URL{
         }
         if keys.contains("items"),let scope=fileScope{args+=scope.flags}
         if replacing{args.append("--replace")}
+        if linking{args.append("--workspace")}
+        if sameScope{args.append("--follow-managed")}
         if keys.contains("apps"){args+=["--look",appLook,"--targets"]+appChoices.sorted()}
         execute(args+["--only"]+keys,admin:elevated)
     }
@@ -462,9 +538,10 @@ func fresh() throws ->URL{
         guard busy.isEmpty else{return}
         let removing=args.first=="uninstall"
         let stopping=args.first=="off"
+        let pausing=stopping && args.contains("--workspace")
         let applying=args.first=="switch" || args.first=="apply"
         let shelving=args.first=="library"
-        busy=admin ? "请在终端完成系统授权":(stopping ? "正在恢复 Mac 原貌":(removing ? "正在恢复导入前的状态":(shelving ? "正在更新主题库":"正在应用并核对")))
+        busy=admin ? "请在终端完成系统授权":(stopping ? (pausing ? "正在暂停外观":"正在恢复 Mac 原貌"):(removing ? "正在恢复导入前的状态":(shelving ? "正在更新主题库":"正在应用并核对")))
         resetNote()
         Task{
             do{
@@ -515,7 +592,7 @@ func fresh() throws ->URL{
                     clearCache();discardDraft();current=nil;plan=nil;selected=[]
                     if stopping{
                         report=status
-                        note=status.complete==true ? "已恢复 Mac 原貌，主题和编辑都保留。":"有设置需要检查，详情中可查看原因。"
+                        note=status.complete==true ? (pausing ? "已暂停外观，保留锁屏和登录设置。":"已恢复 Mac 原貌，主题和编辑都保留。"):"有设置需要检查，详情中可查看原因。"
                         if let connectionProblem{note="部分应用需要检查。"+connectionProblem;report=nil}
                         if status.chrome==true {note+=" Chrome 请单独确认。"}
                     }else if status.complete==false{
@@ -554,15 +631,16 @@ struct Preview:View{
                 ZStack{
                     Color.black.opacity(0.45)
                     let index=(row.key=="finder" && row.pictures.count==1) ? 0:m.frame
+                    let phased=row.phaseIndex != nil && row.pictures.indices.contains(index)
                     if let rules=row.rules{
                         FileSamples(rules:rules)
                     }else if row.key=="desktop",m.selected.contains("bars"),
                              let art=plan.rows.first(where:{$0.key=="bars"}),let options=art.bars{
-                        BarSample(options:options,source:row.designFile,images:art.barImages ?? [:],night:m.frame==1)
+                        BarSample(options:options,source:row.designFile,images:art.barImages ?? [:],night:phased ? index>=2:index==1,imagePath:phased ? row.pictures[index]:nil)
                     }else if let bars=row.bars{
                         BarSample(options:bars,source:plan.rows.first{$0.key=="desktop"}?.designFile,images:row.barImages ?? [:],night:m.frame==1)
                     }else if row.key=="apps",let style=plan.style{
-                        PaletteCanvas(colors:style.colors,look:m.appLook,role:"general",border:m.appChoices.contains("focus"))
+                        PaletteCanvas(colors:style.colors,look:m.appLook,role:"general",name:plan.name,border:m.appChoices.contains("focus"))
                     }else if row.pictures.indices.contains(index),let im=NSImage(contentsOfFile:row.pictures[index]){
                         if row.key=="finder"{
                             FinderPreview(image:im,night:m.frame==1).id(m.frame)
@@ -584,7 +662,7 @@ struct Preview:View{
                     if row.pictures.count>1 || row.key=="finder" && !row.pictures.isEmpty{
                         ForEach(0..<(row.key=="finder" ? 2:row.pictures.count),id:\.self){n in
                             Button{m.frame=n}label:{
-                                Text(row.key=="finder" ? (n==0 ? "浅色":"深色") : row.key=="desktop" ? (n==0 ? "白天":"夜晚") : "\(n+1)")
+                                Text(row.key=="finder" ? (n==0 ? "浅色":"深色") : row.key=="desktop" ? (row.pictures.count==4 ? WorldPhase.allCases[n].title:(n==0 ? "白天":"夜晚")) : "\(n+1)")
                                     .font(.caption.bold()).frame(width:row.key=="chrome" ? 22:44,height:22)
                                     .background(m.frame==n ? accent.opacity(0.25):.white.opacity(0.08),in:Capsule())
                             }.buttonStyle(.plain)
@@ -639,7 +717,7 @@ struct Content:View{
     private func choice(_ row:Item)->some View{
         let flag=m.ready.contains(row.key)
         return HStack(spacing:12){
-            Button{m.active=row.key;m.frame=0;if row.key=="apps" && row.status != "blocked"{m.showStyles()}}label:{
+            Button{m.active=row.key;m.frame=row.phaseIndex ?? 0;if row.key=="apps" && row.status != "blocked"{m.showStyles()}}label:{
                 HStack(spacing:12){
                     Image(systemName:symbol[row.key] ?? "photo").font(.system(size:17)).foregroundStyle(m.active==row.key ? accent:.secondary).frame(width:24)
                     Text(row.name).font(.system(size:14,weight:.medium))
@@ -654,7 +732,7 @@ struct Content:View{
             }else if flag{
                 Toggle("",isOn:Binding(get:{m.selected.contains(row.key)},set:{on in
                     m.choose(row.key,on)
-                    m.active=row.key;m.frame=0
+                    m.active=row.key;m.frame=row.phaseIndex ?? 0
                 })).labelsHidden().toggleStyle(.checkbox).accessibilityLabel("导入"+row.name)
             }else{Image(systemName:row.status=="same" ? "checkmark.circle.fill":"info.circle").foregroundStyle(row.status=="same" ? accent:.secondary).frame(width:16)}
         }.padding(.horizontal,13).frame(height:rowHeight).background(RoundedRectangle(cornerRadius:10).fill(m.active==row.key ? accent.opacity(0.11):.white.opacity(0.035)))
@@ -680,14 +758,15 @@ struct Content:View{
                             ScrollView{VStack(spacing:plan.rows.count>8 ? 4:6){ForEach(plan.rows){r in choice(r)}}.padding(.trailing,5)}
                         }else{ForEach(plan.rows){r in choice(r)}}
                         if m.selected.contains("desktop"){
-                            Picker("应用方式",selection:$m.replace){
-                                Text("只改所选").tag(false)
-                                Text("切换整套").tag(true)
+                            Picker("应用方式",selection:Binding(get:{m.mode},set:{m.selectMode($0)})){
+                                Text("只改所选").tag(ImportScope.selected)
+                                if plan.preset != nil{Text("联动换装").tag(ImportScope.workspace)}
+                                Text("含系统还原").tag(ImportScope.whole)
                             }.labelsHidden().pickerStyle(.segmented).padding(.top,5)
                         }
                         VStack(alignment:.leading,spacing:5){
                             Text(m.accessNote).foregroundStyle(accent).help(m.accessNote)
-                            Text(m.replacing ? (m.missing.isEmpty ? "切换到新主题，保留旧主题的文件和编辑。":"会收起旧主题的"+m.missing+"效果。"):"没选的项目保持原样。")
+                            Text(m.linking ? m.linkSummary:m.replacing ? (m.missing.isEmpty ? "切换到新主题，保留旧主题的文件和编辑。":"会收起旧主题的"+m.missing+"效果。"):"没选的项目保持原样。")
                             if !m.note.isEmpty {
                                 Text(m.note).foregroundStyle(.orange)
                             }else if m.selected.contains("lock") && LockGallery.supported{
@@ -714,7 +793,7 @@ struct Content:View{
                             }
                             Spacer()
                             Button{m.apply()}label:{
-                                Text(m.selected.isEmpty ? "请选择组件":"应用所选  ·  \(m.selected.count)").font(.system(size:14,weight:.semibold)).frame(minWidth:133,minHeight:38)
+                                Text(m.selected.isEmpty ? "请选择组件":m.linking ? "联动换装  ·  \(m.selected.count)":"应用所选  ·  \(m.selected.count)").font(.system(size:14,weight:.semibold)).frame(minWidth:133,minHeight:38)
                                 .foregroundStyle(m.selected.isEmpty ? Color.secondary:ink).background(m.selected.isEmpty ? .white.opacity(0.07):accent,in:RoundedRectangle(cornerRadius:11))
                             }.buttonStyle(.plain).disabled(m.selected.isEmpty || !plan.permits(m.selected))
                         }

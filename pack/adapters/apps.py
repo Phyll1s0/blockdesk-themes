@@ -87,6 +87,29 @@ def _latest(entries):
             current.setdefault(key,change['after'])
     return current
 
+def managed():
+    """Only still-installed, locally managed colors can follow a new import."""
+    import lifecycle
+    current=_latest([(d,s) for d,s in lifecycle._journals() if s['key']=='apps'])
+    targets=[]
+    look=None
+    for row in templates.inventory():
+        key=row['key']
+        if key not in current or not row['installed']:continue
+        spec=current[key]
+        files=[_read(p) for p in _paths(key)]
+        if key in templates.EDITORS:
+            if not editor.present(files[0]):continue
+            editor.detach(files[0],spec)
+            if look is None:look=spec['look']
+        elif not any(buf is not None for buf in files):
+            continue
+        else:
+            need(files==templates.render(key,spec),row['name']+' · '+CHANGED)
+        targets.append(key)
+    return targets,look
+
+
 def _spec(data,key):
     role=templates.CATALOG[key][2]
     return {'format':palette.FORMAT,**{k:palette.resolve(data,k,role) for k in palette.LOOKS}}

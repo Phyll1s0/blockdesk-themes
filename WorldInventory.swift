@@ -72,8 +72,9 @@ final class WorldInventory {
     var favorites:[LakeApp] { favoritesIDs.compactMap { id in apps.first { $0.id == id } } }
     var preferenceKey:String { "Inventory.Favorites."+themeID }
     private var sceneKey:String { "Inventory.OpenScene."+themeID }
+    private var sceneDefault=false
     var opensScene:Bool {
-        get { defaults.bool(forKey:sceneKey) }
+        get { (defaults.object(forKey:sceneKey) as? Bool) ?? sceneDefault }
         set {
             guard !themeID.isEmpty else{return}
             defaults.set(newValue,forKey:sceneKey)
@@ -128,7 +129,20 @@ final class WorldInventory {
         text.folding(options:[.widthInsensitive,.diacriticInsensitive,.caseInsensitive],locale:Locale(identifier:"en_US_POSIX"))
             .lowercased().filter { !$0.isWhitespace }
     }
-    func update(_ list:[LakeApp],theme:String) {
+    /// Adopt only the local wheel and its sort order on a *first* activation.
+    /// Never carry over screen overlays or any other host privileges.
+    func seedWheel(from previous:String, to next:String) {
+        guard previous != next,!previous.isEmpty,!next.isEmpty else{return}
+        let key="Inventory.Favorites."
+        guard defaults.object(forKey:key+next)==nil,
+              let slots=defaults.stringArray(forKey:key+previous),slots.count<=Self.slots else{return}
+        defaults.set(slots,forKey:key+next)
+        let sort="Inventory.Order."
+        if defaults.object(forKey:sort+next)==nil,let order=defaults.string(forKey:sort+previous),
+           WorldOrder(rawValue:order) != nil {defaults.set(order,forKey:sort+next)}
+    }
+    func update(_ list:[LakeApp],theme:String,start:String?=nil) {
+        sceneDefault=start=="scene"
         var seen=Set<String>()
         let unique = list.filter{!$0.id.isEmpty && seen.insert($0.id).inserted}
         let rank = Dictionary(uniqueKeysWithValues:unique.map { app in

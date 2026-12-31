@@ -24,7 +24,47 @@ def selected(m,only):
     need(only and set(only)<=set(m['components']) and len(only)==len(set(only)),'选择中有重复项或包内没有的组件')
     return [k for k in NAMES if k in only]
 def fingerprint(m):return hashlib.sha256(dump(m)).hexdigest()
-def plan(m,root,keys,thumbs=None,*,scope=None,native=False,targets=None,look="dark"):
+
+# Only the local user can choose this scope. A portable preset cannot
+# change login items, grant permissions, or specify application targets.
+WORKSPACE=frozenset(('desktop','bars','finder','terminal','apps'))
+RESTORABLE=frozenset(('finder','terminal','apps'))
+
+def workspace_options(m):
+    available=set(m['components']) & WORKSPACE
+    need('desktop' in available,'这套主题没有桌面，请单独选择组件。')
+    targets,look=apps.managed() if 'apps' in available else ([],None)
+    if not targets:available.discard('apps')
+    setup=worldpack.public(m).get('setup')
+    return dict(recommended=bool(setup),start=setup['start'] if setup else None,
+                selected=selected(m,list(available)),targets=targets,look=look)
+
+def workspace_scope(keys,targets=(),*,preview):
+    import lifecycle
+    # Clear only matching managed files. The system wallpaper, gate, saver,
+    # login and individually selected files are out of scope.
+    omitted=(RESTORABLE-set(keys))|{'apps'}
+    return lifecycle.suspend(limit=omitted,preview=preview,keep_apps=targets or ())
+
+def workspace_preset(m):
+    """List actual pending restores for the import sheet, without writing."""
+    preset=workspace_options(m)
+    report=workspace_scope(preset['selected'],preset['targets'],preview=True)
+    need(report['complete'],' '.join(report['problems']))
+    preset['restoring']=[c['key'] for c in report['checks'] if c['state']=='pending']
+    return preset
+
+def workspace_plan(m,root,keys,targets,look):
+    need('desktop' in keys and set(keys)<=WORKSPACE,'请选择桌面和支持联动的外观。')
+    result=plan(m,root,keys,targets=targets or None,look=look,workspace=True)
+    restore=workspace_scope(keys,targets,preview=True)
+    if not restore['problems'] and all(c['state']=='clear' for c in restore['checks']):
+        restore['message']='没有要收起的旧效果。'
+    restore['chrome']=False
+    result.update(workspace=True,replace=False,selected=keys,targets=targets or [],look=look,restore=restore)
+    return result
+
+def plan(m,root,keys,thumbs=None,*,scope=None,native=False,targets=None,look="dark",workspace=False):
     rows=[]
     if thumbs:thumbs.mkdir(mode=0o700,parents=True,exist_ok=True)
     for k in keys:
@@ -35,7 +75,7 @@ def plan(m,root,keys,thumbs=None,*,scope=None,native=False,targets=None,look="da
             elif k=='items':
                 result=items.plan(path,scope)
             elif k=='bars':
-                result=bars.plan(path,desktop_file=root/FILES['desktop'] if 'desktop' in keys else None)
+                result=bars.plan(path,desktop_file=root/FILES['desktop'] if 'desktop' in keys else None,workspace=workspace)
             elif k=='entry':
                 result=entry.plan(path,m['components'][k],thumbs/'entry.png' if thumbs else None)
             elif k=='lock' and m['components'][k]:
@@ -57,7 +97,7 @@ def plan(m,root,keys,thumbs=None,*,scope=None,native=False,targets=None,look="da
             row.update(bars.preview(path,thumbs))
             row.update({key:result[key] for key in ('activeDesktop','barTarget') if key in result})
             row['size']+=sum(v['bytes'] for rel,v in m['files'].items() if rel.startswith('desktop/bar-'))
-            if row['barSlots'] and row['status']=='ready':
+            if not workspace and row['barSlots'] and row['status']=='ready':
                 row['detail']='这套主题自带 '+str(len(row['barSlots']))+' 张上下栏图案。只应用包内提供的图层，其他图案保留。'
         if k=='entry':
             row.update({name:result[name] for name in ('needsDesktop','onLogin','needsLogin') if name in result})
@@ -106,9 +146,31 @@ def plan(m,root,keys,thumbs=None,*,scope=None,native=False,targets=None,look="da
                     night=thumbs/'desktop-night.png'
                     with night.open('xb') as f:f.write(base64.b64decode(obj['nightPng'],validate=True))
                     row['gallery']=[str(p),str(night)]
+        if thumbs and k=='desktop' and worldpack.WORLD in m:
+            world=m[worldpack.WORLD]
+            v4=worldpack.v4
+            gallery=[]
+            for phase in v4.PHASES:
+                scene=v4.resolve_component(world,'desktop',phase) or {}
+                ref=scene.get('assets',{}).get('background')
+                if ref:
+                    dest=thumbs/('scene-'+phase+'.png')
+                    with (root/worldpack.OUTER/ref).open('rb') as src,dest.open('xb') as out:
+                        shutil.copyfileobj(src,out,1024*1024)
+                    gallery.append(str(dest))
+                else:
+                    duo=row.get('gallery') or []
+                    gallery.append(duo[1] if len(duo)==2 and phase in ('dusk','night') else row.get('image'))
+            if all(gallery) and len(set(gallery))>1:
+                row.update(gallery=gallery,phaseIndex=v4.PHASES.index(v4.phase_at(world,time.strftime('%H:%M'))))
         rows.append(row)
     info=worldpack.public(m)
     plan=dict(format=info.get('format','scene.pack/1'),name=info['name'],version=info['version'],id=info['id'],author=info.get('author',''),license=info.get('license',''),digest=fingerprint(m),rows=rows)
+    if workspace and 'bars' not in keys and any('bars' in r['keys'] for r in history()):
+        # Two editions can share a desktop ID. A package without bars must
+        # not inherit previously imported artwork for that same desktop.
+        cleanup=bars.plan(None,desktop_file=root/FILES['desktop'],workspace=True)
+        if cleanup['status']=='ready':plan['clearBars']=cleanup['barTarget']
     if worldpack.WORLD in m:
         plan['roles']=worldpack.support(m)
         if thumbs and 'desktop' in keys:
@@ -197,7 +259,10 @@ def undo(token):
         restored=[key for step in r['steps'] if step['key']=='apps'
                   for key in step.get('receipt',{}).get('changes',{})]
         return dict(message=' '.join(notes) or '无需撤销',transaction=token,restoredTargets=restored)
-def apply(m,root,keys,expected=None,*,scope=None,expected_desktop=None,native=False,remember=None,replace=False,snapshot=None,targets=None,look="dark",quick=False):
+def apply(m,root,keys,expected=None,*,scope=None,expected_desktop=None,native=False,remember=None,replace=False,snapshot=None,targets=None,look="dark",quick=False,workspace=False,follow=False,allow_restore=True):
+    if workspace:
+        need(not (native or replace or quick or scope) and 'desktop' in keys and set(keys)<=WORKSPACE,
+             '联动换装只支持桌面、上下栏、访达、终端和应用配色。')
     if quick:
         need(expected and remember and not replace and 'desktop' in keys and set(keys)<={'desktop','bars'},
              '图鉴只能切换已预览的景匣桌面和主题栏。')
@@ -208,7 +273,7 @@ def apply(m,root,keys,expected=None,*,scope=None,expected_desktop=None,native=Fa
         targets=appfiles.validate_targets(targets,look)
     else:
         need(not targets,'请同时选择 apps 和要适配的应用。')
-    if remember or replace or targets or set(keys)&{'entry','items','bars'}:
+    if remember or replace or workspace or targets or set(keys)&{'entry','items','bars'}:
         import library,uninstall
         uninstall._safe_state()
         keys=selected(m,keys)
@@ -216,22 +281,42 @@ def apply(m,root,keys,expected=None,*,scope=None,expected_desktop=None,native=Fa
     with exclusive():
         if snapshot is not None:
             need(library.card(fingerprint(m))==snapshot,'主题选择有变化，请刷新主题库。')
-        rows=plan(m,root,keys,scope=scope,native=native,targets=targets,look=look)['rows']
+        if follow:
+            options=workspace_options(m)
+            need(workspace and keys==options['selected'] and (targets or [])==options['targets']
+                 and look==(options['look'] or 'dark'),'本机接入的应用发生了变化，请重新预览。')
+        preview=plan(m,root,keys,scope=scope,native=native,targets=targets,look=look,workspace=workspace)
+        rows=preview['rows']
         invalid=[x['name']+' · '+x['detail'] for x in rows if x['status'] not in ('ready','same')]
         need(not invalid,' '.join(invalid))
         bar_target=next((r.get('barTarget') for r in rows if r['key']=='bars'),None)
         if expected_desktop is not None:
             need(bar_target and bar_target==expected_desktop,'桌面在预览后发生变化，未应用图案。请重新预览。')
         want=[x['key'] for x in rows if x['status']=='ready']
+        if preview.get('clearBars'):
+            bar_target=preview['clearBars']
+            want.insert(1 if 'desktop' in want else 0,'bars')
         if 'lock' in want and not native and MODULES['lock'] is not saver:
             need(sys.stdin.isatty(),'需要在本机终端确认锁屏缓存授权。')
+        if workspace:
+            preflight=workspace_scope(keys,targets,preview=True)
+            need(preflight['complete'],'暂停切换，原外观未动。'+' '.join(preflight['problems']))
+            need(allow_restore or all(c['state']=='clear' for c in preflight['checks']),
+                 '需收起的旧效果有变化。请重新预览后确认。')
         if remember:key=library.keep(remember,m,root)
         clips=[(worldpack.public(m)['name'],root/member(m['components'],'lock'))] if native and 'lock' in want else None
-        result=(_transaction(m,root,want,clips,scope=scope,bar_target=bar_target,targets=targets,look=look) if want else
+        result=(_transaction(m,root,want,clips,scope=scope,bar_target=bar_target,targets=targets,look=look,
+                             workspace=workspace,clear_bars=bool(preview.get('clearBars'))) if want else
                 dict(message='所选组件已就位，没有写入或申请权限。',changed=[],rows=rows))
         # Never stop the previous theme before the new, complete selection
         # passes preflight and its adapters have committed successfully.
         issues=[]
+        if workspace:
+            result['workspace']=True
+            if any(c['state']=='pending' for c in preflight['checks']):
+                report=workspace_scope(keys,targets,preview=False)
+                issues.extend(report['problems'])
+                result['cleared']=[c['name'] for c in report['checks'] if c['state']=='changed']
         if replace:
             import lifecycle
             omitted={'finder','terminal','lock'}-set(keys)
@@ -245,7 +330,8 @@ def apply(m,root,keys,expected=None,*,scope=None,expected_desktop=None,native=Fa
         if remember:
             try:
                 # A file list never becomes a standing authorization.
-                if set(keys)-{'items'} and not (quick and library.card(key)['selected']):library.remember(key,[k for k in keys if k!='items'],replace,native,targets,look)
+                if not issues and set(keys)-{'items'} and not (quick and library.card(key)['selected']):
+                    library.remember(key,[k for k in keys if k!='items'],replace,native,targets,look,workspace=workspace)
                 result['saved']=key
             except Exception as e:
                 issues.append('选择未记住，请重新预览。'+str(e))
@@ -256,12 +342,14 @@ def apply(m,root,keys,expected=None,*,scope=None,expected_desktop=None,native=Fa
                 result.update(chromeKey=Path(folders[0]).name,name=worldpack.public(m)['name'])
         if targets:
             result['targets']=targets
-        if replace or remember:
+        if replace or remember or workspace:
             result['complete']=not issues
             result['problems']=issues
             result['message']='已应用「'+worldpack.public(m)['name']+'」的'+'、'.join(r['name'] for r in rows)+'。'
             if result.get('cleared'):
                 result['message']+='已还原'+'、'.join(result['cleared'])+'。'
+            if workspace:
+                result['message']+='锁屏、屏保、登录项和开门动画保持原样。'
             transition=next((r for r in rows if r['key']=='entry'),{})
             if transition.get('needsDesktop') and 'desktop' not in keys:
                 result['message']+='解锁动画将在景匣桌面运行时播放。'
@@ -270,6 +358,9 @@ def apply(m,root,keys,expected=None,*,scope=None,expected_desktop=None,native=Fa
             if 'chrome' in keys:
                 result['message']+='Chrome 需在浏览器中启用。'
             if targets:
+                if workspace:
+                    direct=[appfiles.CATALOG[t][0] for t in targets if t in appfiles.EDITORS]
+                    if direct:result['message']+='已同步'+'、'.join(direct)+'的编辑器配色。'
                 if 'codex' in targets:result['message']+='已生成 Codex 日夜配色，需在景匣连接或手动导入。'
                 if 'google' in targets:result['message']+='Google 搜索首次使用需在 Chrome 加载同步扩展。'
                 if set(targets)-set(appfiles.EDITORS)-{'codex','google','focus'}:
@@ -298,7 +389,7 @@ def select_wallpaper(identifier):
             aerial._switch(identifier)
         return aerial.status()
 
-def _transaction(m,root,want,clips,picked=0,*,scope=None,bar_target=None,targets=None,look="dark"):
+def _transaction(m,root,want,clips,picked=0,*,scope=None,bar_target=None,targets=None,look="dark",workspace=False,clear_bars=False):
     token=datetime.datetime.now().strftime('%Y%m%d-%H%M%S-')+secrets.token_hex(5)
     directory=HISTORY/token;directory.mkdir(mode=0o700)
     record=dict(created_ns=time.time_ns(),state='applying',name=worldpack.public(m)['name'],pack=worldpack.public(m)['id'],digest=fingerprint(m),steps=[])
@@ -317,7 +408,7 @@ def _transaction(m,root,want,clips,picked=0,*,scope=None,bar_target=None,targets
             elif k=='desktop' and worldpack.WORLD in m:
                 r=MODULES[k].apply(root/FILES[k],folder,world=root/worldpack.RECIPE)
             elif k=='bars':
-                r=bars.apply(root/FILES[k],folder,target=bar_target)
+                r=bars.apply(None if clear_bars else root/FILES[k],folder,target=bar_target,workspace=workspace)
             elif k=='lock' and clips:
                 r=aerial.apply(clips,folder,picked)
             else:r=MODULES[k].apply(*arguments(k,m,root),folder)

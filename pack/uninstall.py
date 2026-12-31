@@ -293,7 +293,7 @@ def _verify_contents(folder, data):
             if receipt and receipt.get('changed') is not False:
                 bar=engine.bars.record(folder/key,receipt)
                 for field,v in bar['after'].items():
-                    if field.startswith('art.'):
+                    if field.startswith('art.') and v is not None:
                         sha=v.split(':')[1]
                         checked('bars/'+sha+'.png',sha)
         elif key == 'entry':

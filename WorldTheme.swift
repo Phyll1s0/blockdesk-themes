@@ -47,12 +47,13 @@ final class WorldRecipe: Decodable {
         let parts: [String:Part]
     }
     let format, desktopID, id, name: String
+    let start:String?
     let phases: [String:Moment]
     private let images: [String:Data]
     let layout:WorldLayout?
     let palettes:[String:SceneColors]?
     private let cache = NSCache<NSString, NSImage>()
-    private enum CodingKeys: CodingKey { case format, desktopID, id, name, phases, images, layout, palettes }
+    private enum CodingKeys: CodingKey { case format, desktopID, id, name, phases, images, layout, palettes, start }
 
     static func read(_ url: URL, skin: Skin) throws -> WorldRecipe {
         let data = try WorldTheme.data(url, max: 44 * 1024 * 1024)
@@ -60,6 +61,7 @@ final class WorldRecipe: Decodable {
         let starts = WorldPhase.allCases.compactMap { result.phases[$0.rawValue]?.start }
         guard result.format == "scene.world/1", result.desktopID == SceneRevision.key(for:skin),
               result.id.utf8.count == 64, result.id.allSatisfy({ $0.isHexDigit }),
+              result.start == nil || result.start == "scene" || result.start == "inventory",
               result.name.count <= 36, result.phases.count == 4, starts.count == 4,
               starts == Set(starts).sorted(), starts.allSatisfy({ $0.range(of:#"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$"#,options:.regularExpression) != nil }),
               result.images.count <= 64, result.images.values.allSatisfy({ $0.count <= 8 * 1024 * 1024 }) else {

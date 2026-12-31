@@ -44,7 +44,9 @@ extension Model{
         let selected=applying && apps.contains("codex")
         let restore=CodexAppearance.hasBackup && (stopping || action=="undo" && status.restoredTargets?.contains("codex")==true
                     || applying && status.cleared?.contains("应用配色")==true && !selected)
-        if selected && !CodexAppearance.following{links=true}
+        if selected && !CodexAppearance.following{
+            if status.workspace != true{links=true}
+        }
         else if selected || restore {
             do{
                 let pair=try await LocalConnection.read("codex")

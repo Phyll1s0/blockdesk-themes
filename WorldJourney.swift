@@ -239,7 +239,7 @@ extension WorldCanvas {
                 edgeControls(fixed)
                 fixed(.wheel,.init(x:r-117*k,y:b-117*k,width:117*k,height:117*k),"快捷轮盘  Tab")
                 if canApply && !applied && theme.file != nil && theme.supported {
-                    fixed(.apply,.init(x:541,y:bottom-53,width:198,height:48),"应用到桌面和 Dock")
+                    fixed(.apply,.init(x:541,y:bottom-53,width:198,height:48),switchTitle)
                 }else if canUndo {
                     fixed(.undo,.init(x:541,y:bottom-53,width:198,height:48),"撤销切换")
                 }

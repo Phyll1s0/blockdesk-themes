@@ -138,9 +138,12 @@ struct WorldPaint {
     }
     private func drawNotices(_ view:WorldCanvas,rect:NSRect) {
         if !view.notice.isEmpty {
-            let notice=view.surface == .wheel ? NSRect(x:400,y:33,width:480,height:40):NSRect(x:306,y:110,width:668,height:46)
-            box(notice,glass,edge.withAlphaComponent(0.64),round:22)
-            label(view.notice,notice.insetBy(dx:16,dy:0),16,text)
+            let wheel=view.surface == .wheel
+            let needed=ceil((view.notice as NSString).size(withAttributes:[.font:font(15)]).width)+38
+            let width=min(wheel ? 480:668,max(122,needed))
+            let notice=NSRect(x:640-width/2,y:wheel ? 33:110,width:width,height:38)
+            box(notice,glass,edge.withAlphaComponent(0.64),round:19)
+            label(view.notice,notice.insetBy(dx:16,dy:0),15,text)
         }
         if !view.busy.isEmpty {
             base.withAlphaComponent(0.54).setFill();rect.fill()
@@ -390,7 +393,7 @@ extension WorldPaint {
             box(r,hot ? text:glass.withAlphaComponent(0.85),edge.withAlphaComponent(0.69),round:22)
             let color=hot ? glass:text
             symbol(change ? "display":"arrow.uturn.backward",.init(x:r.minX+14,y:r.minY,width:25,height:r.height),15,color)
-            label(change ? "应用到桌面":"撤销切换",.init(x:r.minX+36,y:r.minY,width:r.width-48,height:r.height),16,color,.semibold)
+            label(change ? view.switchTitle:"撤销切换",.init(x:r.minX+36,y:r.minY,width:r.width-48,height:r.height),16,color,.semibold)
         }else{
             let title=view.applied ? "当前桌面":theme.supported ? "仅在图鉴中":"仅可预览"
             label(title,.init(x:916,y:701,width:177,height:46),16,muted)

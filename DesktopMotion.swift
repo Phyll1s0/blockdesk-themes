@@ -51,6 +51,7 @@ enum DesktopMotion: String {
         var sample="none"
         var tuning=Tuning()
         var themeID=""
+        var worldID:String?
         var revision="default"
         var hotspotCount=0
         var dockSize=0

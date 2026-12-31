@@ -61,6 +61,10 @@ def card(key):
     need(type(stored['replace']) is bool and type(stored['native']) is bool, ERROR)
     if stored['replace']:
         need('desktop' in items,ERROR)
+    workspace=stored.get('workspace',False)
+    need(type(workspace) is bool,ERROR)
+    if workspace:
+        need(not stored['replace'] and not stored['native'] and 'desktop' in items and set(items)<=engine.WORKSPACE,ERROR)
     targets,look=stored.get('targets',[]),stored.get('look','dark')
     if 'apps' in items:
         need(appfiles.validate_targets(targets,look)==targets,ERROR)
@@ -75,7 +79,7 @@ def card(key):
     need(isinstance(swatches,list) and len(swatches) in (0,5) and
          all(isinstance(x,str) and re.fullmatch(r'#[0-9a-fA-F]{6}',x) for x in swatches),ERROR)
     info=worldpack.public(m)
-    return dict(key=key,targets=targets,look=look,name=info['name'],version=info['version'],author=info.get('author',''),
+    return dict(key=key,workspace=workspace,targets=targets,look=look,name=info['name'],version=info['version'],author=info.get('author',''),
                 swatches=swatches,videoSeconds=stored.get('videoSeconds') if type(stored.get('videoSeconds')) in (float,int) and 0<stored.get('videoSeconds')<=600 else None,
                 components=[k for k in NAMES if k in m['components']],selected=items,
                 replace=stored['replace'],native=stored['native'],updated=stored['updated'],
@@ -178,13 +182,15 @@ def keep(source,m,unpacked):
     return key
 
 
-def remember(key,selected,replace,native,targets=None,look='dark'):
+def remember(key,selected,replace,native,targets=None,look='dark',*,workspace=False):
     card(key)
     target=path(key)/META
     stored=uninstall._read(target)
     if 'apps' in selected:targets=appfiles.validate_targets(targets,look)
-    stored.update(selected=engine.selected(stored['manifest'],selected),replace=replace,targets=targets or [],look=look,
-                  native=native and 'lock' in selected,updated=time.time_ns())
+    desired=dict(selected=engine.selected(stored['manifest'],selected),replace=replace,targets=targets or [],look=look,
+                 native=native and 'lock' in selected,workspace=workspace)
+    if all(stored.get(k)==v for k,v in desired.items()):return
+    stored.update(desired,updated=time.time_ns())
     engine.save(target,stored)
 
 
@@ -227,7 +233,10 @@ def switch(key,expected=None,preview=False):
         m=read(src,folder)
         need(key==engine.fingerprint(m),ERROR)
         if preview:
+            if item['workspace']:
+                return engine.workspace_plan(m,folder,keys,item['targets'],item['look'])
             plan=engine.plan(m,folder,keys,native=item['native'],targets=item['targets'] or None,look=item['look'])
             return dict(**plan,selected=keys,replace=item['replace'])
         return engine.apply(m,folder,keys,key,native=item['native'],remember=src,
-                            replace=item['replace'],snapshot=item,targets=item['targets'] or None,look=item['look'])
+                            replace=item['replace'],snapshot=item,targets=item['targets'] or None,look=item['look'],
+                            workspace=item['workspace'])

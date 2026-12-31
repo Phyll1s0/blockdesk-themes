@@ -197,9 +197,17 @@ struct Store {
         try check(before[settings]==nil || before[settings] is Profiles,
                   "当前终端设置无法识别，未做改动。")
         let ids=selectors.map{before[$0] as? String ?? before[selectors[0]] as? String ?? "Basic"}
+        // Pausing an originally empty Terminal store unsets the selectors,
+        // but preserves the user's reusable profiles. The implicit Basic
+        // selector still means the system template, even in a nonempty store.
+        var sources=profiles
+        if profiles["Basic"]==nil && ids.contains("Basic") &&
+            (profiles.isEmpty || (before[selectors[0]]==nil && before[selectors[1]]==nil)) {
+            let fallback=URL(fileURLWithPath:"/System/Applications/Utilities/Terminal.app/Contents/Resources/Initial Settings/Basic.terminal")
+            sources["Basic"]=try loadPlist(fallback)
+        }
         for (key,id) in zip(selectors,ids) {
-            try check((before[key]==nil || before[key] is String) &&
-                      (profiles[id] != nil || (id == "Basic" && profiles.isEmpty)),
+            try check((before[key]==nil || before[key] is String) && sources[id] != nil,
                       "当前终端配置缺失，请先在终端中确认默认和启动配置。")
         }
         if ids.allSatisfy({style.matches(profiles[$0] ?? [:])}) {
@@ -208,7 +216,7 @@ struct Store {
         guard let backup else {
             return ["status":"ready","detail":"为默认和启动窗口选择或创建独立配置，保留字体、命令及现有会话。"]
         }
-        let previous=try reusable(style,candidates,ids:ids,profiles:profiles)
+        let previous=try reusable(style,candidates,ids:ids,profiles:sources)
         let folder=backup.appendingPathComponent("terminal",isDirectory:true)
         try fm.createDirectory(at:backup,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
         try check(!fm.fileExists(atPath:folder.path),"此操作已有终端备份，不能覆盖。")
@@ -228,8 +236,7 @@ struct Store {
             if aliases[id]==nil {
                 let name="景匣 · "+String(token.prefix(8))+(aliases.isEmpty ? "" : " · 启动")
                 try check(updated[name]==nil,"终端中已有同名配置，未覆盖。")
-                let fallback=URL(fileURLWithPath:"/System/Applications/Utilities/Terminal.app/Contents/Resources/Initial Settings/Basic.terminal")
-                let base=try profiles[id] ?? loadPlist(fallback)
+                guard let base=sources[id] else{throw Failure("终端原配置缺失。")}
                 let profile=try style.makeProfile(base,name:name,image:image)
                 updated[name]=profile
                 aliases[id]=name
@@ -418,9 +425,14 @@ func selftest(_ image:String,_ parent:String) throws {
               keptProfiles[active]?["rowCount"] as? Int==41 && keptProfiles.count==3,"User edit lost")
     try encode([:]).write(to:prefs)
     let three=root.appendingPathComponent("third")
-    _ = try store.prepare(style,backup:three)
+    let clean=try store.prepare(style,backup:three)
     let initial=try store.read()
     try check((initial[settings] as? Profiles)?.count==1,"Initialization failed")
+    let cleanID=clean["token"] as! String
+    _=try store.pause([(three,cleanID)],dryRun:false)
+    let resume=root.appendingPathComponent("resume")
+    let restored=try store.prepare(style,backup:resume,candidates:[(three,cleanID)])
+    try check(try restored["reused"] as? Bool==true && same(store.read(),initial),"Resume implicit Basic")
     _ = try store.restore(three,token:"")
     try check((try store.read()).isEmpty,"Empty defaults not restored")
     respond(["status":"passed","detail":"fixture-only plan, import, bookmark, A/B/A reuse, conflict, pause, restore"])

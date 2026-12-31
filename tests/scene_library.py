@@ -57,6 +57,88 @@ class ShelfFixture(unittest.TestCase):
     def activate(self,src,*keys):
         return self.cli('apply',src,'--remember','--only',*keys)['saved']
 
+    def test_workspace_import_switch_and_idempotent_reapply(self):
+        a=self.cli('wear',self.a,'--dry-run')
+        self.assertEqual(a['selected'],['desktop','finder','terminal'])
+        self.assertTrue(a['workspace'])
+        self.assertEqual(a['targets'],[])
+        self.assertFalse(self.state.exists())
+        self.assertFalse(library.root().exists())
+        first=self.cli('wear',self.a,'--expect',a['digest'])
+        key=first['saved']
+        self.assertTrue(library.card(key)['workspace'])
+        self.assertFalse(library.card(key)['replace'])
+        before={k:v.value for k,v in self.adapters.items()}
+        second=self.cli('wear',self.b)
+        self.assertTrue(second['complete'])
+        self.assertNotEqual(before,{k:v.value for k,v in self.adapters.items()})
+        card=library.card(key)
+        dry=self.cli('switch',key,'--dry-run')
+        self.assertTrue(dry['workspace'])
+        self.assertEqual(dry['selected'],card['selected'])
+        self.assertEqual({c['key'] for c in dry['restore']['checks']},{'apps'})
+        self.cli('switch',key,'--revision',card['updated'])
+        self.assertEqual({k:v.value for k,v in self.adapters.items()},before)
+        self.assertEqual(library.card(key),card)
+        self.assertEqual(len(engine.history()),3)
+        self.assertEqual(self.cli('switch',key)['changed'],[])
+        self.assertEqual(len(engine.history()),3)
+
+    def test_import_sheet_checks_real_restores_and_detects_later_changes(self):
+        # The new package omits Terminal. Nothing to remove on a fresh Mac.
+        fresh=self.cli('plan',self.c)['preset']
+        self.assertEqual(fresh['restoring'],[])
+        self.assertFalse(self.state.exists())
+        with patch.object(lifecycle,'_terminal',return_value=True) as pause:
+            self.assertEqual(self.cli('plan',self.c)['preset']['restoring'],['terminal'])
+            with self.assertRaisesRegex(ValueError,'旧效果有变化'):
+                self.cli('apply',self.c,'--workspace','--follow-managed','--remember',
+                         '--only',*fresh['selected'])
+            self.assertTrue(all(call.args[0] is True for call in pause.call_args_list))
+            self.assertFalse(any(op=='apply' for op,_ in self.events))
+            self.assertFalse(library.root().exists())
+        # An explicitly confirmed change still supports this omission.
+        ok=self.cli('apply',self.c,'--workspace','--remember','--only',*fresh['selected'])
+        self.assertTrue(ok['complete'])
+
+    def test_workspace_cleanup_only_after_successful_preflight(self):
+        self.cli('wear',self.a)
+        self.events.clear()
+        with patch.object(lifecycle,'_terminal',side_effect=ValueError('manual change')):
+            with self.assertRaisesRegex(ValueError,'manual change'):
+                self.cli('wear',self.c)
+            self.assertFalse(any(op=='apply' for op,_ in self.events))
+        self.assertEqual(len(library.listing()['themes']),1)
+        with patch.object(lifecycle,'_terminal',return_value=True) as stop:
+            result=self.cli('wear',self.c)
+            self.assertEqual([call.args[0] for call in stop.call_args_list],[True,False])
+            self.assertEqual(result['cleared'],['终端配置'])
+        self.assertTrue(result['complete'])
+
+    def test_workspace_block_cross_scope_and_tampered_card(self):
+        for args in [('--only','finder'),('--only','desktop','--native-lock')]:
+            with self.assertRaisesRegex(ValueError,'联动'):
+                self.cli('apply',self.a,'--workspace',*args)
+        key=self.cli('wear',self.a)['saved']
+        meta=library.path(key)/library.META
+        original=uninstall._read(meta)
+        for fields in [dict(workspace='true'),dict(replace=True),dict(native=True),dict(selected=['finder'])]:
+            engine.save(meta,dict(original,**fields))
+            with self.assertRaises(ValueError):
+                self.cli('switch',key)
+        engine.save(meta,original)
+        self.assertFalse(library.listing()['skipped'])
+
+    def test_workspace_changed_while_switching_preserves_old_state(self):
+        first=self.cli('wear',self.a)
+        before={k:v.value for k,v in self.adapters.items()}
+        self.adapters['terminal'].fail=True
+        with self.assertRaisesRegex(ValueError,'已撤销'):
+            self.cli('wear',self.b)
+        self.assertEqual({k:v.value for k,v in self.adapters.items()},before)
+        self.assertEqual(library.card(first['saved'])['selected'],['desktop','finder','terminal'])
+        self.assertEqual(len(engine.history()),1)
+
     def test_preview_and_shelf_are_separate(self):
         plan=self.cli('plan',self.a)
         self.assertFalse(library.root().exists())
@@ -276,6 +358,21 @@ class Pause(unittest.TestCase):
         (original/'terminal/terminal/Restore.plist').write_bytes(plistlib.dumps(dict(token='invalid')))
         self.assertRaises(ValueError,lifecycle.terminal.apply,image,{},pending/'terminal')
         self.assertEqual(self.term.call_count,1)
+
+    def test_pause_workspace_never_touches_authentication_or_saver(self):
+        before=(self.login,self.gate,self.inventory)
+        preview=lifecycle.off(True,workspace=True)
+        self.assertEqual({row['key'] for row in preview['checks']},{'desktop','finder','terminal','apps'})
+        self.assertTrue(preview['complete'])
+        self.assertEqual((self.host,self.finder),('running',True))
+        result=lifecycle.off(workspace=True)
+        self.assertTrue(result['workspace'] and result['complete'])
+        self.assertEqual((self.host,self.finder),('stopped',False))
+        self.assertTrue(all(row['state']=='clear' for row in lifecycle.off(workspace=True)['checks']))
+        self.assertEqual(before,(self.login,self.gate,self.inventory))
+        self.assertNotIn('--login-set',self.calls)
+        self.assertNotIn('--gate-off',self.calls)
+        self.assertNotIn('--inventory-arrival',self.calls)
 
     def test_off_dry_run_and_repeat(self):
         result=lifecycle.off(True)

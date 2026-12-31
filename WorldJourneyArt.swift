@@ -107,32 +107,36 @@ extension WorldPaint {
         (pixel ? path(inset,0):NSBezierPath(ovalIn:inset)).addClip()
         // Project authored locations into a small nautical chart. The same
         // points are drawn over the full-size, uncropped picture in the atlas.
-        let ocean=lakeColor(phase.dark ? 0x1D5679:0x3B95AC)
-        let land=lakeColor(phase.dark ? 0x458580:0x79A784)
-        let shore=lakeColor(phase.dark ? 0xBBC386:0xE6D19D)
-        ocean.setFill();r.fill()
-        for i in 0..<14 {
-            let a=CGFloat(i)*12
-            line(r.minX+a,r.minY,r.minX+a,r.maxY,ivory.withAlphaComponent(0.11),0.6)
-            line(r.minX,r.minY+a,r.maxX,r.minY+a,ivory.withAlphaComponent(0.11),0.6)
-        }
-        func island(_ coords:[(CGFloat,CGFloat)]) {
-            let p=NSBezierPath()
-            for (i,pt) in coords.enumerated() {
-                let v=NSPoint(x:x+pt.0,y:y+pt.1)
-                if i==0{p.move(to:v)}else{p.line(to:v)}
+        if let chart=theme.recipe?.image("launcher","map",phase) {
+            image(chart,inset,cover:true)
+        }else{
+            let ocean=lakeColor(phase.dark ? 0x1D5679:0x3B95AC)
+            let land=lakeColor(phase.dark ? 0x458580:0x79A784)
+            let shore=lakeColor(phase.dark ? 0xBBC386:0xE6D19D)
+            ocean.setFill();r.fill()
+            for i in 0..<14 {
+                let a=CGFloat(i)*12
+                line(r.minX+a,r.minY,r.minX+a,r.maxY,ivory.withAlphaComponent(0.11),0.6)
+                line(r.minX,r.minY+a,r.maxX,r.minY+a,ivory.withAlphaComponent(0.11),0.6)
             }
-            p.close()
-            p.lineJoinStyle = .round
-            lakeStroke(p,ivory.withAlphaComponent(0.29),8)
-            lakeStroke(p,shore,3)
-            land.setFill();p.fill()
+            func island(_ coords:[(CGFloat,CGFloat)]) {
+                let p=NSBezierPath()
+                for (i,pt) in coords.enumerated() {
+                    let v=NSPoint(x:x+pt.0,y:y+pt.1)
+                    if i==0{p.move(to:v)}else{p.line(to:v)}
+                }
+                p.close()
+                p.lineJoinStyle = .round
+                lakeStroke(p,ivory.withAlphaComponent(0.29),8)
+                lakeStroke(p,shore,3)
+                land.setFill();p.fill()
+            }
+            island([(-81,-86),(33,-86),(25,-58),(15,-59),(12,-49),(-3,-41),(-8,-29),(-21,-28),(-18,-17),(-28,-9),(-32,4),(-44,6),(-50,-5),(-59,6),(-81,10)])
+            island([(81,-57),(57,-53),(54,-28),(38,-23),(41,-13),(23,-3),(23,7),(7,15),(8,26),(-8,28),(-18,41),(-29,39),(-34,57),(-20,82),(81,82)])
+            island([(-81,20),(-53,15),(-44,24),(-50,36),(-35,47),(-44,64),(-81,80)])
+            line(x-46,y-27,x+22,y+21,shore,4.8)
+            line(x-46,y-27,x+22,y+21,ink,2.1)
         }
-        island([(-81,-86),(33,-86),(25,-58),(15,-59),(12,-49),(-3,-41),(-8,-29),(-21,-28),(-18,-17),(-28,-9),(-32,4),(-44,6),(-50,-5),(-59,6),(-81,10)])
-        island([(81,-57),(57,-53),(54,-28),(38,-23),(41,-13),(23,-3),(23,7),(7,15),(8,26),(-8,28),(-18,41),(-29,39),(-34,57),(-20,82),(81,82)])
-        island([(-81,20),(-53,15),(-44,24),(-50,36),(-35,47),(-44,64),(-81,80)])
-        line(x-46,y-27,x+22,y+21,shore,4.8)
-        line(x-46,y-27,x+22,y+21,ink,2.1)
         let scene=view.journey.imageFrame
         for (i,point) in view.journey.landmarks.enumerated(){
             let dx=(point.target.midX-scene.midX)/scene.width
@@ -256,7 +260,7 @@ extension WorldPaint {
                 let key:WorldHit=apply.isEmpty ? .undo:.apply
                 let button=view.hudPosition(key)
                 box(button,view.highlighted==key ? brass:ivory,skyInk.withAlphaComponent(0.67),round:24)
-                label(key == .apply ? "应用到桌面":"撤销切换",button,17,skyInk,.bold)
+                label(key == .apply ? view.switchTitle:"撤销切换",button,17,skyInk,.bold)
             }
         }
     }

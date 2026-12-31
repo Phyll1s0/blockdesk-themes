@@ -28,13 +28,14 @@ struct BarSample:View {
     let source:String?
     let images:[String:String]
     let night:Bool
+    var imagePath:String?=nil
     var inspecting:String?=nil
     var extraApps:Int=0
     @ViewState private var background:Skin?
     var body:some View{
         ZStack{
             LinearGradient(colors:[Color(red:0.09,green:0.20,blue:0.32),Color(red:0.17,green:0.34,blue:0.42),ink],startPoint:.topTrailing,endPoint:.bottomLeading)
-            if let picture=(night ? background?.nightImage:nil) ?? background?.customImage{
+            if let picture=imagePath.flatMap({NSImage(contentsOfFile:$0)}) ?? (night ? background?.nightImage:nil) ?? background?.customImage{
                 GeometryReader{p in
                     Image(nsImage:picture).resizable().scaledToFill().frame(width:p.size.width,height:p.size.height).clipped()
                 }

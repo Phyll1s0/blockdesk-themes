@@ -88,8 +88,8 @@ def _style(style):
         for value in style["colors"].values():
             require(isinstance(value, str) and (value in ROLES or bool(HEX.fullmatch(value))), "invalid color role or literal")
 
-def _assets(assets):
-    _dict(assets, ASSET_SLOTS, "unsupported asset slots")
+def _assets(assets, launcher):
+    _dict(assets, ASSET_SLOTS | {"map"} if launcher else ASSET_SLOTS, "unsupported asset slots")
     paths = set()
     for path in assets.values():
         require(isinstance(path, str) and bool(ASSET_PATH.fullmatch(path)), "invalid asset reference")
@@ -104,18 +104,18 @@ def phase_schedule(manifest):
     require(values == sorted(set(values)), "phase starts must be strictly increasing")
     return {k: raw[k] for k in PHASES}
 
-def _part(record, *, variant=False):
+def _part(record, *, launcher=False, variant=False):
     _dict(record, {"style", "assets"} if variant else {"style", "assets", "required", "variants"},
           "unsupported component fields")
     if "required" in record:
         require(type(record["required"]) is bool, "component.required must be boolean")
     if "style" in record:
         _style(record["style"])
-    paths = _assets(record.get("assets", {}))
+    paths = _assets(record.get("assets", {}), launcher)
     if "variants" in record:
         _dict(record["variants"], PHASES, "unsupported phase variant")
         for child in record["variants"].values():
-            paths.update(_part(child, variant=True))
+            paths.update(_part(child, launcher=launcher, variant=True))
     return paths
 
 def inventory(manifest, with_files=False):
@@ -123,7 +123,7 @@ def inventory(manifest, with_files=False):
     require(isinstance(manifest, dict), "manifest must be an object")
     if manifest.get("format") == FMT5:
         mandatory.add("ui")
-    _dict(manifest, mandatory | {"author", "license", "phases", "files"}, "unsupported manifest field")
+    _dict(manifest, mandatory | {"author", "license", "phases", "files", "setup"}, "unsupported manifest field")
     require(mandatory <= set(manifest), "missing manifest fields")
     require(manifest["format"] in FORMATS and manifest["base"] == BASE, "not a native SkinPack v4/v5 envelope")
     require(isinstance(manifest["id"], str) and SLUG.fullmatch(manifest["id"]), "invalid package identifier")
@@ -134,9 +134,16 @@ def inventory(manifest, with_files=False):
     components = manifest["components"]
     _dict(components, COMPONENTS, "unknown component; update the engine before importing it")
     require(bool(components), "at least one component must be defined")
+    if "setup" in manifest:
+        # An author can suggest a landing page and the workspace preset.
+        # No installation targets, paths, permissions or executable hooks.
+        setup = manifest["setup"]
+        require("desktop" in components and isinstance(setup, dict)
+                and set(setup) == {"mode", "start"} and setup["mode"] == "workspace"
+                and setup["start"] in ("scene", "inventory"), "invalid workspace setup")
     paths = set()
-    for record in components.values():
-        paths.update(_part(record))
+    for key, record in components.items():
+        paths.update(_part(record, launcher=key == "launcher"))
     if manifest["format"] == FMT5:
         paths.update(layout_schema.validate(manifest["ui"]))
     require(len(paths) <= MAX_ASSETS, "too many referenced assets")
@@ -237,21 +244,22 @@ def _png(path):
     require(ended and bool(parts) and b"IHDR" in seen, "incomplete PNG")
     archive._pixels(data, w, h, parts, palette)
 
-def _legacy(path):
+def _legacy(path, dest=None):
     require(path.stat().st_size < LIMIT_BASE, "legacy package exceeds limit")
     _preflight(path, allow_comment=True)
+    if dest is not None:
+        return archive.read(path, dest)
     with tempfile.TemporaryDirectory(prefix="skinpack-base-") as tmp:
         return archive.read(path, Path(tmp))
 
-def _record(path, name):
+def _verified(path, name, *, base_dir=None):
     require(path.is_file() and not path.is_symlink(), "missing or linked resource")
     size = path.stat().st_size
     require(0 < size <= (LIMIT_BASE if name == BASE else LIMIT_ASSET), "resource exceeds limit")
-    if name == BASE:
-        _legacy(path)
-    else:
+    base = _legacy(path, base_dir) if name == BASE else None
+    if name != BASE:
         _png(path)
-    return {"bytes": size, "sha256": archive.digest(path)}
+    return {"bytes": size, "sha256": archive.digest(path)}, base
 
 def _preflight(path, *, allow_comment=False):
     # Bound central-directory parsing before handing the file to ZipFile.
@@ -306,7 +314,13 @@ def identify(path):
 
 def read(path, root):
     """Strict v4/v5 read, staged before committing into an empty local directory."""
+    return _read(path, root, project_base=False)[0]
+
+
+def _read(path, root, *, project_base):
+    """Optionally retain the already validated base in the private stage."""
     path, root = Path(path), Path(root)
+    base = None
     _preflight(path)
     require(root.is_dir() and not root.is_symlink() and not any(root.iterdir()), "need a new empty directory without symlinks")
     root = root.resolve()
@@ -325,13 +339,21 @@ def read(path, root):
                 require(z.getinfo(name).file_size == item["bytes"], "resource size mismatch: " + name)
                 with z.open(name) as src, target.open("xb") as dst:
                     shutil.copyfileobj(src, dst, MIB)
-                require(_record(target, name) == item, "resource digest mismatch: " + name)
+                inner = stage / ".base" if name == BASE and project_base else None
+                if inner is not None:
+                    inner.mkdir()
+                record, legacy = _verified(target, name, base_dir=inner)
+                if name == BASE:
+                    base = legacy
+                    require("setup" not in manifest or "desktop" in base["components"],
+                            "workspace setup requires a desktop in base.scenepack")
+                require(record == item, "resource digest mismatch: " + name)
             (stage / META).write_bytes(raw)
         require(not any(root.iterdir()), "output changed during validation")
         # All files have been checked. On failure no invalid partial package is exposed.
         for child in stage.iterdir():
             child.rename(root / child.name)
-    return manifest
+    return manifest, base
 
 def validate(path):
     with tempfile.TemporaryDirectory(prefix="skinpack-check-") as tmp:
@@ -364,7 +386,7 @@ def build(manifest, sources, dest):
                         break
                     dst.write(block)
                     remaining -= len(block)
-            data[name] = _record(target, name)
+            data[name], _ = _verified(target, name)
         complete = dict(original, files=data)
         inventory(complete, with_files=True)
         payload = archive.dump(complete)
