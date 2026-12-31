@@ -12,7 +12,13 @@
 
 ## 安装景匣
 
-Mac 版 **1.10.3** 需要 macOS 14 或更新版本、Xcode 命令行工具和 Python 3.9 或更新版本。没有命令行工具时，先运行 `xcode-select --install` 并等安装完成。
+[下载 1.10.3 · Apple 芯片版](https://github.com/Phyll1s0/scene-pack/releases/download/v1.10.3/ScenePack-Mac-arm64.zip) · [创作 Skill](https://github.com/Phyll1s0/scene-pack/releases/download/v1.10.3/scene-pack.zip) · [SHA-256 校验值](https://github.com/Phyll1s0/scene-pack/releases/download/v1.10.3/SHA256SUMS) · [版本说明](https://github.com/Phyll1s0/scene-pack/releases/tag/v1.10.3)
+
+需要 macOS 14 或更新版本。景匣用 `/usr/bin/python3` 读取主题，要求 Python 3.9 或更新版本。如果还没有 Xcode 命令行工具，先运行 `xcode-select --install` 并等安装完成。
+
+解压应用，把 **景匣.app** 拖到「应用程序」后打开。这个版本只有本地签名，未经 Apple 公证。如果系统阻止打开，可以按下面的步骤从源码构建。使用主题无需安装 Skill。想让 Codex 帮你做主题，可以把 Skill 解压后的 `scene-pack` 文件夹放到 `~/.codex/skills/`。
+
+### 从源码安装和升级
 
 ```sh
 git clone --depth 1 --branch main https://github.com/Phyll1s0/scene-pack.git
@@ -23,7 +29,7 @@ bash install.sh
 
 安装脚本把景匣放到「应用程序」，命令行放到 `~/.local/bin`。最后一行打开内置的车站预览。想让 Codex 帮你做主题，安装时用 `bash install.sh --with-skill`。只检查安装位置可以用 `bash install.sh --dry-run`。
 
-升级时退出景匣管理窗口，在原目录运行 `git pull --ff-only`，再执行原安装命令。旧版 1.7.0 无法打开新版主题馆里的四时段场景。
+从源码升级时，先退出景匣管理窗口，在原目录运行 `git pull --ff-only`，再执行原安装命令。旧版 1.7.0 无法打开新版主题馆里的四时段场景。
 
 ## 换一套主题
 
