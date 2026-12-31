@@ -194,6 +194,11 @@ extension WorldCanvas {
         case .menu:menuControls(set)
         case .picker:pickerControls(set)
         case .wheel:
+            if segments {
+                ringControls(set)
+                set(.back,.init(x:area.minX+34,y:area.minY+30,width:58,height:40),"返回  Esc")
+                return
+            }
             if theme.illustrated(at:phase) {
                 journey.prepare(self)
                 edgeControls(set)
@@ -218,7 +223,7 @@ extension WorldCanvas {
             journey.prepare(self)
             var reserved=[NSRect]()
             func fixed(_ h:WorldHit,_ r:NSRect,_ t:String){reserved.append(r);set(h,r,t)}
-            if atlas && theme.illustrated(at:phase){
+            if atlas && (transit || theme.illustrated(at:phase)){
                 chartControls(fixed)
             }else if atlas {
                 fixed(.scene,.init(x:1180,y:39,width:54,height:54),"回到场景  M")
@@ -232,6 +237,8 @@ extension WorldCanvas {
                 for (i,point) in journey.landmarks.enumerated(){
                     fixed(.route(i),.init(x:901,y:180+CGFloat(i)*h,width:316,height:h-2),point.label)
                 }
+            }else if transit{
+                transitControls(fixed)
             }else{
                 let k=hudScale
                 let reserve=desktopLayer ? desktopBottomInset/max(0.01,scale):0
@@ -264,8 +271,10 @@ extension WorldCanvas {
         }
     }
     func hoveredScene(_ point:NSPoint)->WorldHit?{
-        guard surface == .scene || surface == .atlas,scale>0,busy.isEmpty else{return nil}
+        guard scale>0,busy.isEmpty else{return nil}
         let p=NSPoint(x:(point.x-offset.x)/scale,y:(point.y-offset.y)/scale)
+        if surface == .wheel && segments{return Self.sector(p).map{.quick($0)}}
+        guard surface == .scene || surface == .atlas else{return nil}
         guard visibleBoard.contains(p),let i=journey.landmarks.firstIndex(where:{$0.target.contains(p)}),
               liveControls[.landmark(i)] != nil else{return nil}
         return .landmark(i)

@@ -118,12 +118,37 @@ def _part(record, *, launcher=False, variant=False):
             paths.update(_part(child, launcher=launcher, variant=True))
     return paths
 
+# Independent, host-rendered controls. No view names, code, settings or OS
+# shortcuts are loaded from a pack. Omitting a surface uses the old renderer.
+SURFACES = {"scene":"transit", "menu":"broadcast", "inventory":"storage",
+            "rail":"rack", "wheel":"segments"}
+
+
+def interface(value):
+    _dict(value, set(SURFACES) | {"channel", "entry"}, "unsupported interface option")
+    require(bool(set(value) & (set(SURFACES) | {"entry"})), "empty interface")
+    for key, kind in SURFACES.items():
+        if key in value:
+            require(value[key] == kind, "invalid interface." + key)
+    if "channel" in value:
+        require(isinstance(value["channel"], str) and re.fullmatch("[0-9]{2}", value["channel"]),
+                "expected two digits for interface.channel")
+    if "entry" in value:
+        effect = value["entry"]
+        _dict(effect, {"effect", "events", "durationMs"}, "unsupported entry option")
+        events = effect.get("events")
+        require(effect.get("effect") == "tuner" and type(effect.get("durationMs")) is int
+                and 500 <= effect["durationMs"] <= 1800 and isinstance(events, list)
+                and 1 <= len(events) <= 2 and all(e in ("switch", "unlock") for e in events)
+                and len(events) == len(set(events)), "invalid interface.entry")
+
+
 def inventory(manifest, with_files=False):
     mandatory = {"format", "id", "name", "version", "base", "components"}
     require(isinstance(manifest, dict), "manifest must be an object")
     if manifest.get("format") == FMT5:
         mandatory.add("ui")
-    _dict(manifest, mandatory | {"author", "license", "phases", "files", "setup"}, "unsupported manifest field")
+    _dict(manifest, mandatory | {"author", "license", "phases", "files", "setup", "interface"}, "unsupported manifest field")
     require(mandatory <= set(manifest), "missing manifest fields")
     require(manifest["format"] in FORMATS and manifest["base"] == BASE, "not a native SkinPack v4/v5 envelope")
     require(isinstance(manifest["id"], str) and SLUG.fullmatch(manifest["id"]), "invalid package identifier")
@@ -134,6 +159,9 @@ def inventory(manifest, with_files=False):
     components = manifest["components"]
     _dict(components, COMPONENTS, "unknown component; update the engine before importing it")
     require(bool(components), "at least one component must be defined")
+    if "interface" in manifest:
+        require({"desktop","launcher"} <= set(components), "interface requires desktop and launcher")
+        interface(manifest["interface"])
     if "setup" in manifest:
         # An author can suggest a landing page and the workspace preset.
         # No installation targets, paths, permissions or executable hooks.
@@ -187,9 +215,12 @@ def phase_at(manifest, clock):
     return phase
 
 def _png(path):
+    validate_png(path.read_bytes())
+
+
+def validate_png(data):
     # Decode actual pixels within IHDR bounds, only one frame. Reject executable
     # payloads and compressed textual/profile metadata; static pixels only.
-    data = path.read_bytes()
     require(data[:8] == b"\x89PNG\r\n\x1a\n", "invalid PNG signature")
     pos = 8
     parts = []

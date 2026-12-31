@@ -38,6 +38,32 @@ class ChromeExport(unittest.TestCase):
         with self.assertRaises(ValueError):
             chrome.verify_export(self.key)
 
+    def test_blank_favicon_and_visible_management_marks(self):
+        self.export()
+        for part in ('theme','newtab','google-site'):
+            folder=self.folder/part
+            manifest=json.loads((folder/'manifest.json').read_bytes())
+            self.assertEqual(set(manifest['icons']),{'16','32','48','128'})
+            for size,name in manifest['icons'].items():
+                self.assertEqual(struct.unpack('>II',(folder/name).read_bytes()[16:24]),(int(size),int(size)))
+        page=self.folder/'newtab'
+        self.assertIn('href="quiet.png"',(page/'index.html').read_text())
+        self.assertEqual(chrome.verify_export(self.key),self.folder)
+        (page/'quiet.png').write_bytes(png((22,33,44)))
+        self.index.write_bytes(dump(chrome.tree(self.folder)))
+        self.reject()
+
+    def test_unmarked_export_is_still_verifiable_without_rewriting(self):
+        self.key=chrome.identity(self.source,{})
+        chrome.OUT.mkdir(parents=True,exist_ok=True)
+        self.folder=chrome.OUT/self.key
+        chrome._render(self.folder,self.source,{},icons=False)
+        before=chrome.tree(self.folder)
+        self.folder.with_suffix('.json').write_bytes(dump(before))
+        self.assertEqual(chrome.verify_export(self.key),self.folder)
+        self.assertEqual(before,chrome.tree(self.folder))
+        self.assertFalse((self.folder/'newtab/quiet.png').exists())
+
     def test_preserves_gallery_modes_default_and_custom_palettes(self):
         colors = dict(accent='#FEDcab', base='#0a0b0c', ink='#bbaacc', signal='#FF9910', surface='#566677')
         for count in (1, 2, 3):

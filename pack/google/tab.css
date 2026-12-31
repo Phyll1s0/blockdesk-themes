@@ -1,0 +1,57 @@
+* { box-sizing: border-box }
+:root { color-scheme: light dark; --base: Canvas; --ink: CanvasText; --accent: #4578aa; --signal: #89c7c8 }
+[hidden] { display: none !important }
+body {
+  font-family: system-ui, sans-serif;
+  margin: 0;
+  background: radial-gradient(ellipse at 82% 17%, color-mix(in srgb, var(--signal) 24%, transparent), transparent 53%),
+    radial-gradient(ellipse at 10% 90%, color-mix(in srgb,var(--accent) 14%,transparent),transparent 60%),var(--base);
+  color: var(--ink);
+}
+#wall { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover }
+main {
+  padding: clamp(24px, 10vh, 110px) 7vw clamp(20px, 7vh, 90px);
+  min-height: 100svh; position: relative; display: flex; flex-direction: column;
+  align-items: flex-start; gap: clamp(18px, 5vh, 55px);
+}
+[data-scene] main {
+  color: #fff;
+  background: linear-gradient(100deg,#080e1baa 0%,#0e142755 34%,transparent 61%),
+              linear-gradient(0deg,#10142a66,transparent 22%);
+}
+.calendar { text-shadow: 0 2px 14px #060c2126 }
+#clock {
+  font-size: clamp(72px,min(11vw,17vh),186px); font-weight: 550;
+  letter-spacing: -.06em; font-variant-numeric: tabular-nums; line-height: .95;
+}
+[data-scene=illustration] #clock { font-family: 'New York','Baskerville',serif; font-weight: 500; letter-spacing: -.025em }
+#date { margin-top: 14px; font-size: clamp(15px,1.4vw,20px); letter-spacing: .095em; font-weight: 580 }
+form {
+  display: flex; align-items: center; gap: 14px; max-width: 86vw; width: clamp(360px,36vw,550px);
+  padding: 6px 6px 6px 20px; background: color-mix(in srgb,var(--base) 92%,transparent); color: var(--ink);
+  border: 1px solid color-mix(in srgb,var(--ink) 25%,transparent); border-radius: 40px;
+  box-shadow: 0 7px 28px #09101c20; backdrop-filter: blur(16px);
+}
+form:focus-within { outline: 3px solid var(--accent); outline-offset: 3px }
+input { font: inherit; font-size: 16px; flex: 1; min-width: 0; color: inherit; background: transparent; border: none; outline: none }
+input::placeholder { color: inherit; opacity: .72 }
+button {
+  cursor: pointer; background: var(--ink); color: var(--base);
+  display:grid; place-items:center; border: 0; border-radius: 50%; width: 42px; height: 42px;
+}
+button:is(:focus-visible,:hover) { outline: 2px solid var(--accent); outline-offset: 1px }
+.caption { margin-top: auto; font-weight: 650; line-height: 1.4; letter-spacing: .035em; display: flex; align-items: center; gap: 12px }
+#phase { border-radius: 22px; padding: 6px 13px; background: var(--base); color: var(--ink) }
+#name { text-shadow: 0 1px 5px #0008,0 2px 10px #080f2680 }
+[data-scene=transit] #clock {
+  display:block; font-weight: 1000; transform: skewX(-9deg); letter-spacing: -.085em;
+  text-shadow: 2px 3px #121213, 5px 6px #121213;
+}
+[data-scene=transit] #date {
+  width: max-content; padding: 5px 14px; background: var(--accent);
+  transform: skewX(-9deg); color: var(--base); font-weight: 850; text-shadow: none
+}
+[data-scene=transit] form { border: 2px solid #121213; box-shadow: 0 4px #121213 }
+[data-scene=transit] button, [data-scene=transit] #phase { background: var(--accent); color: var(--base) }
+@media (forced-colors:active) { #wall { display:none } [data-scene] main { background: Canvas; color: CanvasText } }
+@media (max-width:560px) { form { width: 100% } input { font-size: 15px } .caption { font-size: 12px } }

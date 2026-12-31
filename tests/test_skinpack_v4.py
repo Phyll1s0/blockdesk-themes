@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/"pack"))
 import skinpack_v4 as v4
 
-BASE = ROOT/"linux/demo/Blockwild-Wayfarer.scenepack"
+BASE = ROOT/"tests/fixtures/Blockwild-Wayfarer.scenepack"
 
 def chunk(tag, data):
     return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag+data))

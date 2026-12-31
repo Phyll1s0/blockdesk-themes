@@ -119,6 +119,8 @@ def plan(path,world=None):
         raise
     if world is not None and version < (0,18,0):
         return dict(status='blocked',detail='这套主题需要景匣 1.8 的应用图鉴。可先在图鉴中体验。')
+    if world is not None and version < (0,20,0) and 'interface' in json.loads(world.read_bytes()):
+        return dict(status='blocked',detail='这套主题指定了独立的界面样式。请先升级到景匣 1.10。')
     same=(ACTIVE.exists() and ACTIVE.read_bytes()==token(path)
           and _world_file()==(digest(world) if world is not None else None))
     if version >= (0,12):
@@ -159,7 +161,8 @@ def apply(path,backup,*,world=None):
     state['after']=snapshot()
     need(state['after'][SLOTS[0]]==state['target'] and state['after'][WORLD]==state['world'],'桌面宿主未保存新主题')
     if info.get('start'):
-        launched=call('--ensure-desktop')
+        enter = changed and world is not None and 'interface' in json.loads(world.read_bytes())
+        launched=call('--ensure-desktop','--enter-world') if enter else call('--ensure-desktop')
         if launched!='running':
             need(re.fullmatch(r'[0-9]+-[0-9]+',launched),'无法确认本次启动的桌面。')
             state.update(launched=launched,detail='已启动景匣桌面。右键桌面空白处可开关「动态桌面」。')

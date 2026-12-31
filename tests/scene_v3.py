@@ -208,6 +208,39 @@ class Portable(PrivateHome):
         with self.assertRaises(ValueError):self.cli('apply',self.out,'--only','items')
         self.assertFalse(engine.history())
 
+    def test_codex_companion_routes_only_committed_targets(self):
+        import companion
+        self.assertFalse(companion.installed())  # Test homes never use the desktop's permission.
+        with patch.object(companion,'invoke',return_value=('verified','两种颜色已核对。')) as send:
+            for cmd in ('apply','wear','switch','use-world'):
+                data={'targets':['vscode','codex'],'message':'已应用。'+companion.SYNCED}
+                companion.project(cmd,data)
+                self.assertEqual(data['codexStatus'],'verified')
+                self.assertNotIn(companion.SYNCED,data['message'])
+                send.assert_called_once_with('apply')
+                send.reset_mock()
+            for cmd,data in [('apply',{'targets':['google']}),('plan',{'targets':['codex']}),
+                             ('undo',{'restoredTargets':['google']}),('switch',{'cleared':['桌面']})]:
+                companion.project(cmd,data)
+                send.assert_not_called()
+            for cmd,data in [('wear',{'cleared':['应用配色']}),('off',{}),('undo',{'restoredTargets':['codex']})]:
+                companion.project(cmd,data)
+                send.assert_called_once_with('check')
+                send.reset_mock()
+            send.return_value=('unchanged','未重新打开外观设置。')
+            repeat={'targets':['codex'],'changed':[]}
+            companion.project('switch',repeat)
+            send.assert_called_once_with('repeat')
+            self.assertEqual(repeat['codexStatus'],'unchanged')
+            self.assertNotIn('codexWarning',repeat)
+            send.reset_mock()
+            send.return_value=('attention','请允许控制 Codex。')
+            data={'targets':['codex'],'complete':True,'transaction':'unchanged'}
+            companion.project('wear',data)
+            self.assertEqual(data['codexWarning'],'请允许控制 Codex。')
+            self.assertTrue(data['complete'])
+            self.assertEqual(data['transaction'],'unchanged')
+
     def test_google_trusted_template_only(self):
         self.assertFalse(google.status()['prepared'])
         self.assertFalse(google.folder().exists())
@@ -215,7 +248,7 @@ class Portable(PrivateHome):
         self.assertFalse(google.status()['active'])
         base=google.folder()
         self.assertEqual(set(os.listdir(base)),set(google.NAMES))
-        for name in google.NAMES:self.assertEqual((base/name).read_bytes(),(BASE/'pack/google'/name).read_bytes())
+        for name,data in google._templates(False).items():self.assertEqual((base/name).read_bytes(),data)
         chrome=base/'_metadata'
         chrome.mkdir()
         (chrome/'computed_hashes.json').write_bytes(b'{}')
@@ -226,6 +259,94 @@ class Portable(PrivateHome):
         (base/'sync.js').unlink()
         (base/'sync.js').symlink_to(BASE/'pack/google/sync.js')
         with self.assertRaises(ValueError):google.status()
+
+    def test_google_migrates_only_known_bundle_and_keeps_current_colors(self):
+        self.cli('google','--prepare')
+        base=google.folder()
+        self.cli('create',self.out,'--apps',SEA/'palette.json','--id','radio','--name','电台')
+        self.cli('apply',self.out,'--only','apps','--targets','google')
+        before=(base/'active.json').read_bytes()
+        for key in set(google.NAMES)-set(google.CORE):(base/key).unlink()
+        old={key:('v0:'+key).encode() for key in google.CORE}
+        for key,value in old.items():(base/key).write_bytes(value)
+        with patch.dict(google.OLD,{k:google.sha256(v).hexdigest() for k,v in old.items()}):
+            self.assertTrue(google.status()['updateAvailable'])
+            for k,v in old.items():self.assertEqual((base/k).read_bytes(),v)
+            commit=apps._commit
+            def fail(path,a,b):
+                if path.name=='manifest.json' and b!=old[path.name]:raise ValueError('simulated interruption')
+                commit(path,a,b)
+            with patch.object(apps,'_commit',side_effect=fail),self.assertRaisesRegex(ValueError,'simulated'):
+                google.status(install=True)
+            for k,v in old.items():self.assertEqual((base/k).read_bytes(),v)
+            self.assertTrue(google.status(install=True)['updated'])
+            self.assertFalse(google.status(install=True)['updated'])
+        self.assertEqual((base/'active.json').read_bytes(),before)
+        for key,data in google._templates(False).items():self.assertEqual((base/key).read_bytes(),data)
+
+    def test_google_requires_explicit_tab_choice_and_keeps_user_files(self):
+        root=google.folder()
+        self.assertFalse(self.cli('google','--prepare')['newtab'])
+        self.assertNotIn('chrome_url_overrides',json.loads((root/'manifest.json').read_bytes()))
+        with self.assertRaises(ValueError):self.cli('google','--newtab')
+        selected=self.cli('google','--prepare','--newtab')
+        self.assertTrue(selected['newtab'] and selected['updated'])
+        self.assertFalse(selected['illustrated'])
+        config=json.loads((root/'manifest.json').read_bytes())
+        self.assertEqual(config['chrome_url_overrides'],{'newtab':'tab.html'})
+        self.assertNotIn('permissions',config)
+        self.assertNotIn('web_accessible_resources',config)
+        self.assertEqual(self.cli('google','--prepare')['version'],config['version'])
+        self.assertEqual(set(google.removable()),set(google.NAMES+google.TAB))
+        entry=root/'tab.html'
+        original=entry.read_bytes()
+        entry.write_bytes(b'custom')
+        with self.assertRaises(ValueError):self.cli('google','--prepare','--search-only')
+        self.assertEqual(entry.read_bytes(),b'custom')
+        entry.write_bytes(original)
+        self.assertFalse(self.cli('google','--prepare','--search-only')['newtab'])
+        self.assertFalse(entry.exists())
+        self.assertEqual(set(os.listdir(root)),set(google.NAMES))
+
+    def test_only_matching_managed_desktop_reaches_local_tab(self):
+        import base64,hashlib
+        from adapters import googleart
+        import skinpack_v4 as v4
+        self.context.enter_context(patch.object(appfiles,'inventory',
+                                   return_value=[dict(row,installed=True) for row in appfiles.inventory()]))
+        self.cli('google','--prepare','--newtab')
+        self.cli('create',self.out,'--apps',SEA/'palette.json','--id','day','--name','白天')
+        self.cli('apply',self.out,'--only','apps','--targets','google')
+        base=google.folder()
+        config=json.loads((base/'active.json').read_bytes())
+        images=[png([33,77,120]),png([14,28,49])]
+        day,night=[base64.b64encode(x).decode() for x in images]
+        dark=self.home/'Current.json'
+        skin=self.home/'Active.blockskin'
+        self.context.enter_context(patch.multiple(desktop,ACTIVE=skin,SKINS=self.home,WORLD=dark.name))
+        skin.write_bytes(archive.dump({'png':day}))
+        tint={m:{k:int(v[1:],16) for k,v in config[m].items()} for m in ('light','dark')}
+        world=dict(format='scene.world/1',desktopID=archive.digest(skin),name='本地主题',palettes=tint,
+                   phases={k:dict(start=v,parts={}) for k,v in v4.DEFAULT_PHASES.items()},
+                   images={'night':night},interface={'scene':'transit'})
+        world['phases']['night']['parts']={'desktop':{'assets':{'background':'night'}}}
+        dark.write_bytes(archive.dump(world))
+        steps=lifecycle._journals()+[(None,dict(key='desktop',receipt=dict(target=archive.digest(skin),world=archive.digest(dark))))]
+        self.context.enter_context(patch.object(lifecycle,'_journals',return_value=steps))
+        self.assertTrue(self.cli('google','--prepare')['illustrated'])
+        index=base/googleart.INDEX
+        self.assertTrue(json.loads(index.read_bytes())['transit'])
+        self.assertEqual({f.read_bytes() for f in base.glob('wall-*.png')},set(images))
+        self.assertNotIn(str(self.home),index.read_text())
+        # An untracked replacement cannot be sent to Chrome, even if it is a PNG.
+        skin.write_bytes(archive.dump({'png':night}))
+        self.assertFalse(self.cli('google','--prepare')['illustrated'])
+        self.assertFalse(index.exists())
+        self.assertFalse(list(base.glob('wall-*.png')))
+        changed=base/('wall-'+hashlib.sha256(images[0]).hexdigest()+'.png')
+        changed.write_bytes(images[1])
+        with self.assertRaises(ValueError):self.cli('google','--prepare')
+        self.assertEqual(changed.read_bytes(),images[1])
 
     def test_palette_target_switch_and_undo(self):
         inventory=[dict(row,installed=True) for row in appfiles.inventory()]

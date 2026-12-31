@@ -415,7 +415,7 @@ def _auxiliary(report, preview=False):
             connection=google.status()
             if connection['prepared']:
                 report['chrome']=True
-                for name in google.NAMES:yield google_root/name
+                for name in google.removable():yield google_root/name
         except (OSError,ValueError) as exc:
             message=f'{google_root}（{exc}）'
             if message not in report['preserved']:report['preserved'].append(message)
@@ -455,7 +455,7 @@ def _auxiliary(report, preview=False):
             entries = [(path, path == cache)]
             if path in (prefs, desktop):
                 data = plistlib.loads(_regular_plist(path))
-                allowed = {'autoHideChromeNewTabFooter', 'UnlockGateEnabled', 'SceneAppDefaultsV1', 'SceneAppLookV1', 'GoogleLinkedV1','SceneCodexFollowV1'}
+                allowed = {'autoHideChromeNewTabFooter', 'UnlockGateEnabled', 'SceneAppDefaultsV1', 'SceneAppLookV1', 'GoogleLinkedV1','GoogleVerifiedVersionV2','SceneCodexFollowV1'}
                 if path == desktop:
                     allowed = {'ConfirmedSystemAppearance', 'DisableDesktopMotion', 'DesktopMotionTuning'}
                     # The running host owns this marker until it confirms Dock restoration.

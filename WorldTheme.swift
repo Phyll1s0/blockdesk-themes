@@ -48,12 +48,13 @@ final class WorldRecipe: Decodable {
     }
     let format, desktopID, id, name: String
     let start:String?
+    let interface:WorldInterface?
     let phases: [String:Moment]
     private let images: [String:Data]
     let layout:WorldLayout?
     let palettes:[String:SceneColors]?
     private let cache = NSCache<NSString, NSImage>()
-    private enum CodingKeys: CodingKey { case format, desktopID, id, name, phases, images, layout, palettes, start }
+    private enum CodingKeys: CodingKey { case format, desktopID, id, name, phases, images, layout, palettes, start, interface }
 
     static func read(_ url: URL, skin: Skin) throws -> WorldRecipe {
         let data = try WorldTheme.data(url, max: 44 * 1024 * 1024)
@@ -67,6 +68,7 @@ final class WorldRecipe: Decodable {
               result.images.count <= 64, result.images.values.allSatisfy({ $0.count <= 8 * 1024 * 1024 }) else {
             throw Skin.Invalid("图鉴和桌面不匹配，请重新打开主题包。")
         }
+        if let interface=result.interface {try interface.check()}
         if let palettes=result.palettes {
             guard Set(palettes.keys)==Set(["original","light","dark"]),palettes.values.allSatisfy({$0.valid}) else{
                 throw Skin.Invalid("这套主题的日夜配色不完整。")

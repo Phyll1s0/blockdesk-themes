@@ -54,6 +54,8 @@ struct Recent:Decodable,Identifiable{let id,name,state:String;let keys:[String];
 struct ResultInfo:Decodable{
     let message,error,chromeKey,name:String?
     let targets,restoredTargets,cleared:[String]?
+    var changed:[String]?=nil
+    var googleWarning:String?=nil
     let folders,preserved:[String]?
     let items:[Recent]?
     let admin,complete,chrome:Bool?
@@ -66,6 +68,7 @@ func run(_ args:[String]) throws -> Data{
     let task=Process(),out=Pipe()
     task.executableURL=URL(fileURLWithPath:"/usr/bin/python3")
     task.arguments=["-I","-B",engine.path]+args
+    task.environment=ProcessInfo.processInfo.environment.merging(["SCENEPACK_MANAGER_CONNECT":"1"]){_,flag in flag}
     task.standardOutput=out;task.standardError=FileHandle.nullDevice
     try task.run()
     let raw=out.fileHandleForReading.readDataToEndOfFile()
@@ -453,7 +456,7 @@ func fresh() throws ->URL{
         guard let plan,!selected.isEmpty else{return "预览和收藏无需管理员密码。"}
         if linking{
             let count=selected.contains("apps") ? appChoices.count:0
-            return count>0 ? "联动 \(count) 项配色 · 不改锁屏、登录和开门":"不改锁屏、登录和开门"
+            return count>0 ? "联动 \(count) 项配色 · 不改锁屏、登录和个人视频":"不改锁屏、登录和个人视频"
         }
         let entry=plan.rows.first{$0.key=="entry" && selected.contains($0.key)}
         var details=[String]()
@@ -476,7 +479,7 @@ func fresh() throws ->URL{
         let elevated = !native && p.rows.contains{$0.key=="lock" && keys.contains("lock") && $0.status=="ready" && $0.userSaver != true}
         var text=accessNote+"\n\n本次启用"+p.rows.filter{keys.contains($0.key)}.map{$0.name}.joined(separator:"、")+"。"
         if linking {
-            text+="\n\n保留锁屏、屏保、登录项、开门片段和文件图标。"
+            text+="\n\n保留锁屏、屏保、登录项、个人视频和文件图标。"
             if !missing.isEmpty{text+="会收起旧主题的"+missing+"效果。"}
         }
         else if replacing && !missing.isEmpty{text+="\n\n同时停用旧主题的"+missing+"效果，保留文件。"}
@@ -851,6 +854,7 @@ struct Content:View{
         let main=NSMenu();let appMenu=NSMenu();let entry=NSMenuItem();entry.submenu=appMenu;main.addItem(entry)
         appMenu.addItem(withTitle:"打开主题包…",action:#selector(openFile),keyEquivalent:"o").target=self
         appMenu.addItem(withTitle:"应用图鉴",action:#selector(openWorld),keyEquivalent:"i").target=self
+        appMenu.addItem(withTitle:"预览星港总站",action:#selector(openStation),keyEquivalent:"").target=self
         appMenu.addItem(withTitle:"预览潮汐电台",action:#selector(openSample),keyEquivalent:"").target=self
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle:"恢复 Mac 原貌",action:#selector(deactivate),keyEquivalent:"").target=self
@@ -881,6 +885,12 @@ struct Content:View{
         }
     }
     @objc func openWorld(){m.showWorld(file:m.plan?.rows.contains(where:{$0.key=="desktop"})==true ? m.current:nil,expected:m.plan?.digest)}
+    @objc func openStation(){
+        guard let pack=Bundle.main.url(forResource:"Starport",withExtension:"scenepack",subdirectory:"Worlds") else{
+            m.error="内置主题缺失，请检查安装。";return
+        }
+        m.load(pack)
+    }
     @objc func openSample(){m.sample()}
     @objc func deactivate(){m.off()}
     @objc func resetThemes(){m.uninstall(themesOnly:true)}
@@ -899,6 +909,16 @@ struct Content:View{
 }
 MainActor.assumeIsolated {
 let app=NSApplication.shared
+if CommandLine.arguments.count==3,CommandLine.arguments[1]=="--sync-codex"{
+    app.setActivationPolicy(.prohibited)
+    Task { @MainActor in
+        let reply=await LocalConnection.afterCommit(CommandLine.arguments[2])
+        if let data=try? JSONSerialization.data(withJSONObject:reply){FileHandle.standardOutput.write(data)}
+        exit(0)
+    }
+    app.run()
+    exit(1)
+}
 let delegate=AppDelegate()
 app.setActivationPolicy(.regular)
 app.delegate=delegate

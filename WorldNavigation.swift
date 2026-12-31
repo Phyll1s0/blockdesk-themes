@@ -15,7 +15,7 @@ extension WorldCanvas {
         }
         let index=wheelIndex ?? 0
         let name=inventory.app(at:index)?.title
-        set(.wheelCenter,.init(x:c.x-122,y:c.y+201,width:244,height:42),
+        set(.wheelCenter,segments ? .init(x:521,y:621,width:238,height:46):.init(x:c.x-122,y:c.y+201,width:244,height:42),
             editingWheel || name==nil ? "编辑第 \(index+1) 格":"打开"+(name ?? ""))
         set(.editWheel,.init(x:visibleBoard.maxX-198,y:visibleBoard.maxY-79,width:161,height:44),
             editingWheel ? "完成编辑":"编辑轮盘")
@@ -28,7 +28,7 @@ extension WorldCanvas {
         return .init(x:a.maxX-w,y:a.minY,width:w,height:a.height)
     }
     var mapArea:NSRect{
-        guard theme.illustrated(at:phase) else{return WorldJourney.chart}
+        guard transit || theme.illustrated(at:phase) else{return WorldJourney.chart}
         let a=visibleBoard
         return .init(x:a.minX,y:a.minY+70,width:mapPanel.minX-a.minX,height:a.height-140)
     }
@@ -44,7 +44,7 @@ extension WorldCanvas {
         for (i,p) in journey.landmarks.enumerated(){
             set(.route(i),.init(x:r.minX+16,y:r.minY+119+CGFloat(i)*h,width:r.width-32,height:h-2),p.label)
         }
-        set(.book,.init(x:r.minX+19,y:r.maxY-73,width:r.width-38,height:47),"应用图鉴  B")
+        set(.book,.init(x:r.minX+19,y:r.maxY-73,width:r.width-38,height:47),storage ? "应用仓库  B":"应用图鉴  B")
     }
 }
 

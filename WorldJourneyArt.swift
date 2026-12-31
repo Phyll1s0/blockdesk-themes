@@ -58,15 +58,16 @@ extension WorldPaint {
             }else{image(theme.picture(phase),view.sceneImageFrame,stretch:true)}
         }
         switch view.surface{
-        case .menu:drawMainMenu(view)
-        case .settings:drawSceneSettings(view)
+        case .menu:if view.broadcast{drawBroadcast(view)}else{drawMainMenu(view)}
+        case .settings:if view.broadcast{drawConsole(view)}else{drawSceneSettings(view)}
         case .scope:drawScope(view)
         case .picker:drawPicker(view)
         case .layout:drawLayout(view)
         case .inventory:break
         case .atlas:
-            if theme.illustrated(at:phase){drawChart(view)}else{drawAtlas(view)}
+            if view.transit{drawTransitMap(view)}else if theme.illustrated(at:phase){drawChart(view)}else{drawAtlas(view)}
         case .wheel:
+            if view.segments{drawSegments(view);return}
             if theme.illustrated(at:phase){
                 NSGraphicsContext.saveGraphicsState()
                 let t=NSAffineTransform()
@@ -81,6 +82,7 @@ extension WorldPaint {
             let r=view.position(.scene)
             shadow{symbol("eye",r,19,ivory.withAlphaComponent(view.highlighted == .scene ? 1:0.44))}
         case .scene:
+            if view.transit{drawTransit(view);return}
             wash(area,color:skyInk,from:.init(x:0,y:area.maxY),to:.init(x:0,y:area.maxY-90*view.hudScale),
                  alpha:[0.34,0.15,0],stops:[0,0.52,1])
             NSGraphicsContext.saveGraphicsState()
@@ -200,11 +202,12 @@ extension WorldPaint {
         }
     }
 
-    private func drawParty(_ view:WorldCanvas) {
+    func drawParty(_ view:WorldCanvas) {
         for i in 0..<4 {
             guard let app=view.inventory.app(at:i) else{continue}
             let hit:WorldHit=view.surface == .wheel ? .companion(i):.quick(i)
             let r=view.hudPosition(hit),hot=view.highlighted == hit
+            if view.rack{drawRackApp(app,index:i,r:r,hot:hot,view:view);continue}
             if theme.illustrated(at:phase) {
                 drawCompanion(app,slot:i,in:r,hot:hot,icons:view.icons)
                 continue

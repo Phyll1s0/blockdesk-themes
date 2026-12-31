@@ -20,7 +20,7 @@ RECIPE = 'World.json'
 # into either of the two public manifests or handed to archive.build().
 WORLD = '_world'
 DRAW = {
-    'desktop': {'background'}, 'launcher': {'icon', 'frame', 'background', 'map'},
+    'desktop': {'background'}, 'launcher': {'icon', 'frame', 'background', 'map', 'overlay', 'thumbnail'},
     'dock': {'frame', 'background'}, 'app-icons': {'frame'}, 'panel': {'icon'}
 }
 DETAILS = {
@@ -121,6 +121,16 @@ def support(m):
         report.append(dict(key=key, state=state, required=required,
                            blocked=required and not exact, detail=DETAILS[key] if has_desktop or key not in DRAW
                            else '没有桌面底包，保留原设置。'))
+    if 'interface' in world:
+        design=world['interface']
+        labels={'scene':'站台桌面','menu':'频道菜单','inventory':'应用仓库','rail':'快捷侧栏','wheel':'分区轮盘'}
+        parts=[v for k,v in labels.items() if k in design]
+        if 'entry' in design:
+            events=design['entry']['events']
+            timing='和'.join(name for key,name in [('switch','换入时'),('unlock','解锁后')] if key in events)
+            parts.append(timing+'的电视开机效果')
+        report.append(dict(key='interface', state='native' if 'desktop' in m['components'] else 'preserved',
+                           required=False,blocked=False,detail='、'.join(parts)+'。系统锁屏和原有解锁视频保留。'))
     if 'ui' in world:
         # A live window preview can exercise the portable controls. It cannot
         # promise a persistent edge or native Linux workspace switching.
@@ -160,6 +170,8 @@ def recipe(m, root):
               for key in sorted(assets)}
     result = dict(format='scene.world/1', name=world['name'], phases=phases, images=images,
                   desktopID=m['files'][FILES['desktop']]['sha256'], id=identity(m))
+    if 'interface' in world:
+        result['interface'] = world['interface']
     if 'setup' in world:
         result['start'] = world['setup']['start']
     if 'apps' in m['components']:

@@ -1,6 +1,6 @@
 # 景匣 ScenePack
 
-**Mac 1.9.0 开发分支**　[从源码安装](#安装景匣)后，点首页的「应用图鉴」。支持 v1 到 v4 主题和 v5 布局的交互预览。下方 1.7 下载包没有图鉴，也不能读取 v4 或 v5 外层。
+**Mac 1.10.0 源码版**　[从源码安装](#安装景匣)后，点首页的「应用图鉴」。支持 v1 到 v4 主题和 v5 布局的交互预览。下方 1.7 下载包没有图鉴，也不能读取 v4 或 v5 外层。
 
 想开门就看到场景，点图鉴上方的主题名，勾选 **这套主题先进入场景**。点画面里的物件就能打开应用。关掉或最小化最后一个窗口，会回到原来的场景。主动切去别的软件时，景匣会留在后台。这个行为可以按主题单独关闭。
 
@@ -12,7 +12,7 @@
 
 换主题前，点主菜单里的 **主题组件**。这里能看到包里有哪些内容。「仅换桌面」会更新景匣桌面、图鉴和包内主题栏。要一起换访达、终端或锁屏，点「选择组件」。保存过这些选择后，下次可以在这里按上次选择启用。文件外观每次都要自己选目标。
 
-试试 [方块原野](examples/skinpack-v4/Blockwild-Wayfarer-v4.scenepack)、[轨道天文台](examples/original-worlds/orbit/orbit-v4.scenepack)、[纸间花园](examples/original-worlds/garden/garden-v4.scenepack) 和 [黄铜工坊](examples/original-worlds/atelier/atelier-v4.scenepack)。这四个示例随应用安装。[怎样画自己的图鉴](skills/scene-pack/references/worlds.md) · [Linux 和 Mac 各能换到哪一步](docs/mac-worlds.md)
+试试 [方块原野](examples/skinpack-v4/Blockwild-Wayfarer-v4.scenepack)、[轨道天文台](examples/original-worlds/orbit/orbit-v4.scenepack)、[纸间花园](examples/original-worlds/garden/garden-v4.scenepack) 和 [黄铜工坊](examples/original-worlds/atelier/atelier-v4.scenepack)。这四个示例和[七号线 · 星港总站](examples/roscaelifer/README.md)都随应用安装。[怎样画自己的图鉴](skills/scene-pack/references/worlds.md) · [Linux 和 Mac 各能换到哪一步](docs/mac-worlds.md)
 
 [下载景匣 1.7.0 · Apple 芯片](https://github.com/Phyll1s0/scene-pack/releases/download/v1.7.0/ScenePack-Mac-arm64.zip) · [试用潮汐电台](https://github.com/Phyll1s0/scene-pack/releases/download/v1.7.0/Tidal-Radio.scenepack) · [离线演示](https://github.com/Phyll1s0/scene-pack/releases/download/v1.7.0/Tidal-Radio.html) · [下载创作 Skill](https://github.com/Phyll1s0/scene-pack/releases/download/v1.7.0/scene-pack.zip)
 
@@ -30,10 +30,10 @@
 
 **用下载包**　解压后将 `景匣.app` 拖到「应用程序」。桌面、主题库和编辑器都在这一个应用里。如果 macOS 拦截了下载的应用，可以从源码编译。
 
-**从源码安装**　以下命令安装 Mac 1.9.0 开发版，然后打开应用图鉴。
+**从源码安装**　以下命令安装 Mac 1.10.0，然后打开应用图鉴。
 
 ```sh
-git clone --depth 1 --branch feat/mac-world-inventory https://github.com/Phyll1s0/scene-pack.git
+git clone --depth 1 --branch main https://github.com/Phyll1s0/scene-pack.git
 cd scene-pack
 bash install.sh --with-skill
 ~/.local/bin/scenepack inventory

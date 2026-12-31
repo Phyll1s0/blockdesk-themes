@@ -191,6 +191,9 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         enableDock = !CommandLine.arguments.contains("--no-system-change") && !prefs.bool(forKey:"PreserveSystemDock")
         recipe=WorldRecipe.active(for:LiveDesign.base)
         configure()
+        if !loginLaunch,CommandLine.arguments.contains("--enter-world"){
+            MainActor.assumeIsolated{playSwitch()}
+        }
         if enableDock{hideSystemDock(retry:true)}
         if loginLaunch{
             DispatchQueue.main.async{[weak self] in self?.showLoginArrival(retries:20)}
@@ -244,8 +247,13 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             rails.forEach{$0.hide()};rails.removeAll()
             wallCache.removeAll()
             LiveDesign.select(new);wallpaper=scene
+            let previous=worldTheme?.id
             recipe=WorldRecipe.active(for:new)
+            if previous != (recipe?.id ?? SceneRevision.key(for:new)) {
+                MainActor.assumeIsolated{GatePlayback.shared.stop()}
+            }
             configure()
+            if previous != worldTheme?.id {MainActor.assumeIsolated{playSwitch()}}
             NSLog("Lake theme applied (%@)",new.scene)
         }catch{warn(error.localizedDescription)}
     }
@@ -561,6 +569,21 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         let conserve=info.isLowPowerModeEnabled || [.serious,.critical].contains(info.thermalState)
         return canUpdateBackdrop && !paused && !loggingOut && !quiet && !conserve && motionEnabled && GateSettings.enabled
     }
+    private func tuner(_ event:WorldInterface.Entry.Event)->GateTuner?{
+        guard let design=recipe?.interface,let entry=design.transition(for:event) else{return nil}
+        return GateTuner(channel:design.channel ?? "01",duration:entry.duration)
+    }
+    // A real change of world may request a short ident. Opening the file for
+    // review, changing the time of day or restarting the host never triggers it.
+    @MainActor private func playSwitch(){
+        guard let shown=worldTheme?.id,let effect=tuner(.switched),allowsArrival,
+              sleepReasons.isEmpty,GateSession.current == .desktop else{return}
+        let played=GatePlayback.shared.play(on:screens,tuner:effect){[weak self] _ in
+            guard let self,self.worldTheme?.id==shown else{return}
+            self.refresh(true)
+        }
+        if played{sideRail.hide()}
+    }
     @MainActor private func showLoginArrival(retries:Int){
         let movie=allowsArrival && (try? EntryChoice.read()?.atLogin)==true
         let inventory=allowsInventory && InventoryArrival.current.loginEnabled
@@ -582,7 +605,8 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         if movie{
             // Submit the opaque opening before showing the normal-level
             // inventory. It becomes interactive when the movie clears.
-            playing=GatePlayback.shared.play(on:screens,prepared:event=="unlock"){[weak self] _ in
+            playing=GatePlayback.shared.play(on:screens,prepared:event=="unlock",
+                                             tuner:event=="unlock" ? tuner(.unlock):nil){[weak self] _ in
                 guard let self,self.arrivalSequence==token else{return}
                 self.inventoryWindow?.gateFinished()
             }
@@ -619,7 +643,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             GatePlayback.shared.stop()
             // No display window is created while locked. Cache only the local
             // launch list so scanning applications cannot delay the movie.
-            if gate.armed{GatePlayback.shared.prepare()}
+            if gate.armed{GatePlayback.shared.prepare(tuner:tuner(.unlock))}
             preparedApps=inventoryLatch.armed ? catalog.inventory():nil
         }else if show || inventory{
             completeUnlock(token:arrivalSequence,movie:show,inventory:inventory,attempts:15)
@@ -695,6 +719,9 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             report.worldPhase=recipe==nil ? nil:currentMoment?.rawValue
             report.unlockGate=GateSettings.enabled
             if report.unlockGate==true{
+                report.unlockEffect=tuner(.unlock)==nil ? "personal":"tuner"
+                report.switchEffect=tuner(.switched)==nil ? nil:"tuner"
+                report.lastGateChannel=MainActor.assumeIsolated{GatePlayback.shared.lastChannel}
                 report.gateFrames=MainActor.assumeIsolated{GatePlayback.shared.presentedFrames}
                 report.gateVideo=MainActor.assumeIsolated{GatePlayback.shared.usedVideo}
                 report.gateOpeningReady=MainActor.assumeIsolated{GatePlayback.shared.openingReady}

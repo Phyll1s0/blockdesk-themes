@@ -1,12 +1,30 @@
 # Chrome 外观
 
-在[景匣 1.7](../README.md#安装景匣)中打开主题包，勾选 Chrome 并导入。已经导出过的主题可以直接点首页的「Chrome 外观」。
+## 切主题时，让三处一起变
 
-## 只想让 Google 颜色跟着主题换
+想让 Google 首页、结果页的搜索框和新标签页一起换，安装一次同步扩展就够了。要单独换 Chrome 原生标签栏，见下方的固定主题。
 
-在主题预览里点「应用配色」，选择 Google 搜索并应用。在首页「更多 → 应用连接」准备固定目录。在你实际用的 Chrome 个人资料里，按[加载本地扩展](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world#load-unpacked)的步骤加载一次景匣的 Google 文件夹。命令行也可以用 `scenepack google --prepare` 查看目录。装过旧版单独的 Google 外观扩展时，先停用那一个，以免两套样式叠加。
+1. 在主题预览的「应用配色」选中 Google 搜索并应用。打开「更多 → 应用连接」。
+2. 希望新标签页也显示桌面画面，就打开「新标签页也跟随桌面」。保持关闭时，景匣只为 Google 网页配色。切换这项选择后，需要在 Chrome 重新加载一次。
+3. 在要用的 Chrome 个人资料里开启开发者模式，点击「协助加载」，核对选中的文件夹为 `Google`。也可以从「打开目录」把文件夹拖进扩展程序页面，无需把应用控制权交给景匣。详见 [Chrome 加载本地扩展的说明](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world#load-unpacked)。
+4. 打开新标签页。如果出现是否保留新标签页的提示，确认是「景匣 · Google 与新标签页」后再选择。首次协助加载时可勾选「自动隐藏新标签页底栏」。景匣只在收到加载信号后检查自己对应的新标签页。
+5. 点「检查启用状态」。检查的是当前窗口所在的个人资料、实际文件夹和扩展版本。「上次检查已启用」只表示上次核验的结果。若 Chrome 仍显示旧页面，在扩展页停用之前的「景匣 · Google 外观」及「景匣 · 新标签页」，保留标签栏主题。更新扩展后先重新加载，刷新一次已打开的旧页面。
 
-以后只要新主题也选了 Google，回到 Google 首页或搜索结果页就会读到新颜色。也可以刷新一次。扩展只读取固定的本地配色文件，匹配 `https://www.google.com/` 和该域的搜索页。不会改账户、搜索请求和结果内容。撤销配色后扩展会去掉装饰，彻底移除扩展仍要在 Chrome 里操作。
+常规切换无需重装。保持一个新标签页和一个 Google 页面打开，再换一套含应用配色的主题。回到页面，检查搜索框、背景和时段。新标签页的图标位置留空，扩展管理页显示几何图标。页面按照主题的本地时间表换图，桌面临时预览的时段不会写回浏览器。
+
+要从命令行做同一件事，可用 `scenepack google --prepare --newtab` 准备带新标签页的目录，或用 `scenepack google --prepare --search-only` 只保留网页配色。执行 `scenepack google` 查看本地文件状态，浏览器是否启用要在 Chrome 中核对。
+
+### 哪些信息会离开本机
+
+扩展匹配 `https://www.google.com/` 和该域名的搜索结果页。网页只接收五种颜色。图片、主题名和时段表仅供本地新标签页使用。新标签页上的搜索框用普通表单，提交时才把输入交给 Google。扩展不申请历史记录、管理其他扩展或读取所有网站的权限。停用配色时，页面会收起装饰。需要恢复 Chrome 自带的新标签页时，关闭该选项再重新加载，或在 Chrome 停用扩展。
+
+### 标签栏和地址栏
+
+Chrome 的[原生主题](https://developer.chrome.com/docs/extensions/develop/ui/themes)由静态资源定义，没有运行脚本的入口。[管理扩展的接口](https://developer.chrome.com/docs/extensions/reference/api/management#method-setEnabled)还可能要求用户操作和浏览器确认。景匣保留当前标签栏和地址栏，页面上的搜索框跟随主题。隐身窗口受 [Chrome 对替换页面的限制](https://developer.chrome.com/docs/extensions/develop/ui/override-chrome-pages)。
+
+## 只安装某一套固定外观
+
+用景匣打开主题包，勾选 Chrome 并导入。已导出过的主题可以直接点首页的「Chrome 外观」。只需要标签栏时，只安装对应目录。
 
 ## 从景匣安装
 

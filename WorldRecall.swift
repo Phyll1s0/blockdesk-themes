@@ -52,7 +52,7 @@ struct WorldRecall:Equatable {
         if selected.contains("lock"){lines.append("锁屏会同时更换系统墙纸。")}
         if selected.contains("entry"){lines.append("登录或解锁后将播放包里的片段。")}
         if selected.contains("chrome"){lines.append("Chrome 只导出组件，仍需在浏览器中启用。")}
-        lines.append(workspace ? "联动换装。保留锁屏、登录项和开门。":replace ? "已选整套切换。将收起未选择的访达背景、终端、应用配色、进入动画和系统墙纸效果。":"保留其他设置。")
+        lines.append(workspace ? "联动换装。保留锁屏、登录项和个人视频。":replace ? "已选整套切换。将收起未选择的访达背景、终端、应用配色、进入动画和系统墙纸效果。":"保留其他设置。")
         return lines.joined(separator:"\n")
     }
 }

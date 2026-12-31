@@ -349,7 +349,12 @@ def apply(m,root,keys,expected=None,*,scope=None,expected_desktop=None,native=Fa
             if result.get('cleared'):
                 result['message']+='已还原'+'、'.join(result['cleared'])+'。'
             if workspace:
-                result['message']+='锁屏、屏保、登录项和开门动画保持原样。'
+                result['message']+='锁屏、屏保、登录项和个人视频保持原样。'
+                if 'desktop' in keys:
+                    events=worldpack.public(m).get('interface',{}).get('entry',{}).get('events',[])
+                    when='和'.join(label for name,label in [('switch','切入主题时'),('unlock','解锁后')] if name in events)
+                    if when:
+                        result['message']+='本主题在'+when+'使用电视开机效果。'
             transition=next((r for r in rows if r['key']=='entry'),{})
             if transition.get('needsDesktop') and 'desktop' not in keys:
                 result['message']+='解锁动画将在景匣桌面运行时播放。'

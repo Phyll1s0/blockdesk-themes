@@ -4,17 +4,36 @@ import SwiftUI
 struct LocalConnection:Decodable{
     let active:Bool
     let codes:[String:String]?
+    /// Called only by the local engine after it has released its import lock.
+    /// Neither paths nor theme codes are accepted from process arguments.
+    @MainActor static func afterCommit(_ action:String)async->[String:String]{
+        let skip=["state":"skipped","message":""]
+        let selected=action=="apply" || action=="repeat"
+        guard selected || ["check","restore"].contains(action),
+              selected ? CodexAppearance.following:CodexAppearance.hasBackup else{return skip}
+        do{
+            let colors=action=="restore" ? nil:try await read("codex").codes
+            if selected && colors==nil{throw Failure("未找到所选的 Codex 配色。")}
+            if colors != nil && !CodexAppearance.following{return skip}
+            guard GateSession.current == .desktop else{throw Failure("请在解锁后打开「应用连接」同步 Codex。")}
+            let reply=try await CodexAppearance.sync(colors,allowReuse:action=="repeat")
+            if reply==CodexAppearance.unchanged{return ["state":"unchanged","message":reply]}
+            return ["state":colors==nil ? "restored":"verified","message":reply]
+        }catch{return ["state":"attention","message":error.localizedDescription]}
+    }
     static func read(_ key:String)async throws->Self{
         try await Task.detached{try JSONDecoder().decode(Self.self,from:run(["connection",key]))}.value
     }
 }
 struct GoogleConnection:Decodable{
-    let prepared,active:Bool
-    let folder:String
-    static let key="GoogleLinkedV1"
-    static var linked:Bool{UserDefaults.standard.bool(forKey:key)}
-    static func read(prepare:Bool=false)async throws->Self{
-        let state=try await Task.detached{try JSONDecoder().decode(Self.self,from:run(prepare ? ["google","--prepare"]:["google"]))}.value
+    let prepared,active,updated,updateAvailable:Bool
+    let folder,version:String
+    let newtab:Bool
+    static let key="GoogleVerifiedVersionV2"
+    var verified:Bool{prepared && !updateAvailable && UserDefaults.standard.string(forKey:Self.key)==version}
+    static func read(prepare:Bool=false,newtab:Bool?=nil)async throws->Self{
+        let mode=newtab.map{[$0 ? "--newtab":"--search-only"]} ?? []
+        let state=try await Task.detached{try JSONDecoder().decode(Self.self,from:run(prepare ? ["google","--prepare"]+mode:["google"]))}.value
         let root=FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Blockdesk Workshop/AppColors/Google",isDirectory:true)
         // Foundation and Python may present the same home as /var and /private/var.
         let prefix=FileManager.default.homeDirectoryForCurrentUser
@@ -24,6 +43,7 @@ struct GoogleConnection:Decodable{
         guard state.folder.hasSuffix(suffix),parent.hasPrefix("/"),
               stat(parent,&a)==0,stat(prefix.path,&b)==0,a.st_dev==b.st_dev,a.st_ino==b.st_ino,
               root.resolvingSymlinksInPath().path==root.path else{throw Failure("Google 扩展文件夹需要检查。")}
+        if state.updated || !state.prepared || state.updateAvailable{UserDefaults.standard.removeObject(forKey:key)}
         return state
     }
 }
@@ -37,8 +57,12 @@ extension Model{
         if applying && apps.contains("google"){
             do{
                 let google=try await GoogleConnection.read(prepare:true)
-                if !GoogleConnection.linked || !google.prepared{links=true}
-                else{note+=" 回到 Google 标签页会重新读取配色。"}
+                if google.updated { alerts.append("Google 配色同步扩展已更新，请在 Chrome 里重新加载一次并刷新已打开的页面。"); links=true }
+                else if !google.verified{links=true}
+                else if status.googleWarning==nil{
+                    note=note.replacingOccurrences(of:"Google 搜索首次使用需在 Chrome 加载同步扩展。",with:"")
+                    note+=google.newtab ? " Google 与新标签页的本地配置已更新。":" Google 的本地配色已更新。"
+                }
             }catch{alerts.append(error.localizedDescription)}
         }
         let selected=applying && apps.contains("codex")
@@ -52,7 +76,7 @@ extension Model{
                 let pair=try await LocalConnection.read("codex")
                 guard !selected || pair.codes != nil else{throw Failure("未找到所选的 Codex 配色。")}
                 busy=restore ? "正在核对 Codex 原配色":"正在同步 Codex 外观"
-                let answer=try await CodexAppearance.sync(pair.codes)
+                let answer=try await CodexAppearance.sync(pair.codes,allowReuse:selected && status.changed?.isEmpty==true)
                 note=note.replacingOccurrences(of:"已生成 Codex 日夜配色，需在景匣连接或手动导入。",with:"")+answer
             }catch{alerts.append(error.localizedDescription);links=true}
         }
@@ -64,8 +88,9 @@ struct AppLinks:View{
     @Environment(\.dismiss) private var dismiss
     @ViewState private var codex:LocalConnection?
     @ViewState private var google:GoogleConnection?
+    @AppStorage("autoHideChromeNewTabFooter") private var autoHide=true
+    @ViewState private var footerTask:Task<Void,Never>?
     @ViewState private var following=CodexAppearance.following
-    @ViewState private var linked=GoogleConnection.linked
     @ViewState private var old=[String:ThemeRestore]()
     @ViewState private var work=false
     @ViewState private var note=""
@@ -77,7 +102,6 @@ struct AppLinks:View{
         do{codex=try await LocalConnection.read("codex");old=try AppearanceTransaction.saved()}catch{errors.append(error.localizedDescription)}
         do{
             google=try await GoogleConnection.read()
-            if google?.prepared != true{linked=false;UserDefaults.standard.removeObject(forKey:GoogleConnection.key)}
         }catch{errors.append(error.localizedDescription)}
         if !errors.isEmpty{tell(errors.joined(separator:" "),true)}
     }
@@ -112,8 +136,24 @@ struct AppLinks:View{
             tell("已复制"+(phase=="dark" ? "深色":"浅色")+"配色。请在 Codex 设置的「外观」中点对应的「导入」。")
         }
     }
+    private func followTab(_ install:ChromeControl.Install) {
+        footerTask=Task { @MainActor in
+            do {
+                if let answer=try await install.finish(),!Task.isCancelled{tell(answer)}
+            }catch{
+                if !Task.isCancelled{tell("页脚没有自动隐藏。"+error.localizedDescription,true)}
+            }
+        }
+    }
     private func chrome(_ action:String){
+        footerTask?.cancel()
         attempt{
+            if action=="tab"{
+                let enabled=google?.newtab != true
+                _=try await GoogleConnection.read(prepare:true,newtab:enabled)
+                tell(enabled ? "已生成本地新标签页。首次请加载，已加载的扩展请重新加载并确认更改。":"已移除新标签页入口。在 Chrome 中重新加载一次即可。")
+                return
+            }
             if action != "reveal" && action != "open" && !ChromeControl.authorized(prompt:true){
                 throw Failure("请在系统提示中允许景匣控制 Chrome，或用「打开目录」手动加载。")
             }
@@ -128,14 +168,16 @@ struct AppLinks:View{
                 tell("在你要用的 Chrome 个人资料内，启用开发者模式并加载目录。")
             }else if action=="check"{
                 let controller=try await ChromeControl.travel(.status)
-                let result=try await controller.inspectGoogle(root)
-                linked=result == .enabled
-                UserDefaults.standard.set(linked,forKey:GoogleConnection.key)
-                tell("当前 Chrome 个人资料中的同步扩展"+result.rawValue+"。",!linked)
+                UserDefaults.standard.removeObject(forKey:GoogleConnection.key)
+                let result=try await controller.inspectGoogle(root,version:ready.version)
+                if result == .enabled{UserDefaults.standard.set(ready.version,forKey:GoogleConnection.key)}
+                tell(result == .pending ? "当前加载的版本与本机不一致，请在 Chrome 重新加载扩展。":"当前 Chrome 个人资料中的同步扩展"+result.rawValue+"。",result != .enabled)
             }else{
                 let controller=try await ChromeControl.travel(.extensions)
+                let follow=autoHide && ready.newtab ? controller.observeSyncedTab(root):nil
                 try await controller.prepare(root)
-                tell("请在 Chrome 确认选择目录。完成后点「检查启用状态」。")
+                tell("请在 Chrome 确认所选目录，按提示决定是否保留更改。")
+                if let follow{followTab(follow)}
             }
         }
     }
@@ -176,9 +218,9 @@ struct AppLinks:View{
             HStack{
                 Label("Google 搜索",systemImage:"magnifyingglass").font(.title3.bold())
                 Spacer()
-                Text(linked ? "已记录此浏览器":google?.active==true ? "首次需加载扩展":"未选择").foregroundStyle(.secondary)
+                Text(google?.verified==true ? "上次检查已启用":google?.active==true ? "尚未核实":"未选择配色").foregroundStyle(.secondary)
             }
-            Text("在 Chrome 扩展程序页开启开发者模式，点「加载已解压的扩展程序」，选择景匣的 Google 文件夹。以后切回 Google 标签页就会更新。若装过单独的 Google 外观扩展，先停用旧版。")
+            Text("首次在 Chrome 开发者模式加载一次。首页和搜索栏会自动换色。可选的新标签页使用本地场景原图，提交搜索时才将关键词发给 Google。")
                 .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             HStack{
                 Button("协助加载"){chrome("prepare")}.buttonStyle(.borderedProminent)
@@ -186,10 +228,15 @@ struct AppLinks:View{
                 Button("打开目录"){chrome("reveal")}
                 Button("检查启用状态"){chrome("check")}
             }.disabled(google?.active != true && google?.prepared != true)
-            if google?.prepared==true{
-                Toggle("我已在当前 Chrome 个人资料中加载，以后跳过提醒",isOn:Binding(get:{linked},set:{flag in
-                    linked=flag;UserDefaults.standard.set(flag,forKey:GoogleConnection.key)
-                })).font(.callout)
+            HStack{
+                Toggle("新标签页也跟随桌面",isOn:Binding(get:{google?.newtab==true},set:{_ in chrome("tab")}))
+                    .disabled(google==nil)
+                Spacer()
+                Text("更改后需在 Chrome 重新加载").font(.caption).foregroundStyle(.secondary)
+            }
+            if google?.newtab==true{
+                Toggle("协助加载后自动隐藏新标签页底栏",isOn:$autoHide).toggleStyle(.checkbox)
+                    .onChange(of:autoHide){_,on in if !on{footerTask?.cancel()}}
             }
         }.padding(17).background(.white.opacity(0.045),in:RoundedRectangle(cornerRadius:13))
     }
@@ -210,10 +257,12 @@ struct AppLinks:View{
         }.padding(24).frame(width:606).background(ink).tint(accent).environment(\.colorScheme,.dark)
             .disabled(work).interactiveDismissDisabled(work)
             .task{await refresh()}
+            .onDisappear{footerTask?.cancel()}
             .alert("停止跟随并删除这份配色备份？",isPresented:$alert){
                 Button("取消",role:.cancel){}
                 Button("保留手动外观",role:.destructive){
                     for key in [CodexAppearance.enabled,AppearanceTransaction.key]{UserDefaults.standard.removeObject(forKey:key)}
+                    AppearanceTransaction.rememberCheck(nil)
                     following=false;old=[:];tell("已停止跟随，保留当前外观。")
                 }
             }message:{Text("适用于你已在 Codex 自己换过配色的情况。删除后不能再通过景匣恢复之前的配色。")}

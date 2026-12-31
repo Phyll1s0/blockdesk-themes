@@ -112,7 +112,7 @@ struct WorldPaint {
     }
     func draw(_ view:WorldCanvas) {
         let rect=view.visibleBoard
-        if view.showsAlbum {drawAlbum(view)}else if view.surface == .inventory {drawBook(view)}else{drawJourney(view)}
+        if view.showsStorage {drawStorage(view)}else if view.showsAlbum {drawAlbum(view)}else if view.surface == .inventory {drawBook(view)}else{drawJourney(view)}
         drawNotices(view,rect:rect)
     }
     private func drawBook(_ view:WorldCanvas) {

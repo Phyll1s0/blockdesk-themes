@@ -61,7 +61,8 @@ enum DesktopMotion: String {
         var sceneSize:String?
         var sideRailVisible,sideRailFolded,dockMirrored:Bool?
         var sideRailCount:Int?
-        var gateFrames:Int?
+        var unlockEffect,switchEffect:String?
+        var gateFrames,lastGateChannel:Int?
         var gateVideo:Bool?
         var gateOpeningReady:Bool?
         var gateFirstFrameMS:Int?

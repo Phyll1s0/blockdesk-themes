@@ -22,7 +22,7 @@ function copyEngine(){
     cp adapters/*.{py,swift,m} "$dir/adapters/"
     cp "$old/scripts/theme.py" "$old/scripts/chrome_pack.py" "$dir/compat/scripts/"
     cp ../LICENSE "$dir/compat/LICENSE"
-    cp -R "$old/chrome/"{newtab,google-site,README.md} "$dir/compat/chrome/"
+    cp -R "$old/chrome/"{newtab,google-site,icons,README.md} "$dir/compat/chrome/"
     find "$dir" -name .DS_Store -delete
 }
 copyEngine "$code"
@@ -30,6 +30,8 @@ cp ../skills/scene-pack/references/{guide,worlds,artwork}.md "$code/"
 bash ../demo/sample.sh "$tmp/Tidal-Radio.scenepack" "$PWD/../demo/art/lock.mov"
 cp "$tmp/Tidal-Radio.scenepack" "$tmp/Tidal-Radio.blockskin" "$res/"
 mkdir -p "$res/Worlds"
+bash ../examples/roscaelifer/build.sh --demo "$res/Worlds/Starport.scenepack"
+chmod 644 "$res/Worlds/Starport.scenepack"
 cp -X ../examples/skinpack-v4/Blockwild-Wayfarer-v4.scenepack ../examples/original-worlds/{atelier/atelier,garden/garden,orbit/orbit}-v4.scenepack "$res/Worlds/"
 cp -X ../Orbit.png ../Workshop.png "$res/"
 cp -X ../demo/art/desktop.png "$res/Harbor.png"

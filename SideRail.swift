@@ -80,6 +80,24 @@ final class SceneSideRail {
         if !panel.isVisible || front {panel.orderFrontRegardless()}
     }
     private func draw(_ action:Action,in r:NSRect,hot:Bool,style:WorldPaint){
+        if style.theme.recipe?.interface?.rail == .rack {
+            switch action {
+            case .app(let app):
+                let tile=r.insetBy(dx:5,dy:2.5)
+                style.box(tile,hot ? style.marker:style.rubber,hot ? style.chalk:lakeColor(0x494B4E),round:13)
+                style.item(app,in:tile.insetBy(dx:2,dy:2),icons:icons)
+                if app.isRunning {
+                    style.disk(tile.maxX-5,tile.maxY-5,4.5,style.pilot,style.carbon)
+                }
+            case .fold,.expand,.scene:
+                let symbol=action == .scene ? "tv.fill":(action == .fold ? "chevron.right.2":"chevron.left.2")
+                let pad=r.insetBy(dx:action == .expand ? 2:6,dy:3)
+                let light=hot || action == .scene
+                style.box(pad,light ? style.marker:style.rubber,round:10)
+                style.symbol(symbol,pad,action == .scene ? 15:12,light ? style.carbon:style.chalk,.heavy)
+            }
+            return
+        }
         if style.theme.illustrated(at:style.phase){
             switch action{
             case .app(let app):
@@ -127,8 +145,16 @@ private final class SideStrip:NSView {
     override var isFlipped:Bool{true}
     override func draw(_ dirtyRect:NSRect){
         NSColor.clear.setFill();bounds.fill(using:.copy)
-        guard let style=paint,!style.theme.illustrated(at:style.phase) else{return}
+        guard let style=paint else{return}
         let r=bounds.insetBy(dx:0.8,dy:0.8)
+        if style.theme.recipe?.interface?.rail == .rack {
+            style.box(r,style.carbon.withAlphaComponent(0.96),lakeColor(0x484A4C),width:1.5,round:min(16,r.width/2))
+            if r.width>30 {
+                style.hazard(.init(x:r.midX-11,y:r.maxY-6,width:22,height:4),ink:style.marker,step:6)
+            }
+            return
+        }
+        guard !style.theme.illustrated(at:style.phase) else{return}
         let base=lakeColor(0x0A1A31).blended(withFraction:0.22,of:style.base) ?? style.base
         let path=NSBezierPath(roundedRect:r,xRadius:r.width*0.5,yRadius:r.width*0.5)
         base.withAlphaComponent(0.91).setFill();path.fill()

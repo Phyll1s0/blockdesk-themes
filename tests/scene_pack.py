@@ -400,7 +400,10 @@ class ScenePack(unittest.TestCase):
                 self.assertEqual(self.cli("chrome-verify", latest["chromeKey"]), {"folder":str(destination)})
                 tab = destination / "newtab"
                 scenes = ["scene.png", "eclipse.png", "Coffee.png"][:count]
-                self.assertEqual({p.name for p in tab.glob("*.png")}, set(scenes))
+                marks = {f"mark-{size}.png" for size in (16, 32, 48, 128)}
+                self.assertEqual({p.name for p in tab.glob("*.png")}, set(scenes) | marks | {"quiet.png"})
+                self.assertEqual(set(json.loads((tab / "manifest.json").read_bytes())["icons"].values()), marks)
+                self.assertIn('href="quiet.png"', (tab / "index.html").read_text())
                 for rel, image in zip(scenes, self.images):
                     self.assertEqual((tab / rel).read_bytes(), image.read_bytes())
                 self.assertEqual((destination / "theme/scene.png").read_bytes(), self.images[0].read_bytes())

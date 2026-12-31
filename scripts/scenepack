@@ -12,6 +12,7 @@ case "${1:-help}" in
 景匣 · ScenePack
   scenepack open [文件.scenepack]             打开景匣或预览主题包
   scenepack demo                             预览内置的潮汐电台
+  scenepack demo station                     预览星港总站的桌面、频道菜单和应用仓库
   scenepack guide                            查看离线创作指南
   scenepack init 海岸                         创建带色板和示例的素材文件夹
   scenepack make 海岸 海岸.scenepack           按素材打包，缺省组件保持原样
@@ -62,7 +63,14 @@ HELP
     if (( $# == 1 )); then exec /usr/bin/open "$app"; fi
     if (( $# != 2 )) || [[ ! -f "$2" || "$2" != *.scenepack ]]; then echo '请选择本地 .scenepack 文件。' >&2; exit 2; fi
     exec /usr/bin/open -a "$app" -- "$2" ;;
-  demo) exec /usr/bin/open -a "$app" "$example" ;;
+  demo)
+    if [[ $# == 2 && "$2" == station ]]; then
+        example="$app/Contents/Resources/Worlds/Starport.scenepack"
+    elif [[ $# != 1 ]]; then
+        echo '用法：scenepack demo [station]' >&2
+        exit 2
+    fi
+    exec /usr/bin/open -a "$app" "$example" ;;
   inventory)
     if "$desktop" --inventory-request; then exit 0; else result=$?; fi
     if [[ "$result" != 3 ]]; then exit "$result"; fi

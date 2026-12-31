@@ -55,6 +55,31 @@ def create(a):
             return build(m,sources,a.out)
     return build(m,sources,a.out)
 def run(a):
+    if a.command=='uninstall' and not a.dry_run:
+        import companion
+        state,detail=companion.invoke('restore')
+        need(state!='attention',detail or companion.RETRY)
+    result=_run(a)
+    # Companion surfaces project only committed local state. A browser cache
+    # failure must never report a successful workspace transaction as undone.
+    if a.command in ('wear','switch','apply','use-world','undo','off','uninstall') and not getattr(a,'dry_run',False):
+        from adapters import google
+        if os.path.lexists(google.folder()/'tab.html'):
+            try:
+                import engine,uninstall
+                uninstall._safe_state()
+                with engine.exclusive():google.refresh()
+            except (ValueError,OSError,TypeError,KeyError,RuntimeError) as exc:
+                warn='新标签页图片未同步，配色仍由扩展单独核对。'+str(exc)[:140]
+                result['message']=(result.get('message','')+' '+warn).strip()
+                result['googleWarning']=warn
+        if a.command!='uninstall':
+            import companion
+            companion.project(a.command,result)
+    return result
+
+
+def _run(a):
     cmd=a.command
     if cmd in ('init','make','guide'):
         import creator
@@ -88,9 +113,10 @@ def run(a):
     if cmd=='google':
         import engine,uninstall
         from adapters import google
+        need(a.prepare or a.newtab is None,'选择新标签页模式时请加 --prepare。')
         if a.prepare:
             uninstall._safe_state()
-            with engine.exclusive():return google.status(install=True)
+            with engine.exclusive():return google.prepare(a.newtab)
         return google.status()
     if cmd=='apps':
         from adapters import appfiles
@@ -260,7 +286,7 @@ def args():
             scope=a.add_mutually_exclusive_group()
             scope.add_argument('--workspace',action='store_true',help='联动外观，收起旧访达、终端和配色，保留锁屏与开门')
             scope.add_argument('--replace',action='store_true',help='切换桌面后停用未选的景匣访达、终端与系统墙纸效果')
-    a=sub.add_parser('wear',allow_abbrev=False,help='按包导入桌面、上下栏、访达、终端和本机已接入的配色，保留锁屏和开门')
+    a=sub.add_parser('wear',allow_abbrev=False,help='按包导入桌面、上下栏、访达、终端和本机已接入的配色，保留锁屏和个人视频')
     a.add_argument('file',type=Path)
     a.add_argument('--dry-run',action='store_true',help='列出将应用和收起的组件')
     a.add_argument('--expect',help='预览时的 digest')
@@ -289,7 +315,12 @@ def args():
     a.add_argument('--out',type=Path)
     sub.add_parser('codes',help='生成供 Codex、Slack 自行导入的配色文本').add_argument('palette',type=Path)
     sub.add_parser('connection',allow_abbrev=False,help='仅核对景匣生成的应用配色').add_argument('target',choices=['codex','google'])
-    sub.add_parser('google',allow_abbrev=False,help='检查 Google 配色连接').add_argument('--prepare',action='store_true',help='仅生成固定目录，首次需在 Chrome 中加载')
+    a=sub.add_parser('google',allow_abbrev=False,help='检查 Google 配色连接')
+    a.add_argument('--prepare',action='store_true',help='生成或更新固定目录，首次需在 Chrome 中加载')
+    tab=a.add_mutually_exclusive_group()
+    tab.add_argument('--newtab',dest='newtab',action='store_true',help='同时接管新标签页，展示已应用的本地场景')
+    tab.add_argument('--search-only',dest='newtab',action='store_false',help='仅装饰 Google 首页和搜索栏')
+    a.set_defaults(newtab=None)
     sub.add_parser('apps',help='只检查本机支持的应用和写入位置')
     sub.add_parser('colors',help='检查配色、对比度和体积').add_argument('file',type=Path)
     for verb in ('upgrade','share'):

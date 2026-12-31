@@ -46,7 +46,7 @@ struct ThemeCard:Decodable,Identifiable {
         return kind+" · "+ByteCountFormatter.string(fromByteCount:Int64(size),countStyle:.file)
     }
     var switchHint:String {
-        (workspace==true ? "联动换装，保留锁屏、屏保和开门。":replace ? "整套切换，收起未选择的访达、终端、应用配色和系统墙纸。" : "只更新所选组件。") +
+        (workspace==true ? "联动换装，保留锁屏、屏保和个人视频。":replace ? "整套切换，收起未选择的访达、终端、应用配色和系统墙纸。" : "只更新所选组件。") +
         (selected.contains("desktop") ? "将启动桌面并隐藏系统 Dock。":"") +
         (selected.contains("bars") ? "应用主题上下栏。":"") +
         (selected.contains("lock") ? "同步更换系统墙纸。":"") +

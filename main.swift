@@ -120,7 +120,7 @@ if ["--host-state","--ensure-desktop","--quit-and-restore","--motion-status","--
         let options=NSWorkspace.OpenConfiguration()
         options.activates=false
         options.createsNewApplicationInstance=true
-        options.arguments=["--desktop"]
+        options.arguments=args.contains("--enter-world") ? ["--desktop","--enter-world"]:["--desktop"]
         var launched:NSRunningApplication?,finished=false
         NSWorkspace.shared.openApplication(at:Bundle.main.bundleURL,configuration:options){ target,_ in
             launched=target;finished=true

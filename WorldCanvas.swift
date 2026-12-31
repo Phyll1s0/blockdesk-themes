@@ -47,7 +47,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
     var journey=WorldJourney()
     var custom=WorldLayoutPage()
     var usesCollection:Bool {surface == .inventory || surface == .picker || (surface == .layout && custom.collection != nil)}
-    var step:Int{surface == .layout ? custom.columns:surface == .picker ? WorldPicker.columns:showsAlbum ? WorldAlbum.columns:WorldInventory.columns}
+    var step:Int{surface == .layout ? custom.columns:surface == .picker ? WorldPicker.columns:(showsAlbum || showsStorage) ? WorldAlbum.columns:WorldInventory.columns}
     var desktopBottomInset:CGFloat=0
     var desktopLayer:Bool{onDesktopHit != nil}
     var menuChild:WorldSurface?
@@ -99,7 +99,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         if case .landmark=key{return nil}
         return button
     }
-    var searchRect:NSRect{if showsAlbum{return WorldAlbum.search};if surface == .picker{return WorldPicker.search};if surface == .layout,let search=custom.search{return search};return .init(x:481,y:132,width:192,height:39)}
+    var searchRect:NSRect{if showsStorage{return WorldStorage.search};if showsAlbum{return WorldAlbum.search};if surface == .picker{return WorldPicker.search};if surface == .layout,let search=custom.search{return search};return .init(x:481,y:132,width:192,height:39)}
     var iconSpacing:CGFloat {
         min(19,max(7,CGFloat(theme.recipe?.style("launcher",phase).spacing ?? 13)))
     }
@@ -287,7 +287,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         if bounds.width<=0 || bounds.height<=0{return}
         var desired=[WorldHit:(NSRect,String)]()
         func set(_ key:WorldHit,_ rect:NSRect,_ title:String){desired[key]=(rect,title)}
-        if surface != .layout{inventory.setCapacity(surface == .picker ? WorldPicker.pageSize:showsAlbum ? WorldAlbum.pageSize:WorldInventory.pageSize)}
+        if surface != .layout{inventory.setCapacity(surface == .picker ? WorldPicker.pageSize:(showsAlbum || showsStorage) ? WorldAlbum.pageSize:WorldInventory.pageSize)}
         if surface == .inventory{
             for (i,order) in WorldOrder.allCases.enumerated() {
                 let selected=order==inventory.order ? "，已选":""
@@ -297,6 +297,8 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         if surface == .layout,let layout=theme.recipe?.layout {
             custom.prepare(layout,view:self)
             layoutControls(set)
+        }else if showsStorage{
+            storageControls(set)
         }else if showsAlbum{
             albumControls(set)
         }else if surface == .inventory {
@@ -309,6 +311,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         configure(desired)
     }
     func orderRect(_ i:Int)->NSRect{
+        if showsStorage{return .init(x:80+CGFloat(i)*71,y:721,width:68,height:36)}
         let width:CGFloat=showsAlbum ? 65:48
         return NSRect(x:(showsAlbum ? 157:477)+width*CGFloat(i),y:showsAlbum ? 721:592,width:width-2,height:34)
     }
@@ -378,7 +381,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
             button.setAccessibilityLabel(title)
             if case .order(let value)=key{button.setAccessibilityValue(value==inventory.order ? 1:0)}
             if case .landmark=key,surface == .scene{button.toolTip=nil;button.isHidden=desktopLayer}
-            else if case .app=key,showsAlbum{button.toolTip=nil}
+            else if case .app=key,showsAlbum || showsStorage{button.toolTip=nil}
             else if case .quick=key,surface == .wheel{button.toolTip=nil}
             else{button.toolTip=title}
             button.frame=rect(r)
@@ -391,11 +394,11 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         let style=WorldPaint(theme:theme,phase:phase)
         let layoutSearch=surface == .layout && custom.search != nil
         let lt=WorldPaint.LayoutTint(custom.style,style.skin)
-        let color=surface == .picker ? WorldPicker.ink:showsAlbum ? style.ivory:layoutSearch ? lt.foreground:style.text
+        let color=surface == .picker ? (segments ? style.chalk:WorldPicker.ink):showsStorage ? style.chalk:showsAlbum ? style.ivory:layoutSearch ? lt.foreground:style.text
         let placeholder=surface == .picker ? "搜索本机应用":layoutSearch ? custom.searchTitle:"搜索应用"
         field.textColor=color
         field.setAccessibilityLabel(placeholder)
-        field.appearance=NSAppearance(named:!showsAlbum && (surface == .picker || style.isLight) ? .aqua:.darkAqua)
+        field.appearance=NSAppearance(named:!showsStorage && !showsAlbum && (surface == .picker || style.isLight) ? .aqua:.darkAqua)
         field.placeholderAttributedString=NSAttributedString(string:placeholder,attributes:[.foregroundColor:color.withAlphaComponent(0.70)])
         field.frame=rect(NSRect(x:searchRect.minX+33,y:searchRect.midY-12,width:searchRect.width-65,height:24))
         needsDisplay=true
@@ -455,11 +458,16 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         if let target=hoveredScene(convert(event.locationInWindow,from:nil)){ choose(target) }
         else if surface.isOverlay{
             let p=convert(event.locationInWindow,from:nil)
-            if (surface == .menu || surface == .settings) && rect(menuRect).contains(p){return}
+            if broadcast && surface == .settings && rect(Self.console).contains(p){return}
+            if !broadcast && (surface == .menu || surface == .settings) && rect(menuRect).contains(p){return}
             if surface == .scope && rect(WorldScope.panel).contains(p){return}
             if surface == .picker && rect(WorldPicker.panel).contains(p){return}
             back()
         }
+    }
+    override func rightMouseDown(with event:NSEvent){
+        if surface == .wheel && segments,let hit=hoveredScene(convert(event.locationInWindow,from:nil)){alternate(hit);return}
+        super.rightMouseDown(with:event)
     }
     override func scrollWheel(with event:NSEvent){
         guard usesCollection,busy.isEmpty,inventory.pages>1,event.momentumPhase.isEmpty else{return}

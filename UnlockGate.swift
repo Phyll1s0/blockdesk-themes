@@ -93,9 +93,86 @@ float3 particles(float2 uv,float t) {
     }
     return c;
 }
+// An original channel ident. Color bars, pixel segments and the shutter are
+// generated from coordinates alone, never from the user's screen or a file.
+float segmentDigit(float2 p,int digit,float aa){
+    const int bits[10]={63,6,91,79,102,109,125,7,127,111};
+    int mask=bits[clamp(digit,0,9)];
+    float2 d[7]={float2(0,-2),float2(1,-1),float2(1,1),float2(0,2),
+                 float2(-1,1),float2(-1,-1),float2(0)};
+    float v=0.;
+    for(int i=0;i<7;i++){
+        if((mask & (1<<i))==0)continue;
+        float2 q=abs(p-d[i]);
+        if(i==1 || i==2 || i==4 || i==5)q=q.yx;
+        float sd=max(max(q.y-.20,q.x-.97),q.x+q.y-1.025);
+        v=max(v,inside(sd,aa));
+    }
+    return v;
+}
+float4 signalCard(float2 px,float2 size,float t,int channel){
+    float2 uv=(px-0.5*size)/min(size.x,size.y);
+    float aa=1.25/min(size.x,size.y);
+    float2 p=uv*(1.+.06*dot(uv,uv));
+    float3 dark=float3(.036,.038,.043),warm=float3(.96,.98,.071);
+    float3 ice=float3(.12,.90,1.),fire=float3(1.,.29,.115);
+    float wake=smoothstep(.018,.246,t);
+    float key=smoothstep(.195,.37,t);
+    float2 q=p;
+    float y=abs(p.y);
+    float shift=(1.-smoothstep(.156,.408,t))*.052;
+    q.x+=shift*sign(sin(q.y*48.+floor(t*52.)));
+    float2 grid=abs(fract((q+.025)*20.)-.5);
+    float3 c=dark+float3(.021)*step(min(grid.x,grid.y),.016);
+    // On-air bars and an alignment reticle above and below the readout.
+    float radius=length(q);
+    float divisions=atan2(q.y,q.x)*9.549297;
+    float major=step(abs(fract(divisions/5.+.5)-.5),.022);
+    float tick=step(abs(fract(divisions+.5)-.5),.058);
+    c+=float3(.17)*line(radius-.337,.001,aa);
+    c+=mix(float3(.26),warm*.76,major)*tick*line(radius-.354,.008+major*.007,aa);
+    c+=ice*line(radius-.316,.001,aa)*step(.57,cos(atan2(q.y,q.x)*2.+t*4.));
+    float2 s=abs(q);
+    c=mix(c,float3(.92),line(s.x-.44,.0014,aa)*inside(s.y-.112,aa));
+    c=mix(c,float3(.92),line(s.y,.0014,aa)*line(s.x-.44,.022,aa));
+    int i=clamp(int((q.x+.196)/.056),0,6);
+    float3 bars[7]={float3(.98),warm,ice,float3(.25,.9,.40),float3(.85,.24,.67),fire,float3(.2,.32,.95)};
+    float b=inside(box(float2(q.x,y-.236),float2(.196,.027)),aa);
+    c=mix(c,bars[i],b);
+    float2 card=q*float2(1.,1.+.05*(1.-key));
+    card.x+=.215*card.y;
+    float panel=box(card,float2(.243,.159))-.013;
+    c=mix(c,warm,inside(panel,aa));
+    c=mix(c,dark,line(panel+.010,.002,aa));
+    float stripe=step(.5,fract((card.x+.5*q.y)*33.));
+    c=mix(c,dark,inside(box(float2(abs(card.x)-.193,card.y),float2(.018,.106)),aa)*stripe);
+    float unit=.050+.007*key;
+    float2 d=card/unit;
+    float crawl=(1.-key)*5.;
+    d.y+=crawl;
+    float a=segmentDigit(d+float2(1.55,0),channel/10,aa/unit);
+    float v=segmentDigit(d-float2(1.55,0),channel%10,aa/unit);
+    c=mix(c,dark,max(a,v)*inside(abs(card.y)-.14,aa));
+    c=mix(c,fire,inside(box(float2(s.x-.354,q.y+.13),float2(.028,.009)),aa));
+    c=mix(c,ice,inside(box(float2(s.x-.354,q.y-.13),float2(.028,.009)),aa));
+    float sweep=abs(p.y-(t-.49)*1.6);
+    c+=float3(.038)*exp(-sweep*50.);
+    c*=.96+.04*cos(px.y*2.0944);
+    float band=inside(y-wake*.88,aa);
+    float glow=.5*exp(-y*155.)*(1.-wake);
+    c=mix(dark,c,band)+glow*warm;
+    // Open the shutter into the already composed desktop. Return premultiplied alpha.
+    float opening=smoothstep(.696,.986,t);
+    float shutter=abs(uv.y+.14*uv.x)/(.5+.07*size.x/size.y)*min(size.x/size.y,1.);
+    float border=shutter-mix(-.08,1.2,opening);
+    c=mix(c,warm,line(border-.026,.018,aa));
+    float alpha=smoothstep(0.,.005,border)*(1.-smoothstep(.915,.998,t));
+    return float4(saturate(c)*alpha,alpha);
+}
 fragment float4 gate_fragment(Varying in [[stage_in]],constant float4& params [[buffer(0)]],
-                              texture2d<float> poster [[texture(0)]]){
+                              constant int& channel [[buffer(1)]], texture2d<float> poster [[texture(0)]]){
     float t=params.z;
+    if(channel>=0){return signalCard(in.pos.xy,params.xy,t,channel);}
     // A video replaces the whole illustration. Preserve its proportions,
     // crop about its centre, and fade directly back to the desktop.
     if(params.w<0.){
@@ -222,7 +299,7 @@ final class GateRenderer {
     }
     @discardableResult
     func draw(_ texture:MTLTexture,_ t:Double,poster:MTLTexture?=nil,frame:GateFilm.Frame?=nil,
-              drawable:CAMetalDrawable?=nil)->Bool{
+              tuner:GateTuner?=nil,drawable:CAMetalDrawable?=nil)->Bool{
         let pass=MTLRenderPassDescriptor()
         let target=pass.colorAttachments[0]!
         target.texture=texture;target.loadAction = .dontCare;target.storeAction = .store
@@ -233,6 +310,8 @@ final class GateRenderer {
         enc.setFragmentTexture(picture ?? stub,index:0)
         var data=SIMD4<Float>(Float(texture.width),Float(texture.height),Float(t),ratio)
         enc.setFragmentBytes(&data,length:MemoryLayout.size(ofValue:data),index:0)
+        var channel=Int32(tuner?.channel ?? -1)
+        enc.setFragmentBytes(&channel,length:MemoryLayout.size(ofValue:channel),index:1)
         enc.drawPrimitives(type:.triangle,vertexStart:0,vertexCount:3)
         enc.endEncoding()
         if let drawable{cmd.present(drawable)}
@@ -382,6 +461,17 @@ struct GateLatch {
     }
 }
 
+/// A bounded, local graphic. It never changes the stored personal movie.
+struct GateTuner:Equatable {
+    let channel:Int
+    let duration:Double
+    init?(channel:String,duration:Double){
+        guard channel.utf8.count==2,channel.utf8.allSatisfy({(48...57).contains($0)}),
+              let index=Int(channel),duration.isFinite,(0.5...1.8).contains(duration) else{return nil}
+        self.channel=index;self.duration=duration
+    }
+}
+
 // Use an ordinary, non-activating desktop panel only after the session check.
 // Under the Metal view there can be an opaque copy of the first video frame.
 // It stays put until Metal confirms presentation on this particular screen.
@@ -391,7 +481,7 @@ private final class GatePanel:NSPanel {
     let surface:MTKView
     private var cover:CALayer?
 
-    init(screen:NSScreen,device:MTLDevice,opening:CGImage?){
+    init(screen:NSScreen,device:MTLDevice,opening:CGImage?,tuning:Bool){
         let bounds=screen.frame
         let area=NSRect(origin:.zero,size:bounds.size)
         surface=MTKView(frame:area,device:device)
@@ -412,8 +502,9 @@ private final class GatePanel:NSPanel {
         surface.drawableSize=CGSize(width:round(bounds.width*scale),height:round(bounds.height*scale))
         let root=NSView(frame:area)
         root.wantsLayer=true
-        if let opening{
+        if opening != nil || tuning {
             let layer=CALayer()
+            if tuning {layer.backgroundColor=CGColor(gray:0.037,alpha:1)}
             layer.frame=area;layer.contentsGravity = .resizeAspectFill
             layer.masksToBounds=true;layer.contents=opening;layer.isOpaque=true
             root.layer?.addSublayer(layer)
@@ -435,6 +526,8 @@ private final class GatePanel:NSPanel {
     static let shared=GatePlayback()
     static let duration=1.55
     private var renderer:GateRenderer?
+    private var tuner:GateTuner?
+    private(set) var lastChannel:Int?
     private var poster:MTLTexture?
     private var film:GateFilm?
     private var loading:Task<GateFilm?,Never>?
@@ -468,14 +561,15 @@ private final class GatePanel:NSPanel {
         }
     }
 
-    func prepare(){
+    func prepare(tuner:GateTuner?=nil){
         generation+=1
         let token=generation
         loading?.cancel()
         loading=nil;source=nil;film=nil;opening=nil;poster=nil
         invalidSource=false
+        self.tuner=tuner
         if renderer==nil{renderer=GateRenderer()}
-        guard let renderer else{return}
+        guard let renderer,tuner==nil else{return}
         let url:URL
         do {
             guard let choice=try Self.selectedClip(verify:false) else{
@@ -502,18 +596,21 @@ private final class GatePanel:NSPanel {
     }
 
     @discardableResult
-    func play(on screens:[NSScreen],prepared:Bool=false,finished:((Bool)->Void)?=nil)->Bool{
+    func play(on screens:[NSScreen],prepared:Bool=false,tuner:GateTuner?=nil,finished:((Bool)->Void)?=nil)->Bool{
         if playing{stop()}
         requested=CACurrentMediaTime()
         guard !screens.isEmpty,!NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
               GateSession.current == .desktop else{stop();return false}
-        if !prepared || renderer==nil || source != currentClip(){prepare()}
+        if !prepared || renderer==nil || self.tuner != tuner || (tuner==nil && source != currentClip()){
+            prepare(tuner:tuner)
+        }
         guard !invalidSource,let renderer,GateSession.current == .desktop else{stop();return false}
         generation+=1
         let token=generation
         onFinish=finished
         presentedFrames=0;usedVideo=false;firstFrameMS=nil
-        openingReady=opening != nil
+        lastChannel=tuner?.channel
+        openingReady=opening != nil || tuner != nil
         if let source,film==nil{
             waiting=true
             let job=loading ?? decode(source,device:renderer.device)
@@ -544,7 +641,7 @@ private final class GatePanel:NSPanel {
         guard let renderer,GateSession.current == .desktop,
               !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else{stop();return false}
         if panels.isEmpty{
-            panels=screens.map{GatePanel(screen:$0,device:renderer.device,opening:opening)}
+            panels=screens.map{GatePanel(screen:$0,device:renderer.device,opening:opening,tuning:tuner != nil)}
             for panel in panels{panel.orderFrontRegardless()}
         }
         return true
@@ -572,7 +669,7 @@ private final class GatePanel:NSPanel {
         generation+=1
         waiting=false
         loading?.cancel();loading=nil;source=nil
-        film=nil;opening=nil;began=nil
+        film=nil;opening=nil;began=nil;tuner=nil
         for panel in panels{
             panel.surface.isPaused=true;panel.surface.delegate=nil
             panel.orderOut(nil)
@@ -589,7 +686,7 @@ private final class GatePanel:NSPanel {
         guard !waiting,let panel=panels.first(where:{$0.surface===view}),
               let drawable=view.currentDrawable else{return}
         let now=CACurrentMediaTime()
-        let interval=film?.duration ?? Self.duration
+        let interval=tuner?.duration ?? film?.duration ?? Self.duration
         let token=generation
         if began==nil{
             began=now
@@ -613,6 +710,6 @@ private final class GatePanel:NSPanel {
                 self.presentedFrames=(self.presentedFrames ?? 0)+1
             }
         }
-        renderer?.draw(drawable.texture,t,poster:poster,frame:film?.frame(at:elapsed),drawable:drawable)
+        renderer?.draw(drawable.texture,t,poster:poster,frame:film?.frame(at:elapsed),tuner:tuner,drawable:drawable)
     }
 }

@@ -273,7 +273,7 @@ import AppKit
             .filter {FileManager.default.fileExists(atPath:$0.appendingPathComponent("verified.blockskin").path)}
         for folder in files.sorted(by:{$0.path < $1.path}) {
             let theme=try WorldTheme.read(folder,file:folder)
-            inventory.update(list,theme:theme.id)
+            inventory.update(list,theme:theme.id,start:theme.recipe?.start)
             let canvas=WorldCanvas(theme:theme,inventory:inventory,systemDark:true)
             window.contentView=canvas
             canvas.canApply=true
@@ -382,6 +382,59 @@ import AppKit
                     windowNumber:window.windowNumber,context:nil,characters:text,charactersIgnoringModifiers:text,
                     isARepeat:false,keyCode:code)!
                 canvas.keyDown(with:event)
+            }
+            if let skin=theme.recipe?.interface {
+                precondition(skin.channel=="07" && skin.transition(for:.switched)?.duration==1.15)
+                precondition(skin.transition(for:.unlock)?.effect=="tuner")
+                precondition(canvas.transit && canvas.broadcast && canvas.storage && canvas.surface == .scene)
+                canvas.applied=true
+                let savedSize=window.contentView!.bounds.size
+                for size in [NSSize(width:1280,height:800),.init(width:1470,height:956),.init(width:1024,height:768),
+                             .init(width:2560,height:1080),.init(width:900,height:1440)]{
+                    window.setContentSize(size)
+                    canvas.menuInset=33
+                    canvas.enter(.scene)
+                    try checkScene("transit",save:false)
+                    key(53)
+                    precondition(canvas.surface == .menu && canvas.stationRow.count==12 && canvas.channels.count==3)
+                    try checkScene("channel",save:false)
+                    for action in canvas.stationRow+canvas.channels{precondition(!canvas.position(action.hit).isEmpty)}
+                    canvas.choose(.profile)
+                    precondition(canvas.surface == .settings)
+                    try checkScene("console",save:false)
+                    canvas.choose(.back)
+                    precondition(canvas.surface == .menu)
+                    key(53)
+                    key(11,"b")
+                    precondition(canvas.showsStorage && canvas.inventory.group == .all)
+                    for order in WorldOrder.allCases {
+                        canvas.choose(.order(order))
+                        precondition(inventory.order==order && inventory.page==0)
+                        try checkScene("storage",save:false)
+                    }
+                    canvas.choose(.scene)
+                    key(48,"\t")
+                    precondition(canvas.surface == .wheel)
+                    try checkScene("segments",save:false)
+                    for surface:WorldSurface in [.atlas,.scope,.picker]{
+                        canvas.enter(surface)
+                        try checkScene("line-"+surface.rawValue,save:false)
+                    }
+                }
+                for i in 0..<8{
+                    let angle=CGFloat(i)*CGFloat.pi/4
+                    for delta:CGFloat in [-0.39,0,0.39]{
+                        for radius:CGFloat in [79,125,203]{
+                            let center=WorldCanvas.ringCenter
+                            let point=NSPoint(x:center.x+sin(angle+delta)*radius,y:center.y-cos(angle+delta)*radius)
+                            precondition(WorldCanvas.sector(point)==i)
+                        }
+                    }
+                }
+                precondition(WorldCanvas.sector(WorldCanvas.ringCenter)==nil && launch.isEmpty)
+                window.setContentSize(savedSize)
+                print("PASS · transit, broadcast, storage, 72 segment bearings and five display sizes")
+                continue
             }
             precondition(canvas.surface == .inventory)
             canvas.applied=true
@@ -587,10 +640,16 @@ import AppKit
         precondition(!files.isEmpty)
         if let path=ProcessInfo.processInfo.environment["SCENEPACK_WORLD_ENGINE"] {
             let engine=WorldEngine(resources:URL(fileURLWithPath:path))
-            precondition(engine.examples.count==4)
+            precondition(engine.examples.count==5)
             for example in engine.examples{
                 let theme=try engine.load(example)
                 precondition(theme.recipe != nil && theme.supported && theme.digest?.count==64)
+                if example.url?.lastPathComponent=="Starport.scenepack"{
+                    let design=theme.recipe?.interface
+                    precondition(design?.channel=="07" && design?.inventory == .storage)
+                    precondition(design?.transition(for:.unlock) != nil && design?.transition(for:.switched) != nil)
+                    precondition(theme.components.count==5 && theme.phases.count==4)
+                }
             }
             let theme=try engine.load(engine.examples[0])
             let browser=WorldWindow(theme:theme,engine:engine,defaults:defaults,allowSwitch:false)

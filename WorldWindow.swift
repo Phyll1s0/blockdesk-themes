@@ -406,7 +406,7 @@ private final class InventoryPanel:NSWindow {
                 let label="切换到 "+pack.name+"   ·   联动 "+String(saved.selected.count)+" 项"
                 let item=NSMenuItem(title:label,action:#selector(switchWorkspace(_:)),keyEquivalent:"")
                 item.image=NSImage(systemSymbolName:"arrow.triangle.2.circlepath",accessibilityDescription:nil)
-                item.toolTip="保留锁屏和开门，联动配色 "+String(saved.targets.count)+" 项"
+                item.toolTip="保留锁屏和个人视频，联动配色 "+String(saved.targets.count)+" 项"
                 item.tag=i;item.target=self;menu.addItem(item)
             }
             if menu.items.count>0{
@@ -559,7 +559,9 @@ private final class InventoryPanel:NSWindow {
                 }
                 didApply?()
                 if panel.isVisible && saved.workspace && result.complete != false {
-                    canvas.say("已切换至"+canvas.theme.name+" · 锁屏和开门已保留")
+                    let warning=[result.codexWarning,result.googleWarning].compactMap{$0}.joined(separator:"\n")
+                    if !warning.isEmpty{alert("已切换桌面，有应用需要检查",warning)}
+                    else{canvas.say("已切换至"+canvas.theme.name+(canvas.design?.entry == nil ? " · 锁屏和开门已保留":" · 锁屏已保留"))}
                 }else if panel.isVisible {
                     alert(result.complete==false ? "有些更改需要检查":"已按上次选择启用",
                           result.message ?? "可以在景匣的记录中查看应用结果。")

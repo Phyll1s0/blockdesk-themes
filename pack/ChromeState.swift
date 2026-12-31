@@ -50,13 +50,21 @@ enum ChromeFooter {
     // A local unpacked extension without a manifest key has a path-based ID.
     // Only act if the active page is this export's own new-tab extension.
     static func extensionID(in root:URL) -> String {
-        let path=ChromePart.newtab.folder(in:root).path
+        extensionID(for:ChromePart.newtab.folder(in:root))
+    }
+    static func extensionID(for folder:URL)->String {
+        let path=folder.path
         let digest=SHA256.hash(data:Data(path.utf8))
         let letters=digest.prefix(16).flatMap{ [97+($0 >> 4),97+($0 & 15)] }
         return String(decoding:letters,as:UTF8.self)
     }
     static func page(in root:URL) -> String {
         "chrome-extension://"+extensionID(in:root)+"/index.html"
+    }
+    // The combined Google extension has a different location and entry file
+    // from an exported static theme. Never accept a wildcard extension URL.
+    static func syncedPage(in folder:URL) -> String {
+        "chrome-extension://"+extensionID(for:folder)+"/tab.html"
     }
     static func checked(_ value:Any?) -> Bool? {
         let raw=(value as? NSNumber)?.stringValue ?? (value as? String)
@@ -138,14 +146,16 @@ enum ChromeStatus: String {
     // diagnostic page immediately. An unsupported registry is never a success.
     private struct Entry: Decodable {
         let location, path, type, registry_status: String
+        let version:String?
     }
-    static func extensionState(_ text:String,folder:URL)->ChromeStatus{
+    static func extensionState(_ text:String,folder:URL,version:String?=nil)->ChromeStatus{
         guard text.utf8.count<=4_000_000,
               let rows=try? JSONDecoder().decode([Entry].self,from:Data(text.utf8)),!rows.isEmpty else{return .unknown}
         let hits=rows.filter{$0.path==folder.path}
         guard hits.count==1,let row=hits.first,row.location=="UNPACKED",row.type=="TYPE_EXTENSION" else{
             return hits.isEmpty ? .notFound:.unknown
         }
+        if row.registry_status=="ENABLED",let version,row.version != version{return .pending}
         switch row.registry_status{
         case "ENABLED":return .enabled
         case "DISABLED":return .disabled

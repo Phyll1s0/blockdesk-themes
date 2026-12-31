@@ -1,5 +1,6 @@
 """Small v5 fixtures authored entirely from the original Blockwild demo."""
 from pathlib import Path
+import json
 import sys
 import tempfile
 
@@ -47,7 +48,18 @@ def build(dest,vertical=False,required=True,base=BLOCK):
         return envelope.build(manifest,paths,Path(dest).resolve())
 
 
+def transit(destination):
+    with tempfile.TemporaryDirectory() as work:
+        src=Path(work).resolve()
+        manifest=envelope.read(BLOCK,src)
+        paths={path:src/path for path in manifest.pop('files')}
+        recipe=json.loads((ROOT/'examples/roscaelifer/manifest.json').read_bytes())
+        manifest.update(interface=recipe['interface'],setup=recipe['setup'],id='transit-test')
+        return envelope.build(manifest,paths,destination)
+
+
 if __name__=='__main__':
     directory=Path(sys.argv[1]).resolve()
+    transit(directory/'transit.scenepack')
     for name,vertical in [('bar',False),('list',True)]:
         build(directory/(name+'.scenepack'),vertical=vertical)

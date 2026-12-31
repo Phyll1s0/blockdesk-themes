@@ -34,6 +34,7 @@ struct WorldEngine {
     }
     struct Reply: Decodable {
         let error, message, transaction: String?
+        let codexWarning,googleWarning:String?
         let complete:Bool?
     }
     let resources: URL
@@ -45,7 +46,8 @@ struct WorldEngine {
     }
     var examples:[WorldSource] {
         let names=[("Blockwild-Wayfarer-v4","方块原野 · 行者"), ("orbit-v4","轨道天文台"),
-                   ("garden-v4","纸间花园"), ("atelier-v4","黄铜工坊")]
+                   ("garden-v4","纸间花园"), ("atelier-v4","黄铜工坊"),
+                   ("Starport","七号线 · 星港总站")]
         return names.compactMap { key,title in
             let url=resources.appendingPathComponent("Worlds/\(key).scenepack")
             return FileManager.default.fileExists(atPath:url.path) ? WorldSource(name:title,url:url,bundled:true) : nil

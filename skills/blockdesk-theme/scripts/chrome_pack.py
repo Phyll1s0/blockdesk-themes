@@ -12,12 +12,18 @@ VERSION = "0.10.0"
 def rgb(value):
     return [int(value[i:i+2],16) for i in (1,3,5)]
 
-def manifest(folder, data):
+ICONS = {str(n): f"mark-{n}.png" for n in (16, 32, 48, 128)}
+
+def manifest(folder, data, icons=True):
+    if icons:
+        data["icons"] = ICONS
+        for name in ICONS.values():
+            shutil.copyfile(SKILL/"chrome"/"icons"/name, folder/name)
     (folder / "manifest.json").write_text(
         json.dumps(data,ensure_ascii=False,indent=2)+"\n",encoding="utf-8"
     )
 
-def export_chrome(skin, output, orbit_png=None, gallery="auto", browser_image=None):
+def export_chrome(skin, output, orbit_png=None, gallery="auto", browser_image=None, *, icons=True):
     if output.exists() or output.is_symlink():
         raise ValueError("Choose a new directory for the Chrome pack")
     if browser_image is not None:
@@ -60,7 +66,7 @@ def export_chrome(skin, output, orbit_png=None, gallery="auto", browser_image=No
             "manifest_version":3, "version":VERSION, "name":"Blockdesk · "+name,
             "theme":{"colors":colors, "images":{"theme_ntp_background":"scene.png"},
                      "properties":{"ntp_background_alignment":"center","ntp_background_repeat":"no-repeat"}}
-        })
+        },icons)
         (theme/"scene.png").write_bytes((art/"teahouse.png").read_bytes() if collection else png)
         for component,label,files in [
             ("newtab","新标签页",["index.html","style.css","tab.js"]),
@@ -71,11 +77,16 @@ def export_chrome(skin, output, orbit_png=None, gallery="auto", browser_image=No
             dest.mkdir()
             config = json.loads((template/"manifest.json").read_text(encoding="utf-8"))
             config.update(name="Blockdesk · "+name+" · "+label,version=VERSION)
-            manifest(dest,config)
+            manifest(dest,config,icons)
             for file in files:
                 if file == "index.html":
                     markup = (template/file).read_text(encoding="utf-8")
                     markup = markup.replace("@@MATERIAL@@",material).replace("@@GALLERY@@","on" if collection else "off")
+                    if icons:
+                        # Chrome uses its generated name tile when a page omits the favicon.
+                        tag = '<link rel="icon" type="image/png" sizes="32x32" href="quiet.png">'
+                        markup = markup.replace("</title>", "</title>\n  "+tag, 1)
+                        shutil.copyfile(SKILL/"chrome/icons/quiet.png",dest/"quiet.png")
                     (dest/file).write_text(markup,encoding="utf-8")
                 elif file=="style.css" and not collection:
                     common = (template/file).read_text(encoding="utf-8").split("/* Gallery scenes */")[0]

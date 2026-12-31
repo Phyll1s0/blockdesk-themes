@@ -70,6 +70,7 @@ extension WorldCanvas {
          (.railSetting,"在应用右侧保留常用栏","sidebar.right",inventory.showsSideRail)]
     }
     func menuControls(_ set:(WorldHit,NSRect,String)->Void){
+        if broadcast{broadcastControls(set);return}
         let x=menuRect.minX
         set(.profile,.init(x:x+391,y:27,width:41,height:42),"编辑场景设置")
         let heights:[CGFloat]=[22,397,459,521,733]
@@ -84,6 +85,7 @@ extension WorldCanvas {
         }
     }
     func settingsControls(_ set:(WorldHit,NSRect,String)->Void){
+        if broadcast{consoleControls(set);return}
         let x=menuRect.minX+25
         set(.back,.init(x:x+322,y:22,width:49,height:47),"返回主菜单  Esc")
         let times:[WorldPhase?]=[nil]+theme.phases
@@ -100,7 +102,7 @@ extension WorldCanvas {
         set(.close,.init(x:x+23,y:716,width:354,height:46),"回到桌面  ⌘W")
     }
     func handleMenuKey(_ event:NSEvent)->Bool {
-        let entries=menuEntries
+        let entries=broadcast ? stationRow+channels:menuEntries
         let focus=entries.firstIndex{$0.hit==highlighted}
         let count=entries.count
         let key=event.charactersIgnoringModifiers?.lowercased()
@@ -114,7 +116,8 @@ extension WorldCanvas {
         case 48:if !event.isARepeat{choose(.wheel)}
         case 36,76,49:if !event.isARepeat{choose(entries[focus ?? 0].hit)}
         case 123,124,125,126:
-            let d=event.keyCode==123 ? -1:event.keyCode==124 ? 1:event.keyCode==125 ? 4:-4
+            let step=broadcast ? stationRow.count:4
+            let d=event.keyCode==123 ? -1:event.keyCode==124 ? 1:event.keyCode==125 ? step:-step
             highlighted=entries[focus.map{($0+d+count)%count} ?? 0].hit
             needsDisplay=true
         default:return false
