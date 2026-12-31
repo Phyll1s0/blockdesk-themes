@@ -27,7 +27,11 @@ def poll():
         for button in (window.apply,window.launch,window.undo,window.refresh):
             coords=button.translate_coordinates(window,0,0)
             assert coords is not None
-            x,y=coords
+            if len(coords)==3:
+                success,x,y=coords
+                assert success
+            else:
+                x,y=coords
             assert x>=0 and y>=0
             assert x+button.get_allocated_width()<=window.get_allocated_width()
             assert y+button.get_allocated_height()<=window.get_allocated_height()
