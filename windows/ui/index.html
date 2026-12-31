@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: https://media.scene.local; media-src 'self' https://media.scene.local; script-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>景匣 · ScenePack</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="panels.css">
+<link rel="stylesheet" href="studio.css">
+<script src="icons.js" defer></script>
+<script src="base.js" defer></script>
+<script src="scene.js" defer></script>
+<script src="inventory.js" defer></script>
+<script src="library.js" defer></script>
+<script src="controls.js" defer></script>
+<script src="studio.js" defer></script>
+<script src="start.js" defer></script>
+</head>
+<body>
+<div id="background" aria-hidden="true"><img id="bg0" alt=""><img id="bg1" alt=""></div>
+<div id="shade"></div>
+<canvas id="fx"></canvas>
+<main id="home">
+  <div id="targets"></div>
+  <div id="watch"></div>
+  <div id="hints"></div>
+  <div id="dock"></div>
+  <div id="try"></div>
+</main>
+<div id="workspace" hidden>
+  <div id="veil" data-a="back"></div>
+  <section id="surface"></section>
+</div>
+<header id="top"></header>
+<div id="grips" aria-hidden="true"></div>
+<div id="movie" hidden></div>
+<div id="popup" hidden></div>
+<div id="toast" role="status" hidden></div>
+<div id="dragTarget" hidden>松开以检查并收藏主题包</div>
+<div id="busy" hidden></div>
+<div id="startup"><img src="mark.png" alt=""><strong>景匣</strong><small>SCENEPACK</small></div>
+</body>
+</html>

@@ -1,5 +1,7 @@
 # <img src="docs/scene-icon.png" width="46" alt=""> 景匣 ScenePack
 
+> 本分支另含 [Windows x64 桌面版的安装、构建和验收说明](windows/README.md)。以下内容介绍上游 Mac 版。
+
 把 Mac 桌面变成能点的场景。在璃月港点船打开浏览器，按 `B` 翻应用图鉴。换到星港总站，同一个键会打开车站的应用仓库。
 
 [在线逛主题馆](https://phyll1s0.github.io/scene-pack-themes/) · [安装景匣](#安装景匣) · [看 25 秒演示](demo/channel/screens/preview.mp4) · [自己做主题](#做自己的主题) · [使用指南](docs/guide.md)

@@ -224,8 +224,9 @@ def _run(a):
             report='文件一致'
             for k in VIDEO_KEYS:
                 if k not in m['components']:continue
-                if sys.platform=='darwin':
+                if videos.inspection_available():
                     report+='。'+NAMES[k]+' · '+videos.validate(root/member(m['components'],k),k,m['components'][k])
+                elif sys.platform=='win32':report+='。'+NAMES[k]+'未核对媒体参数，需安装 ffprobe。'
                 else:report+='。'+NAMES[k]+'需在 Mac 上另行检查。'
             if worldpack.WORLD in m:
                 return dict(message=report,manifest=worldpack.public(m),base=worldpack.base(m),roles=worldpack.support(m))
@@ -236,12 +237,17 @@ def _run(a):
             result=engine.plan(m,root,keys,a.thumbs,native=a.native_lock,targets=a.targets,look=a.look)
             if 'desktop' in keys and not a.only:
                 result['worldID']=worldpack.identity(m)
-                try:result['preset']=engine.workspace_preset(m)
-                except (OSError,ValueError) as exc:result['presetIssue']=str(exc)[:240]
+                if os.name!='nt':
+                    try:result['preset']=engine.workspace_preset(m)
+                    except (OSError,ValueError) as exc:result['presetIssue']=str(exc)[:240]
             if a.thumbs:
                 import palette
                 from adapters import appfiles
-                result['style']=dict(colors=palette.from_pack(m,root),targets=appfiles.inventory(),
+                if os.name=='nt':
+                    import windows_preview
+                    inventory_targets=windows_preview.targets()
+                else:inventory_targets=appfiles.inventory()
+                result['style']=dict(colors=palette.from_pack(m,root),targets=inventory_targets,
                                      bytes=a.file.stat().st_size,**videos.inspect(m,root))
             return result
         scope=None

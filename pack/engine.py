@@ -76,7 +76,10 @@ def plan(m,root,keys,thumbs=None,*,scope=None,native=False,targets=None,look="da
     for k in keys:
         path=root/member(m['components'],k)
         try:
-            if k=='apps':
+            if os.name=='nt':
+                import windows_preview
+                result=windows_preview.row(k,path,m['components'][k],thumbs,targets,look)
+            elif k=='apps':
                 result=apps.plan(path,targets,look)
             elif k=='items':
                 result=items.plan(path,scope)
@@ -107,7 +110,7 @@ def plan(m,root,keys,thumbs=None,*,scope=None,native=False,targets=None,look="da
                 row['detail']='这套主题自带 '+str(len(row['barSlots']))+' 张上下栏图案。只应用包内提供的图层，其他图案保留。'
         if k=='entry':
             row.update({name:result[name] for name in ('needsDesktop','onLogin','needsLogin') if name in result})
-        if k=='lock' and native:
+        if k=='lock' and native and os.name!='nt':
             row.update(nativeLock=True,name='锁屏动画')
         elif k=='lock' and MODULES[k] is saver:
             row.update(userSaver=True,name='动态屏保')
