@@ -6,6 +6,7 @@ on:
       - 'linux/**'
       - 'pack/**'
       - 'tests/test_importer.py'
+      - 'tests/importer_gui_smoke.py'
       - 'tests/ecosystem_native_smoke.py'
       - '.github/workflows/linux-ecosystem.yml'
       - '.github/workflows/linux-skinpack-installer.yml'
