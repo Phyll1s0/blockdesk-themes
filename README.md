@@ -1,10 +1,10 @@
 # 景匣 ScenePack
 
-**Mac 1.8.3 开发分支**　[从源码安装](#安装景匣)后，点首页的「应用图鉴」。支持 v1 到 v4 主题和 v5 布局的交互预览。下方 1.7 下载包没有图鉴，也不能读取 v4 或 v5 外层。
+**Mac 1.8.4 开发分支**　[从源码安装](#安装景匣)后，点首页的「应用图鉴」。支持 v1 到 v4 主题和 v5 布局的交互预览。下方 1.7 下载包没有图鉴，也不能读取 v4 或 v5 外层。
 
 想开门就看到场景，点图鉴上方的主题名，勾选 **这套主题先进入场景**。点画面里的物件就能打开应用。关掉或最小化最后一个窗口，会回到原来的场景。主动切去别的软件时，景匣会留在后台。这个行为可以按主题单独关闭。
 
-在场景里按 **Esc 或 B**，左边会展开主菜单。点「应用图鉴」找软件，点铅笔调界面大小。再按 Esc 收起。主题作者也可以把画面里的一位向导设为[主菜单的入口](skills/scene-pack/references/worlds.md#给主菜单换一张近景)。
+在场景里按 **B** 打开全部应用。默认先排八个快捷位，再排正在运行的应用，其余按名称排。换个排序，这套主题会记住。按 **Esc** 回场景，再按一次展开主菜单。点铅笔调界面大小。主题作者也可以把画面里的一位向导设为[主菜单的入口](skills/scene-pack/references/worlds.md#给主菜单换一张近景)。
 
 按 **Tab** 打开轮盘。点空格里的「＋」，搜到应用后点一下就保存。右键已有图标可以替换、交换或清空这一格。按 **M** 看地图，工作时按 **⌃⌥A** 随时回来。[查看操作和设计参考](docs/mac-game-ui.md)
 
@@ -30,10 +30,10 @@
 
 **用下载包**　解压后将 `景匣.app` 拖到「应用程序」。桌面、主题库和编辑器都在这一个应用里。如果 macOS 拦截了下载的应用，可以从源码编译。
 
-**从源码安装**　以下命令安装 Mac 1.8.3 开发版，然后打开应用图鉴。
+**从源码安装**　以下命令安装 Mac 1.8.4 开发版，然后打开应用图鉴。
 
 ```sh
-git clone --depth 1 --branch codex/mac-world-inventory https://github.com/Phyll1s0/scene-pack.git
+git clone --depth 1 --branch feat/mac-world-inventory https://github.com/Phyll1s0/scene-pack.git
 cd scene-pack
 bash install.sh --with-skill
 ~/.local/bin/scenepack inventory

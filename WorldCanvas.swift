@@ -5,7 +5,7 @@ enum WorldHit:Hashable {
     case layout, layoutAction(Int), layoutHome
     case scene, book, atlas, wheel, scenery, search, landmark(Int), route(Int)
     case menu, back, settings, profile, scope, recall, editWheel, wheelCenter, clearSlot, hud(WorldHUDSize), desktopHUD, returnSetting, railSetting
-    case phase(WorldPhase?), group(WorldGroup), app(Int), quick(Int), launch, star
+    case phase(WorldPhase?), order(WorldOrder), group(WorldGroup), app(Int), quick(Int), companion(Int), launch, star
 }
 
 private final class WorldButton:NSButton {
@@ -48,6 +48,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
     var custom=WorldLayoutPage()
     var usesCollection:Bool {surface == .inventory || surface == .picker || (surface == .layout && custom.collection != nil)}
     var step:Int{surface == .layout ? custom.columns:surface == .picker ? WorldPicker.columns:showsAlbum ? WorldAlbum.columns:WorldInventory.columns}
+    var desktopBottomInset:CGFloat=0
     var desktopLayer:Bool{onDesktopHit != nil}
     var menuChild:WorldSurface?
     var scopeOrigin:WorldSurface = .inventory
@@ -69,18 +70,28 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
     private var wheel:CGFloat=0
     private var lastPage=Date.distantPast
     private var field=NSTextField()
+    let albumBackground=WorldAlbumBackground()
     private(set) lazy var air=WorldAtmosphere(canvas:self)
     let icons=NSCache<NSString,NSImage>()
     static let artboard=NSSize(width:1280,height:800)
-    var scale:CGFloat{min(bounds.width/Self.artboard.width,bounds.height/Self.artboard.height)}
-    var offset:NSPoint{.init(x:(bounds.width-Self.artboard.width*scale)/2,y:(bounds.height-Self.artboard.height*scale)/2)}
-    var visibleBoard:NSRect{.init(x:-offset.x/scale,y:-offset.y/scale,width:bounds.width/scale,height:bounds.height/scale)}
+    // The window can extend under the translucent system menu. Keep every
+    // control and hit target in the usable portion of the display.
+    var menuInset:CGFloat=0
+    var usableBounds:NSRect {
+        let inset=min(menuInset,max(0,bounds.height-1))
+        return NSRect(x:0,y:inset,width:bounds.width,height:bounds.height-inset)
+    }
+    var scale:CGFloat{min(usableBounds.width/Self.artboard.width,usableBounds.height/Self.artboard.height)}
+    var offset:NSPoint{.init(x:(bounds.width-Self.artboard.width*scale)/2,y:usableBounds.midY-Self.artboard.height*scale/2)}
+    var visibleBoard:NSRect{.init(x:-offset.x/scale,y:(usableBounds.minY-offset.y)/scale,width:usableBounds.width/scale,height:usableBounds.height/scale)}
+    var paintBoard:NSRect{.init(x:-offset.x/scale,y:-offset.y/scale,width:bounds.width/scale,height:bounds.height/scale)}
     override var isFlipped:Bool{true}
     override var acceptsFirstResponder:Bool{true}
     override var isOpaque:Bool{!desktopLayer}
     // Only the desktop controls capture clicks. Water, objects and contextual
     // menus underneath still belong to the existing desktop view.
     override func hitTest(_ point:NSPoint)->NSView?{
+        if menuInset>0 && !usableBounds.contains(convert(point,from:superview)){return nil}
         let hit=super.hitTest(point)
         guard desktopLayer else{return hit}
         guard let button=hit as? WorldButton,let key=button.hit else{return nil}
@@ -164,7 +175,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         else if surface == .menu {menuChild=target}
         if target != .picker && target != .wheel {editingWheel=false}
         if target != .picker {picker=nil}
-        if surface == .scene || surface == .wheel || surface == .atlas || surface == .menu {returnToScene = target == .inventory}
+        if surface == .scene || (surface.isOverlay && surface != .picker && surface != .scope) {returnToScene = target == .inventory}
         let wasLayout=surface == .layout
         surface=target
         if target == .layout{custom.opened=theme.recipe?.layout?.entry}
@@ -237,10 +248,15 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
             let app=inventory.visible[index]
             inventory.select(app)
             acceptApplication(app)
-        case .quick(let i):
+        case .quick(let i),.companion(let i):
             guard (0..<WorldInventory.slots).contains(i) else{return}
             if let app=inventory.app(at:i),!editingWheel{onOpen?(app)}
             else {beginPicking(i)}
+        case .order(let order):
+            guard surface == .inventory else{return}
+            inventory.arrange(order)
+            highlighted=nil
+            window?.makeFirstResponder(self)
         case .group(let g):
             if surface == .menu{enter(.inventory)}
             inventory.choose(g);window?.makeFirstResponder(self)
@@ -260,7 +276,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         if desktopLayer {if case .quick=key{onDesktopHit?(.editWheel)};return}
         switch key{
         case .app(let i):if inventory.visible.indices.contains(i){star(inventory.visible[i])}
-        case .quick(let i):
+        case .quick(let i),.companion(let i):
             if surface == .wheel{beginPicking(i)}
             else if let app=inventory.app(at:i){star(app)}
         default:break
@@ -271,6 +287,12 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         var desired=[WorldHit:(NSRect,String)]()
         func set(_ key:WorldHit,_ rect:NSRect,_ title:String){desired[key]=(rect,title)}
         if surface != .layout{inventory.setCapacity(surface == .picker ? WorldPicker.pageSize:showsAlbum ? WorldAlbum.pageSize:WorldInventory.pageSize)}
+        if surface == .inventory{
+            for (i,order) in WorldOrder.allCases.enumerated() {
+                let selected=order==inventory.order ? "，已选":""
+                set(.order(order),orderRect(i),order.help+selected)
+            }
+        }
         if surface == .layout,let layout=theme.recipe?.layout {
             custom.prepare(layout,view:self)
             layoutControls(set)
@@ -284,6 +306,10 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
             sceneControls(set)
         }
         configure(desired)
+    }
+    func orderRect(_ i:Int)->NSRect{
+        let width:CGFloat=showsAlbum ? 65:48
+        return NSRect(x:(showsAlbum ? 157:477)+width*CGFloat(i),y:showsAlbum ? 721:592,width:width-2,height:34)
     }
     private func inventoryControls(_ set:(WorldHit,NSRect,String)->Void) {
         set(.themes,.init(x:247,y:35,width:314,height:47),"切换主题，当前是"+theme.name)
@@ -349,7 +375,10 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
                 addSubview(button)
             }
             button.setAccessibilityLabel(title)
+            if case .order(let value)=key{button.setAccessibilityValue(value==inventory.order ? 1:0)}
             if case .landmark=key,surface == .scene{button.toolTip=nil;button.isHidden=desktopLayer}
+            else if case .app=key,showsAlbum{button.toolTip=nil}
+            else if case .quick=key,surface == .wheel{button.toolTip=nil}
             else{button.toolTip=title}
             button.frame=rect(r)
         }
@@ -384,7 +413,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
     override func resetCursorRects(){
         guard surface == .scene,busy.isEmpty else{return}
         for (i,point) in journey.landmarks.enumerated() where liveControls[.landmark(i)] != nil {
-            let hit=rect(point.target).intersection(bounds)
+            let hit=rect(point.target).intersection(usableBounds)
             if !hit.isEmpty {addCursorRect(hit,cursor:.pointingHand)}
         }
     }

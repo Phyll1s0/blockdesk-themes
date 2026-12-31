@@ -2,6 +2,12 @@ import AppKit
 import UniformTypeIdentifiers
 
 private final class InventoryPanel:NSWindow {
+    override func constrainFrameRect(_ rect:NSRect,to screen:NSScreen?)->NSRect{
+        // Only the backdrop may extend to the top. Retain AppKit's normal
+        // constraints for any other window position, including test windows.
+        if let screen,rect==WorldJourney.panelFrame(frame:screen.frame,usable:screen.visibleFrame){return rect}
+        return super.constrainFrameRect(rect,to:screen)
+    }
     var waitingForGate=false
     override func sendEvent(_ event:NSEvent){
         if waitingForGate {
@@ -148,7 +154,7 @@ private final class InventoryPanel:NSWindow {
         if let app=NSWorkspace.shared.frontmostApplication,app.activationPolicy == .regular,app.processIdentifier != getpid(){prior=app}
         let chosen=screen ?? NSScreen.screens.first(where:{$0.frame.contains(NSEvent.mouseLocation)}) ?? NSScreen.main
         guard let chosen else{return}
-        panel.setFrame(chosen.visibleFrame,display:true)
+        place(on:chosen)
         updateButtons()
         panel.animationBehavior = .none
         announceVisibility(true)
@@ -197,10 +203,17 @@ private final class InventoryPanel:NSWindow {
             self.close(restore:false)
         }
     }
+    private func place(on screen:NSScreen){
+        let usable=screen.visibleFrame
+        let frame=WorldJourney.panelFrame(frame:screen.frame,usable:usable)
+        canvas.menuInset=max(0,frame.maxY-usable.maxY)
+        panel.setFrame(frame,display:false)
+        canvas.sync()
+        panel.displayIfNeeded()
+    }
     @objc private func screensChanged(){
         guard isVisible,let current=panel.screen ?? NSScreen.main else{return}
-        panel.setFrame(current.visibleFrame,display:true)
-        canvas.sync()
+        place(on:current)
     }
     @objc private func refresh(){
         guard isVisible else{return}

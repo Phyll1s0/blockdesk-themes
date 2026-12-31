@@ -23,6 +23,26 @@ enum WorldGroup: String, CaseIterable {
     }
 }
 
+enum WorldOrder:String, CaseIterable {
+    case wheel, running, category, name
+    var label:String {
+        switch self{
+        case .wheel:return "快捷"
+        case .running:return "运行"
+        case .category:return "类别"
+        case .name:return "名称"
+        }
+    }
+    var help:String {
+        switch self{
+        case .wheel:return "按轮盘编号排列，再显示运行中的应用，其余按名称排序"
+        case .running:return "运行中的应用在前，同组按名称排序"
+        case .category:return "按创作、交流、工具分组，组内按名称排序"
+        case .name:return "按应用名称排序"
+        }
+    }
+}
+
 final class WorldInventory {
     static let slots=8, columns=5, rows=3, pageSize=columns*rows
     static let favorites=UserDefaults(suiteName:"studio.scenepack.inventory") ?? .standard
@@ -40,6 +60,8 @@ final class WorldInventory {
     }
     private(set) var themeID=""
     private(set) var group: WorldGroup = .all
+    private(set) var order:WorldOrder = .wheel
+    private var orderKey:String {"Inventory.Order."+themeID}
     private(set) var page=0
     private(set) var selectedID: String?
     private(set) var query=""
@@ -126,6 +148,7 @@ final class WorldInventory {
         })
         let changed = theme != themeID
         themeID=theme
+        order=WorldOrder(rawValue:defaults.string(forKey:orderKey) ?? "") ?? .wheel
         slotIDs=Array(repeating:"",count:Self.slots)
         let pinned=apps.filter{$0.pinned}.prefix(Self.slots-2).map(\.id)
         let initial=pinned.isEmpty ? apps.prefix(5).map(\.id):pinned
@@ -143,6 +166,12 @@ final class WorldInventory {
             capacity=value
             filter(keeping:true)
         }
+    }
+    func arrange(_ value:WorldOrder) {
+        guard !themeID.isEmpty else{return}
+        order=value
+        defaults.set(value.rawValue,forKey:orderKey)
+        filter(keeping:false)
     }
     func choose(_ newGroup:WorldGroup) {
         group=newGroup
@@ -163,6 +192,24 @@ final class WorldInventory {
             case .live:return app.isRunning
             default:return WorldGroup.category(app)==group
             }
+        }
+        // Sorting the displayed results never renumbers a wheel slot, writes
+        // a Dock preference, or changes the catalog's initial suggestions.
+        let rank=Dictionary(uniqueKeysWithValues:matches.map{ app ->(String,Int) in
+            switch order {
+            case .wheel:return (app.id,slot(of:app.id) ?? (app.isRunning ? Self.slots:Self.slots+1))
+            case .running:return (app.id,app.isRunning ? 0:1)
+            case .category:
+                let group=WorldGroup.category(app)
+                return (app.id,group == .create ? 0:group == .chat ? 1:2)
+            case .name:return (app.id,0)
+            }
+        })
+        matches.sort{a,b in
+            let l=rank[a.id] ?? 0,r=rank[b.id] ?? 0
+            if l != r{return l<r}
+            let names=a.title.localizedStandardCompare(b.title)
+            return names == .orderedSame ? a.id<b.id:names == .orderedAscending
         }
         if keeping, let index=matches.firstIndex(where:{$0.id==selectedID}) { page=index/capacity }
         else { page=0;selectedID=matches.first?.id }

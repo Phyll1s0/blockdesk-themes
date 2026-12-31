@@ -47,7 +47,7 @@ extension WorldPaint{
     func drawScope(_ view:WorldCanvas){
         let keys=view.packageComponents
         let panel=WorldScope.panel,ink=WorldPicker.ink,weak=ink.withAlphaComponent(0.69)
-        skyInk.withAlphaComponent(0.47).setFill();view.visibleBoard.fill()
+        skyInk.withAlphaComponent(0.47).setFill();view.paintBoard.fill()
         lakeShadow(22,-6,skyInk.withAlphaComponent(0.45)){box(panel,menuPaper,menuGold,width:1.5,round:12)}
         box(panel.insetBy(dx:6,dy:6),.clear,ink.withAlphaComponent(0.19),round:8)
         label("主题组件",.init(x:346,y:101,width:139,height:42),23,ink,.bold,.left,title:true)

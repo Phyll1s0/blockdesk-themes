@@ -33,6 +33,7 @@ def validate_image(img):
 BAR_CHOICES={
     "topFit":("tile","stretch"),
     "dockFit":("tile","stretch"),
+    "appIcons":("system","theme"),
     "top":("classic","aurora","constellation","minimal"),
     "dock":("classic","glass","jewels","minimal"),
     "mark":("auto","moon","star","none"),

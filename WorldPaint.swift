@@ -116,7 +116,7 @@ struct WorldPaint {
         drawNotices(view,rect:rect)
     }
     private func drawBook(_ view:WorldCanvas) {
-        let rect=view.visibleBoard
+        let rect=view.paintBoard
         base.setFill();rect.fill()
         let under=glass
         // Keep a central point of interest visible beside the grid in
@@ -202,6 +202,10 @@ extension WorldPaint {
         item(app,in:r,icons:view.icons)
     }
     func item(_ app:LakeApp,in r:NSRect,icons:NSCache<NSString,NSImage>) {
+        if skin.appearance.bars?.appIcons=="system"{
+            image(originalIcon(app,icons),r)
+            return
+        }
         let slot=app.id=="com.apple.finder" ? "folder":SceneRail.layer(.program(app))
         let unique=skin.layer("app."+app.id.lowercased())
         let icon=unique ?? slot.flatMap{skin.layer($0)}
@@ -300,7 +304,20 @@ extension WorldPaint {
             if inventory.page+1<inventory.pages {button(view,.nextPage,"chevron.right")}
             label("\(inventory.page+1)   /   \(inventory.pages)",.init(x:310,y:590,width:109,height:40),16,text,.semibold)
         }
-        label("右键加入快捷栏",.init(x:498,y:589,width:175,height:40),14,muted,.medium,.right)
+        drawOrder(view)
+    }
+    func drawOrder(_ view:WorldCanvas){
+        let album=view.showsAlbum
+        let fg=album ? menuPaper:text
+        let bg=album ? menuInk:glass
+        let first=view.orderRect(0),last=view.orderRect(WorldOrder.allCases.count-1)
+        if !album{box(first.union(last).insetBy(dx:-3,dy:-2),bg.withAlphaComponent(0.58),fg.withAlphaComponent(0.27),round:18)}
+        for choice in WorldOrder.allCases{
+            let key=WorldHit.order(choice),r=view.position(key)
+            let active=view.inventory.order == choice,hot=view.highlighted == key
+            if active || hot { box(r,active ? fg:fg.withAlphaComponent(0.16),round:16) }
+            label(choice.label,r,album ? 13:12.5,active ? bg:fg,active ? .bold:.medium)
+        }
     }
     func button(_ view:WorldCanvas,_ hit:WorldHit,_ icon:String) {
         let r=view.position(hit)

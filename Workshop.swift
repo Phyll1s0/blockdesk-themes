@@ -760,8 +760,12 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         else{updateFloatingRail(on:screen,theme:theme,list:list,front:front)}
         if inventoryAway {MainActor.assumeIsolated{inventoryWindow?.canvas.partyInPanel=sideRail.isVisible}}
         let f=screen.visibleFrame.offsetBy(dx:-screen.frame.minX,dy:-screen.frame.minY)
+        // Reserve the measured Dock footprint even while auto-hidden so that
+        // pointing at the bottom edge never moves a button out from under the cursor.
+        let shelf=rails.first{$0.display==screen}
+        let dockHeight=max(0,(shelf?.rect.maxY ?? screen.visibleFrame.minY)-screen.visibleFrame.minY)
         desktopScene.update(host:world,frame:f,theme:theme,phase:currentMoment ?? .day,
-                            inventory:sideInventory,hasRail:sideRail.isVisible){[weak self] key in
+                            inventory:sideInventory,hasRail:sideRail.isVisible,dockHeight:dockHeight){[weak self] key in
             self?.useDesktopScene(key)
         }
     }
@@ -848,7 +852,6 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         if mirrorsDock{_=try? dockMirror.refresh(catalog)}
         let list=catalog.list()
         items=list
-        MainActor.assumeIsolated{refreshSideRail(list,front:force)}
         while rails.count>displays.count{rails.removeLast().hide()}
         for (index,screen) in displays.enumerated(){
             if rails.count<=index{rails.append(makeRail(screen))}
@@ -861,6 +864,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             rail.labels=labels
             rail.refresh(list,screen:screen,size:scale.points,active:present,cabinet:cabinet?.window.isVisible==true,force:force,system:scale.followsSystem,mirrored:mirrorsDock)
         }
+        MainActor.assumeIsolated{refreshSideRail(list,front:force)}
     }
     @objc private func changed(_ note:Notification){
         if note.name==NSWorkspace.didLaunchApplicationNotification || note.name==NSWorkspace.didTerminateApplicationNotification {
@@ -1399,7 +1403,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         }catch{warn(error.localizedDescription)}
     }
     private func help(){
-        warn("点 Dock 的图鉴或按 ⌃⌥A 进入场景或图鉴。场景中按 Esc 或 B 展开主菜单，Tab 打开轮盘，点空位直接添加应用。按 ⌘W 回到之前的窗口。\n\n从左到右，前四格可用 ⌃⌥1–4 切换。右键可固定、移除或正常退出运行中的应用，左右拖动可排序。打开「与 Mac Dock 双向同步固定和排序」后，这些修改也会写到系统 Dock。点文件夹或按空格，用访达打开桌面。按住 ⌥ 点文件夹可临时使用主题视图。\n\n在主题名菜单点「在其他应用右侧保留常用栏」，即可从右栏切换应用。上方箭头回场景，下方箭头收起。指针贴屏幕底边可唤出 Dock，移开自动收起。按 ⌃⌥D 临时显示或收起，⌃⌥L 进出景匣桌面。点 Mac 菜单栏里的景匣徽记或右键桌面即可换主题，桌面上沿的淡纹和菜单栏徽记可以分别关闭。暂停或退出会恢复系统程序坞设置。")
+        warn("点 Dock 的图鉴或按 ⌃⌥A 进入场景或图鉴。在场景里按 B 直接打开应用图鉴，按 Esc 或点向导展开主菜单，Tab 打开轮盘，点空位直接添加应用。按 ⌘W 回到之前的窗口。\n\n从左到右，前四格可用 ⌃⌥1–4 切换。右键可固定、移除或正常退出运行中的应用，左右拖动可排序。打开「与 Mac Dock 双向同步固定和排序」后，这些修改也会写到系统 Dock。点文件夹或按空格，用访达打开桌面。按住 ⌥ 点文件夹可临时使用主题视图。\n\n在主题名菜单点「在其他应用右侧保留常用栏」，即可从右栏切换应用。上方箭头回场景，下方箭头收起。指针贴屏幕底边可唤出 Dock，移开自动收起。按 ⌃⌥D 临时显示或收起，⌃⌥L 进出景匣桌面。点 Mac 菜单栏里的景匣徽记或右键桌面即可换主题，桌面上沿的淡纹和菜单栏徽记可以分别关闭。暂停或退出会恢复系统程序坞设置。")
     }
     func applicationWillTerminate(_ notification:Notification){
         paused=true;present=false

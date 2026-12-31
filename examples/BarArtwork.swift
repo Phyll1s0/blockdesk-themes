@@ -1,11 +1,12 @@
-// Original artwork for the two example packs. This is an offline illustration
+// Original artwork for the example packs. This is an offline illustration
 // tool, not code shipped in (or run by) a theme. The importer only sees PNGs.
-// swift examples/BarArtwork.swift harbor|fontaine <new artwork directory>
+// swift examples/BarArtwork.swift harbor|fontaine|travel <new artwork directory>
 import AppKit
 
 let args=CommandLine.arguments
-guard args.count==3,["harbor","fontaine"].contains(args[1]) else{exit(2)}
-let water=args[1]=="fontaine",out=URL(fileURLWithPath:args[2],isDirectory:true)
+guard args.count==3,["harbor","fontaine","travel"].contains(args[1]) else{exit(2)}
+let travel=args[1]=="travel"
+let water=args[1] != "harbor",out=URL(fileURLWithPath:args[2],isDirectory:true)
 try FileManager.default.createDirectory(at:out,withIntermediateDirectories:false)
 var night=false
 typealias F=CGFloat
@@ -405,9 +406,84 @@ func mount(_ key:String){
     }
 }
 
+// Low-contrast edge shading and two independent utility actions. The app
+// silhouettes are supplied by macOS, so they don't need a second frame.
+func travelStrip(_ w:F,_ h:F){
+    let field=box(3,3,w-6,h-6,(h-6)/2)
+    let opacity:F=night ? 0.59:0.68
+    NSGradient(colors:[rgb(0x152434,opacity),rgb(0x142133,opacity*0.66),rgb(0x152434,0)])?
+        .draw(in:field,angle:90)
+    let lineRect=NSRect(x:18,y:4,width:w-36,height:1.5)
+    NSGradient(colors:[rgb(silk,0),rgb(silk,0.52),rgb(silk,0.52),rgb(silk,0)])?
+        .draw(in:lineRect,angle:0)
+}
+func travelAction(_ key:String)throws{
+    try image(key,64,64,4){_,_ in
+        let ink=0xF7F4E6
+        let r:F=key=="fold" || key=="unfold" ? 18:27
+        fill(disk(32,32,r),0x17243A,0.62)
+        line(disk(32,32,r),ink,1.25,0.83)
+        if key=="grid" {
+            line(box(26,38,12,10,4),ink,2.9)
+            let pack=box(18,16,28,17,4)
+            pack.append(path([19,33,32,24,45,33]))
+            for x:F in [22,40]{pack.append(box(x,19,2,9,1))}
+            pack.windingRule = .evenOdd
+            fill(pack,ink)
+            fill(path([17,38,21,43,43,43,47,38,37,31,32,35,27,31]),ink)
+            fill(gem(32,30,2.8,3.2),ink)
+            ends(64){fill(box(14,20,2.7,10,1),ink)}
+        }else if key=="folder"{
+            fill(path([14,20,15,42,26,42,30,38,49,38,49,35,21,35,16,20]),ink)
+            fill(path([18,20,23,32,51,32,45,20]),ink)
+        }else if key=="home"{
+            line(box(26,38,12,11,5),ink,2)
+            fill(path([16,35,25,43,39,43,48,35]),ink)
+            ends(64){line(path([19,34,22,20,27,18],false),ink,2.8)}
+            line(path([22,17,42,17],false),ink,3)
+            star(32,26,8,night ? pearl:ink)
+        }else{
+            turn(32,32,key=="unfold" ? .pi:0){
+                line(path([-8,3,0,-4,8,3],false),ink,3)
+            }
+        }
+    }
+}
+func travelState()throws{
+    for key in ["selected","hover"]{
+        try image(key,72,72,3){_,_ in
+            let shade=key=="selected" ? 0xA6F6E7:silk
+            light(36,35,35,shade,key=="selected" ? 0.40:0.33)
+            if key=="hover" {
+                line(disk(36,36,33),silk,1.6,0.92)
+            }else{
+                let p=P()
+                p.appendArc(withCenter:NSPoint(x:36,y:36),radius:32,startAngle:206,endAngle:334)
+                line(p,shade,2.0)
+            }
+        }
+    }
+    for key in ["running","active"]{
+        try image(key,48,12,4){_,_ in
+            let w:F=key=="running" ? 12:27
+            fill(box(23-w/2,3,w+2,5,2.5),0x142439,0.65)
+            fill(box(24-w/2,4,w,3,1.5),key=="running" ? silk:0x92F6C6)
+        }
+    }
+}
 for darkVariant in [false,true]{
     night=darkVariant
     try image("top",960,36,2,banner)
+    if travel{
+        try image("dock",480,80,3,travelStrip)
+        try image("mark",64,64,3,lamp)
+        try travelAction("home")
+        if !night{
+            for key in ["grid","folder","fold","unfold"]{try travelAction(key)}
+            try travelState()
+        }
+        continue
+    }
     try image("dock",480,80,3,bezel)
     try image("home",64,64,4,beacon)
     try image("folder",64,64,4,folder)
@@ -460,6 +536,7 @@ for darkVariant in [false,true]{
 }
 let layers=try FileManager.default.contentsOfDirectory(atPath:out.path)
     .filter{$0.hasPrefix("bar-") && $0.hasSuffix(".png")}.map{String($0.dropFirst(4).dropLast(4))}.sorted()
-let spec:[String:Any]=["iconScale":77,"topCap":260,"dockCap":70,"topFit":"stretch","dockFit":"stretch","art":layers]
+var spec:[String:Any]=["iconScale":77,"topCap":260,"dockCap":70,"topFit":"stretch","dockFit":"stretch","art":layers]
+if travel{spec["appIcons"]="system";spec["iconScale"]=100}
 try JSONSerialization.data(withJSONObject:spec,options:[.prettyPrinted,.sortedKeys])
     .write(to:out.appendingPathComponent("bars.json"),options:.withoutOverwriting)

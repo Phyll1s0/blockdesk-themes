@@ -264,13 +264,23 @@ struct BarEditor:View{
         if chosen=="top"{return "淡纹只画在 Mac 菜单栏下方的桌面上。建议用透明 PNG，图案放在上半部。"}
         if chosen=="mark"{return "徽记显示在 Mac 菜单栏的景匣位置。建议用轮廓清楚的正方形透明 PNG。"}
         if night && files[key]==nil{return "没放夜图就沿用白天的图案。"}
-        return group>=2 ? "只改变景匣 Dock 里的图标，应用本身保持原样。":"PNG 可带透明背景，原图会保留在包里。"
+        return group>=2 ? "图标用于背包、常用栏和景匣 Dock，应用本身保持原样。":"PNG 可带透明背景，原图会保留在包里。"
     }
     private var inspector:some View{
         VStack(alignment:.leading,spacing:13){
             Picker("图案",selection:$group){
                 Text("上下栏").tag(0);Text("交互状态").tag(1);Text("常用应用").tag(2);Text("单独指定").tag(3)
             }.pickerStyle(.segmented).labelsHidden().onChange(of:group){_,g in chosen=groups[g].first ?? "";note=""}
+            if group>=2 || chosen=="plate" || chosen=="folder"{
+                Picker("应用图标",selection:Binding(get:{options.appIcons ?? ""},set:{options.appIcons=$0.isEmpty ? nil:$0})){
+                    Text("沿用").tag("")
+                    Text("Mac 原图").tag("system")
+                    Text("主题图").tag("theme")
+                }.pickerStyle(.segmented)
+                if options.appIcons=="system"{
+                    Text("已保留 Mac 应用原图标。主题图仍会随包保存。").font(.caption).foregroundStyle(.secondary)
+                }
+            }
             if group==3{
                 Button(action:application){Label("选一个应用和图标…",systemImage:"plus.circle")}.buttonStyle(.link)
                 if named.isEmpty{

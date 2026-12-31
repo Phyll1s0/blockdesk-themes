@@ -6,7 +6,7 @@ extension WorldPaint {
         let inventory=view.inventory
         let panel=WorldPicker.panel,ink=WorldPicker.ink,hair=ink.withAlphaComponent(0.18)
         let old=inventory.app(at:slot)
-        skyInk.withAlphaComponent(0.50).setFill();view.visibleBoard.fill()
+        skyInk.withAlphaComponent(0.50).setFill();view.paintBoard.fill()
         lakeShadow(26,-6,skyInk.withAlphaComponent(0.48)){
             box(panel,menuPaper,menuGold,width:1.4,round:14)
         }

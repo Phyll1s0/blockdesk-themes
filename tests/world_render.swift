@@ -84,6 +84,110 @@ import AppKit
         precondition(copy.favoritesIDs.isEmpty)
         print("PASS · sparse wheel slots, move, swap, removal, per-theme persistence")
     }
+    static func checkOrder(_ defaults:UserDefaults){
+        func app(_ id:String,_ title:String,_ live:Bool=false)->LakeApp{
+            LakeApp(id:id,title:title,url:URL(fileURLWithPath:"/\(id).app"),isRunning:live,pinned:false,active:false)
+        }
+        let list=[app("tool.z","Zulu"),app("com.apple.mail","Mail",true),app("com.apple.terminal","Terminal"),
+                  app("tool.10","Item 10",true),app("tool.2","Item 2"),app("tool.a","Zulu")]
+        let slots=[list[2].id,"",list[0].id],theme="test.order"
+        defaults.set(slots,forKey:"Inventory.Favorites."+theme)
+        let m=WorldInventory(defaults:defaults)
+        m.update(list,theme:theme)
+        func check(_ ids:[Int]){
+            precondition(m.matches.map(\.id)==ids.map{list[$0].id})
+            precondition(m.page==0 && m.selectedID==m.matches.first?.id)
+        }
+        precondition(m.order == .wheel)
+        check([2,0,3,1,4,5])
+        m.arrange(.running);check([3,1,4,2,5,0])
+        m.arrange(.category);check([2,1,4,3,5,0])
+        m.arrange(.name);check([4,3,1,2,5,0])
+        m.find("Item");check([4,3])
+        m.arrange(.running);check([3,4])
+        m.find("");m.choose(.favorite);check([2,0])
+        m.choose(.live);check([3,1])
+        m.update(list,theme:"other.order")
+        precondition(m.order == .wheel && m.group == .all)
+        let copy=WorldInventory(defaults:defaults)
+        copy.update(Array(list.reversed()),theme:theme)
+        precondition(copy.order == .running && copy.matches.map(\.id)==[3,1,4,2,5,0].map{list[$0].id})
+        precondition(defaults.stringArray(forKey:copy.preferenceKey)==slots && copy.firstFour==[list[2],list[0]])
+        print("PASS · natural names, sparse wheel, running and category sorts, filters and per-theme recall")
+    }
+    @MainActor static func checkAlbum(_ defaults:UserDefaults,apps:[LakeApp])throws{
+        var skin=Skin.lake
+        let bars=SceneBars(appIcons:"system")
+        precondition(bars.valid && bars.portable==bars)
+        precondition(!SceneBars(appIcons:"other").valid)
+        precondition(bars.overlay(SceneBars(opacity:65)).appIcons=="system")
+        precondition(bars.overlay(SceneBars(appIcons:"theme")).appIcons=="theme")
+        skin.appearance.bars=bars
+        precondition(SceneRail.renderer(skin) is SceneRail)
+        // Exercise an illustrated theme even when every shipped example
+        // supplies pixel frames or a custom layout.
+        let style:[String:Any]=["style":["font":"serif","layout":"grid","spacing":12],"assets":[String:String]()]
+        let phases=Dictionary(uniqueKeysWithValues:WorldPhase.allCases.enumerated().map{i,p in
+            (p.rawValue,["start":String(format:"%02d:00",i*6),"parts":["launcher":style]] as [String:Any])
+        })
+        let data=try JSONSerialization.data(withJSONObject:[
+            "format":"scene.world/1","desktopID":SceneRevision.key(for:skin),"name":"Sea",
+            "id":String(repeating:"c",count:64),"phases":phases,"images":[String:String]()
+        ])
+        let recipe=try JSONDecoder().decode(WorldRecipe.self,from:data)
+        let picture=NSImage(size:.init(width:1280,height:800),flipped:false){r in
+            NSColor.systemTeal.setFill();r.fill();return true
+        }
+        let theme=WorldTheme(skin:skin,recipe:recipe,scene:picture)
+        let model=WorldInventory(defaults:defaults)
+        model.update(apps,theme:theme.id)
+        let view=WorldCanvas(theme:theme,inventory:model,systemDark:false)
+        let w=NSWindow(contentRect:.init(origin:.zero,size:WorldCanvas.artboard),styleMask:.borderless,backing:.buffered,defer:false)
+        w.contentView=view
+        view.canApply=true;view.canReview=true;view.applied=true
+        var launches=0
+        view.onOpen={_ in launches+=1}
+        let saved=model.favoritesIDs
+        for size in [NSSize(width:1024,height:768),NSSize(width:1470,height:956),NSSize(width:1920,height:1080)]{
+            w.setContentSize(size)
+            view.menuInset=33
+            for page:WorldSurface in [.scene,.inventory,.wheel,.atlas,.menu]{
+                view.enter(page)
+                view.layoutSubtreeIfNeeded()
+                if page == .inventory{
+                    precondition(view.showsAlbum && model.capacity==40)
+                    for order in WorldOrder.allCases {view.choose(.order(order));precondition(model.order==order)}
+                    view.choose(.order(.wheel))
+                }
+                if page == .wheel{
+                    for i in 0..<8{precondition(!view.position(.quick(i)).isEmpty)}
+                    precondition(view.position(.wheelCenter).minY>view.position(.quick(4)).maxY)
+                    precondition(!view.position(.companion(0)).isEmpty)
+                }
+                if page == .atlas{
+                    precondition(view.mapArea.contains(view.journey.imageFrame.insetBy(dx:0.1,dy:0.1)))
+                    for i in view.journey.landmarks.indices{
+                        precondition(view.mapPanel.contains(view.position(.route(i))))
+                    }
+                }
+                for (key,r) in view.liveControls{
+                    precondition(view.usableBounds.insetBy(dx:-0.1,dy:-0.1).contains(view.rect(r)),"Safe area \(page) \(key)")
+                    for (other,q) in view.liveControls where other != key{
+                        precondition(!r.intersects(q),"Overlap \(page) \(key) \(other)")
+                    }
+                }
+                if size.width==1470 {
+                    let bitmap=view.bitmapImageRepForCachingDisplay(in:view.bounds)!
+                    view.cacheDisplay(in:view.bounds,to:bitmap)
+                }
+            }
+        }
+        view.enter(.wheel);view.choose(.editWheel);view.choose(.companion(0))
+        precondition(view.surface == .picker && view.picker?.slot==0)
+        view.back()
+        precondition(model.favoritesIDs==saved && launches==0)
+        print("PASS · illustrated album, native icons, wheel editing and map on 3 screens")
+    }
     static func checkRecall()throws{
         let digest=String(repeating:"e",count:64)
         let keys=["desktop","bars","terminal"]
@@ -120,10 +224,12 @@ import AppKit
         let defaults=UserDefaults(suiteName:key)!
         defer{defaults.removePersistentDomain(forName:key)}
         checkSlots(defaults)
+        checkOrder(defaults)
         let inventory=WorldInventory(defaults:defaults)
         let list=LakeCatalog(defaults:defaults).inventory()
         precondition(Set(list.map(\.id)).count == list.count && !list.isEmpty)
         print("Installed apps",list.count)
+        try checkAlbum(defaults,apps:list)
         let window=NSWindow(contentRect:NSRect(origin:.zero,size:WorldCanvas.artboard),
                             styleMask:.borderless,backing:.buffered,defer:false)
         window.isReleasedWhenClosed=false
@@ -224,7 +330,7 @@ import AppKit
             func checkScene(_ name:String,save:Bool=true)throws {
                 canvas.layoutSubtreeIfNeeded()
                 for (key,r) in canvas.liveControls{
-                    precondition(canvas.bounds.insetBy(dx:-0.5,dy:-0.5).contains(canvas.rect(r)),"\(name) out of bounds: \(key)")
+                    precondition(canvas.usableBounds.insetBy(dx:-0.5,dy:-0.5).contains(canvas.rect(r)),"\(name) out of bounds: \(key)")
                     for (other,q) in canvas.liveControls where other != key {
                         precondition(!q.intersects(r),"\(name) overlap: \(other) vs \(key)")
                     }
@@ -288,8 +394,39 @@ import AppKit
                 window.setContentSize(dim)
                 try checkScene("resize",save:false)
             }
-            window.setContentSize(WorldCanvas.artboard)
+            // A second display can sit to the left, with a Dock on its side
+            // or bottom. Only the art extends under the system menu bar.
+            let full=NSRect(x:-1470,y:120,width:1470,height:956)
+            let safe=NSRect(x:-1400,y:170,width:1400,height:873)
+            let frame=WorldJourney.panelFrame(frame:full,usable:safe)
+            precondition(frame==NSRect(x:-1400,y:170,width:1400,height:906))
+            window.setContentSize(frame.size)
+            canvas.menuInset=frame.maxY-safe.maxY
+            canvas.sync()
+            precondition(abs(canvas.rect(canvas.paintBoard).minY)<0.001)
+            precondition(abs(canvas.rect(canvas.visibleBoard).minY-33)<0.001)
+            precondition(canvas.hitTest(canvas.convert(NSPoint(x:100,y:15),to:canvas.superview))==nil)
+            for surface:WorldSurface in [.menu,.wheel,.settings,.atlas,.scene]{
+                canvas.enter(surface)
+                if surface == .menu{precondition(canvas.menuRect.minY==canvas.paintBoard.minY)}
+                try checkScene("safe area",save:false)
+            }
+            canvas.inventory.choose(.live)
             key(11,"b")
+            precondition(canvas.surface == .inventory && canvas.inventory.group == .all && canvas.returnToScene)
+            for order in WorldOrder.allCases{
+                precondition(!canvas.position(.order(order)).isEmpty)
+                canvas.choose(.order(order))
+                precondition(inventory.order==order && inventory.page==0)
+                try checkScene("order",save:false)
+            }
+            canvas.choose(.order(.wheel))
+            key(53)
+            precondition(canvas.surface == .scene)
+            canvas.menuInset=0
+            window.setContentSize(WorldCanvas.artboard)
+            canvas.sync()
+            key(53)
             precondition(canvas.surface == .menu && canvas.menuEntries.count==20)
             try checkScene("menu")
             key(53)

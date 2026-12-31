@@ -58,6 +58,9 @@ struct WorldJourney {
     }
     // The controls fit the usable area. The sky continues behind the
     // native menu bar and any visible Dock, even on an offset display.
+    static func panelFrame(frame:NSRect,usable:NSRect)->NSRect{
+        NSRect(x:usable.minX,y:usable.minY,width:usable.width,height:frame.maxY-usable.minY)
+    }
     static func desktopViewport(board:NSRect,scale:CGFloat,window:NSRect,screen:NSRect)->NSRect{
         NSRect(x:board.minX+(screen.minX-window.minX)/scale,
                y:board.minY+(window.maxY-screen.maxY)/scale,
@@ -88,7 +91,7 @@ struct WorldJourney {
     }
     mutating func prepare(_ view:WorldCanvas){
         let map=view.surface == .atlas
-        imageFrame=map ? Self.fit(view.theme.picture(view.phase).size,in:Self.chart,cover:false):view.sceneImageFrame
+        imageFrame=map ? Self.fit(view.theme.picture(view.phase).size,in:view.mapArea,cover:false):view.sceneImageFrame
         let f=imageFrame
         let apps=view.inventory.apps
         landmarks=SceneZone.defaultZones(view.theme.skin).map { zone in
@@ -141,18 +144,43 @@ extension WorldCanvas {
                                width:superview.bounds.width/scale,height:superview.bounds.height/scale)
             return theme.skin.desktopPlate(theme.skin.desktopSource(theme.scene.size),in:desktop)
         }
-        if scale>0,let window,let screen=window.screen,window.frame==screen.visibleFrame {
-            let desktop=WorldJourney.desktopViewport(board:visibleBoard,scale:scale,
+        if scale>0,let window,let screen=window.screen,
+           window.frame==screen.visibleFrame || window.frame==WorldJourney.panelFrame(frame:screen.frame,usable:screen.visibleFrame) {
+            let desktop=WorldJourney.desktopViewport(board:paintBoard,scale:scale,
                                                      window:window.frame,screen:screen.frame)
             let rect=theme.skin.desktopPlate(theme.skin.desktopSource(theme.scene.size),in:desktop)
             if rect.height+0.01>=desktop.height{return rect}
         }
-        return WorldJourney.fit(theme.picture(phase).size,in:visibleBoard,cover:true)
+        return WorldJourney.fit(theme.picture(phase).size,in:paintBoard,cover:true)
     }
     var pickedSite:Int?{
         switch highlighted {
         case .landmark(let n),.route(let n):return n
         default:return markerIndex
+        }
+    }
+    // Tab leaves the compass and companions in place. Their hit targets stay
+    // separate from the eight numbered slots around the pointer.
+    private func edgeControls(_ fixed:(WorldHit,NSRect,String)->Void){
+        let k=hudScale,area=visibleBoard
+        let l=area.minX+34*k,r=area.maxX-34*k,t=area.minY+26*k
+        fixed(.atlas,.init(x:l,y:t,width:150*k,height:150*k),"场景地图  M")
+        fixed(.themes,.init(x:l+164*k,y:t+4*k,width:259*k,height:57*k),"切换主题，当前是"+theme.name)
+        let dx:CGFloat=desktopLayer ? 68:0
+        fixed(.scenery,.init(x:r-(328-dx)*k,y:t,width:54*k,height:54*k),"隐藏界面  H")
+        fixed(.search,.init(x:r-(260-dx)*k,y:t,width:54*k,height:54*k),"搜索应用  ⌘F")
+        fixed(.book,.init(x:r-(192-dx)*k,y:t,width:54*k,height:54*k),"应用图鉴  B")
+        fixed(.menu,.init(x:r-(124-dx)*k,y:t,width:54*k,height:54*k),surface == .wheel ? "主菜单":"主菜单  Esc")
+        if !desktopLayer {
+            fixed(surface == .wheel ? .back:.close,.init(x:r-54*k,y:t,width:54*k,height:54*k),
+                  surface == .wheel ? "回到场景  Esc":"回到桌面  ⌘W")
+        }
+        let compactParty=theme.illustrated(at:phase)
+        let center=compactParty ? area.minY+area.height*0.382:area.midY
+        for i in 0..<4 where !partyInPanel {
+            guard let app=inventory.app(at:i) else{continue}
+            fixed(surface == .wheel ? .companion(i):.quick(i),.init(x:r-210*k,y:center+(-152+CGFloat(i)*78)*k,width:210*k,height:70*k),
+                  (editingWheel ? "替换":"打开")+app.title+"  \(i+1) · 右键"+(desktopLayer || surface == .wheel ? "编辑轮盘":"从快捷栏移出"))
         }
     }
     func sceneControls(_ set:(WorldHit,NSRect,String)->Void) {
@@ -166,6 +194,12 @@ extension WorldCanvas {
         case .menu:menuControls(set)
         case .picker:pickerControls(set)
         case .wheel:
+            if theme.illustrated(at:phase) {
+                journey.prepare(self)
+                edgeControls(set)
+                ringControls(set)
+                return
+            }
             set(.back,NSRect(x:right-46,y:top,width:46,height:46),"返回  Esc")
             let index=wheelIndex ?? 0
             let name=inventory.app(at:index)?.title
@@ -184,7 +218,9 @@ extension WorldCanvas {
             journey.prepare(self)
             var reserved=[NSRect]()
             func fixed(_ h:WorldHit,_ r:NSRect,_ t:String){reserved.append(r);set(h,r,t)}
-            if atlas {
+            if atlas && theme.illustrated(at:phase){
+                chartControls(fixed)
+            }else if atlas {
                 fixed(.scene,.init(x:1180,y:39,width:54,height:54),"回到场景  M")
                 fixed(.themes,.init(x:200,y:41,width:400,height:48),"切换主题")
                 let phases:[WorldPhase?] = [nil]+theme.phases
@@ -198,19 +234,9 @@ extension WorldCanvas {
                 }
             }else{
                 let k=hudScale
-                let l=area.minX+34*k,r=area.maxX-34*k,t=area.minY+26*k,b=area.maxY-31*k
-                fixed(.atlas,.init(x:l,y:t,width:150*k,height:150*k),"场景地图  M")
-                fixed(.themes,.init(x:l+164*k,y:t+4*k,width:259*k,height:57*k),"切换主题，当前是"+theme.name)
-                let dx:CGFloat=desktopLayer ? 68:0
-                fixed(.scenery,.init(x:r-(260-dx)*k,y:t,width:54*k,height:54*k),"隐藏界面  H")
-                fixed(.search,.init(x:r-(192-dx)*k,y:t,width:54*k,height:54*k),"搜索应用  ⌘F")
-                fixed(.menu,.init(x:r-(124-dx)*k,y:t,width:54*k,height:54*k),"主菜单  Esc 或 B")
-                if !desktopLayer {fixed(.close,.init(x:r-54*k,y:t,width:54*k,height:54*k),"回到桌面  ⌘W")}
-                for i in 0..<4 where !partyInPanel {
-                    guard let app=inventory.app(at:i) else{continue}
-                    fixed(.quick(i),.init(x:r-210*k,y:area.midY+(-152+CGFloat(i)*78)*k,width:210*k,height:70*k),
-                          "打开"+app.title+"  \(i+1) · 右键"+(desktopLayer ? "编辑轮盘":"从快捷栏移出"))
-                }
+                let reserve=desktopLayer ? desktopBottomInset/max(0.01,scale):0
+                let l=area.minX+34*k,r=area.maxX-34*k,b=area.maxY-31*k-reserve
+                edgeControls(fixed)
                 fixed(.wheel,.init(x:r-117*k,y:b-117*k,width:117*k,height:117*k),"快捷轮盘  Tab")
                 if canApply && !applied && theme.file != nil && theme.supported {
                     fixed(.apply,.init(x:541,y:bottom-53,width:198,height:48),"应用到桌面和 Dock")
@@ -221,7 +247,7 @@ extension WorldCanvas {
                 fixed(.nextWorld,.init(x:l+53*k,y:b-46*k,width:46*k,height:46*k),"下一个主题")
             }
             for (i,point) in journey.landmarks.enumerated(){
-                let visible=point.target.intersection(atlas ? WorldJourney.chart:area)
+                let visible=point.target.intersection(atlas ? mapArea:area)
                 guard !visible.isEmpty else{continue}
                 let d:CGFloat=atlas ? 39:46
                 let x=max(area.minX+d/2,min(area.maxX-d/2,visible.midX))
@@ -240,7 +266,7 @@ extension WorldCanvas {
     func hoveredScene(_ point:NSPoint)->WorldHit?{
         guard surface == .scene || surface == .atlas,scale>0,busy.isEmpty else{return nil}
         let p=NSPoint(x:(point.x-offset.x)/scale,y:(point.y-offset.y)/scale)
-        guard let i=journey.landmarks.firstIndex(where:{$0.target.contains(p)}),
+        guard visibleBoard.contains(p),let i=journey.landmarks.firstIndex(where:{$0.target.contains(p)}),
               liveControls[.landmark(i)] != nil else{return nil}
         return .landmark(i)
     }
@@ -265,12 +291,12 @@ extension WorldCanvas {
     func handleJourneyKey(_ event:NSEvent)->Bool{
         guard event.modifierFlags.intersection([.command,.control,.option]).isEmpty else{return false}
         let key=event.charactersIgnoringModifiers?.lowercased() ?? ""
+        if key=="b" || event.keyCode==11 {if !event.isARepeat{choose(.book)};return true}
         if surface == .menu{return handleMenuKey(event)}
-        if surface == .settings || surface == .scope {if key=="b" && !event.isARepeat{back()};return true}
+        if surface == .settings || surface == .scope {return true}
         if key=="h" { if !event.isARepeat{enter(surface == .scenery ? .scene:.scenery)};return true }
         if surface == .scenery{return true}
         if key=="m" { if !event.isARepeat{enter(surface == .atlas ? .scene:.atlas)};return true }
-        if key=="b" || event.keyCode==11 {if !event.isARepeat {enter(.menu)};return true}
         if event.keyCode==48 {
             if !event.isARepeat {if surface == .wheel{back()}else{enter(.wheel)}}
             return true

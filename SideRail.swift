@@ -32,7 +32,9 @@ final class SceneSideRail {
         let width:CGFloat=folded ? 24:54
         let row:CGFloat=folded ? 55:32
         let height=folded ? row:2*row+CGFloat(next.count-2)*49+8
-        let rect=NSRect(x:floor(area.maxX-width-(folded ? 5:10)),y:floor(area.midY-height/2),width:width,height:height)
+        let center=theme.illustrated(at:phase) ? area.maxY-area.height*0.382:area.midY
+        let origin=max(area.minY,min(center-height/2,area.maxY-height))
+        let rect=NSRect(x:floor(area.maxX-width-(folded ? 5:10)),y:floor(origin),width:width,height:height)
         guard area.contains(rect) else{hide();return}
         if panel.frame != rect {panel.setFrame(rect,display:false)}
         if next != items || themeID != theme.id || self.phase != phase {
@@ -78,6 +80,24 @@ final class SceneSideRail {
         if !panel.isVisible || front {panel.orderFrontRegardless()}
     }
     private func draw(_ action:Action,in r:NSRect,hot:Bool,style:WorldPaint){
+        if style.theme.illustrated(at:style.phase){
+            switch action{
+            case .app(let app):
+                let x=r.midX,y=r.midY-2
+                style.companionPortrait(app,center:.init(x:x,y:y),radius:hot ? 20:18.8,hot:hot,icons:icons)
+                let bar=NSRect(x:x-13,y:y+19,width:26,height:2.5)
+                style.box(bar.insetBy(dx:-1,dy:-1),style.skyInk.withAlphaComponent(0.76),round:2)
+                style.box(bar,app.isRunning ? lakeColor(0x92E77A):style.ivory.withAlphaComponent(0.38),round:1)
+            default:
+                let folded=action == .expand
+                let icon=action == .scene ? "arrow.uturn.backward":folded ? "chevron.left":"chevron.right"
+                style.shadow(0.5,blur:2){
+                    style.disk(r.midX,r.midY,folded ? 10:12,hot ? style.brass:style.ivory,style.menuInk.withAlphaComponent(0.34))
+                    style.symbol(icon,r,folded ? 10:12,style.menuInk,.bold)
+                }
+            }
+            return
+        }
         let ivory=lakeColor(0xFFF7E1),gold=style.gem.blended(withFraction:0.3,of:ivory) ?? ivory
         switch action{
         case .app(let app):
@@ -107,7 +127,7 @@ private final class SideStrip:NSView {
     override var isFlipped:Bool{true}
     override func draw(_ dirtyRect:NSRect){
         NSColor.clear.setFill();bounds.fill(using:.copy)
-        guard let style=paint else{return}
+        guard let style=paint,!style.theme.illustrated(at:style.phase) else{return}
         let r=bounds.insetBy(dx:0.8,dy:0.8)
         let base=lakeColor(0x0A1A31).blended(withFraction:0.22,of:style.base) ?? style.base
         let path=NSBezierPath(roundedRect:r,xRadius:r.width*0.5,yRadius:r.width*0.5)

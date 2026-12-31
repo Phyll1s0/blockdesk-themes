@@ -38,7 +38,7 @@ struct WorldMenuEntry {
 }
 
 extension WorldCanvas {
-    var menuRect:NSRect{.init(x:visibleBoard.minX,y:visibleBoard.minY,width:450,height:visibleBoard.height)}
+    var menuRect:NSRect{.init(x:paintBoard.minX,y:paintBoard.minY,width:450,height:paintBoard.height)}
     var menuEntries:[WorldMenuEntry] {
         [
             .init(.book,"应用图鉴","books.vertical.fill"),
@@ -108,7 +108,6 @@ extension WorldCanvas {
             if !event.isARepeat{choose(.quick(number-1))}
             return true
         }
-        if key=="b" || event.keyCode==11 {if !event.isARepeat{back()};return true}
         if key=="m" {if !event.isARepeat{choose(.atlas)};return true}
         if key=="h" {if !event.isARepeat{choose(.scenery)};return true}
         switch event.keyCode {

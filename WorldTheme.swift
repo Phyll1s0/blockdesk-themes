@@ -129,6 +129,9 @@ final class WorldRecipe: Decodable {
             ("mark", image("panel","icon",phase)),
             ("grid", image("launcher","icon",phase))
         ] {
+            // The portrait of the guide belongs to the profile, not the
+            // Dock launcher when the author supplies distinct artwork.
+            if slot=="grid" && skin.layer("grid") != nil && skin.appearance.bars?.appIcons=="system"{continue}
             if let image { skin.barImages[slot + (phase.dark ? "-dark" : "")] = image }
         }
         if self.style("app-icons",phase).shape=="pixel" {

@@ -49,7 +49,7 @@ extension WorldPaint {
         label(value,r,12,skyInk,.bold)
     }
     func drawJourney(_ view:WorldCanvas) {
-        let area=view.visibleBoard
+        let area=view.paintBoard
         if !view.desktopLayer{
             base.setFill();area.fill()
             if (view.surface == .menu || view.surface == .settings),
@@ -64,8 +64,19 @@ extension WorldPaint {
         case .picker:drawPicker(view)
         case .layout:drawLayout(view)
         case .inventory:break
-        case .atlas:drawAtlas(view)
-        case .wheel:drawWheel(view)
+        case .atlas:
+            if theme.illustrated(at:phase){drawChart(view)}else{drawAtlas(view)}
+        case .wheel:
+            if theme.illustrated(at:phase){
+                NSGraphicsContext.saveGraphicsState()
+                let t=NSAffineTransform()
+                t.scale(by:view.hudScale);t.concat()
+                drawCompass(view)
+                drawTravelTools(view)
+                if !view.partyInPanel {drawParty(view)}
+                NSGraphicsContext.restoreGraphicsState()
+                drawRing(view)
+            }else{drawWheel(view)}
         case .scenery:
             let r=view.position(.scene)
             shadow{symbol("eye",r,19,ivory.withAlphaComponent(view.highlighted == .scene ? 1:0.44))}
@@ -170,14 +181,17 @@ extension WorldPaint {
 
     private func drawTravelTools(_ view:WorldCanvas) {
         let actions:[(WorldHit,String,String)]=[(.scenery,"eye","H"),(.search,"magnifyingglass","⌘F"),
-            (.menu,"sidebar.left","B"),(.close,"xmark","⌘W")]
+            (.book,"books.vertical.fill","B"),(.menu,"sidebar.left",view.surface == .wheel ? "":"Esc"),
+            (.close,"xmark","⌘W"),(.back,"xmark","Esc")]
         for (hit,icon,short) in actions {
             let r=view.hudPosition(hit),hot=view.highlighted==hit
             guard !r.isEmpty else{continue}
             shadow(0.96,blur:5){
                 if hot {disk(r.midX,r.midY-4,25,skyInk.withAlphaComponent(0.61),brass,1.3)}
-                symbol(icon,r.offsetBy(dx:0,dy:-4),hit == .close ? 21:25,hot ? brass:ivory,.bold)
-                if !view.desktopLayer || hot {key(short,x:r.midX,y:r.maxY+6,hot:hot)}
+                if hit == .book,theme.illustrated(at:phase) {
+                    satchel(in:r.offsetBy(dx:0,dy:-4),size:31,ink:hot ? brass:ivory)
+                }else{symbol(icon,r.offsetBy(dx:0,dy:-4),hit == .close ? 21:25,hot ? brass:ivory,.bold)}
+                if !short.isEmpty && (hot || (!view.desktopLayer && !theme.illustrated(at:phase))) {key(short,x:r.midX,y:r.maxY+6,hot:hot)}
             }
         }
     }
@@ -185,7 +199,12 @@ extension WorldPaint {
     private func drawParty(_ view:WorldCanvas) {
         for i in 0..<4 {
             guard let app=view.inventory.app(at:i) else{continue}
-            let r=view.hudPosition(.quick(i)),hot=view.highlighted == .quick(i)
+            let hit:WorldHit=view.surface == .wheel ? .companion(i):.quick(i)
+            let r=view.hudPosition(hit),hot=view.highlighted == hit
+            if theme.illustrated(at:phase) {
+                drawCompanion(app,slot:i,in:r,hot:hot,icons:view.icons)
+                continue
+            }
             let x=r.maxX-59,y=r.midY
             wash(r.insetBy(dx:0,dy:12),color:skyInk,from:.init(x:r.minX,y:y),to:.init(x:r.maxX,y:y),
                  alpha:[0,hot ? 0.83:0.48,0.7,0],stops:[0,0.34,0.78,1])
@@ -205,17 +224,26 @@ extension WorldPaint {
         let r=view.hudPosition(.wheel),x=r.midX,y=r.midY
         let hot=view.highlighted == .wheel
         shadow {
-            disk(x,y,47,skyInk.withAlphaComponent(0.61),ivory,1.8)
-            disk(x,y,34,.clear,brass.withAlphaComponent(0.72),1)
-            for i in 0..<8 {
-                let a=CGFloat(i)*(.pi/4)
-                if !pixel {arc(x,y,51,CGFloat(i)*45+6,CGFloat(i)*45+39,hot ? ivory:brass,1.7)}
-                jewel(x+cos(a)*41,y+sin(a)*41,view.inventory.app(at:i) != nil ? 3.9:2,brass)
+            if theme.illustrated(at:phase){
+                disk(x,y,39,menuBlue.withAlphaComponent(0.52),hot ? brass:ivory.withAlphaComponent(0.84),1.7)
+                arc(x,y,42,194,341,hot ? ivory:lakeColor(0x80DDF3),2)
+                if let action=skin.layer("mark"){
+                    image(action,.init(x:x-25,y:y-25,width:50,height:50))
+                }else{satchel(in:r,size:39,ink:ivory)}
+                key("Tab",x:x,y:y+39,hot:hot)
+            }else{
+                disk(x,y,47,skyInk.withAlphaComponent(0.61),ivory,1.8)
+                disk(x,y,34,.clear,brass.withAlphaComponent(0.72),1)
+                for i in 0..<8 {
+                    let a=CGFloat(i)*(.pi/4)
+                    if !pixel {arc(x,y,51,CGFloat(i)*45+6,CGFloat(i)*45+39,hot ? ivory:brass,1.7)}
+                    jewel(x+cos(a)*41,y+sin(a)*41,view.inventory.app(at:i) != nil ? 3.9:2,brass)
+                }
+                if let mark=skin.layer("mark") ?? skin.layer("grid"){
+                    image(mark,NSRect(x:x-24,y:y-24,width:48,height:48))
+                }else{shard(x,y,25,ivory);jewel(x,y,9,brass)}
+                key("Tab",x:x,y:y+49,hot:hot)
             }
-            if let mark=skin.layer("mark") ?? skin.layer("grid"){
-                image(mark,NSRect(x:x-24,y:y-24,width:48,height:48))
-            }else{shard(x,y,25,ivory);jewel(x,y,9,brass)}
-            key("Tab",x:x,y:y+49,hot:hot)
             let first=view.hudPosition(.previousWorld)
             for (hit,icon) in [(WorldHit.previousWorld,"chevron.left"),(.nextWorld,"chevron.right")] {
                 let p=view.hudPosition(hit),active=view.highlighted==hit
@@ -233,7 +261,7 @@ extension WorldPaint {
         }
     }
 
-    private func drawLandmarks(_ view:WorldCanvas,atlas:Bool){
+    func drawLandmarks(_ view:WorldCanvas,atlas:Bool){
         let active=view.pickedSite
         if atlas {
             for (i,point) in view.journey.landmarks.enumerated(){
@@ -262,7 +290,7 @@ extension WorldPaint {
     }
 
     private func drawAtlas(_ view:WorldCanvas) {
-        let area=view.visibleBoard
+        let area=view.paintBoard
         skyInk.withAlphaComponent(0.88).setFill();area.fill()
         let frame=WorldJourney.chart,scene=view.journey.imageFrame
         symbol("map.fill",.init(x:48,y:40,width:43,height:46),25,brass)
@@ -318,7 +346,7 @@ extension WorldPaint {
     }
 
     private func drawWheel(_ view:WorldCanvas) {
-        let area=view.visibleBoard
+        let area=view.paintBoard
         skyInk.withAlphaComponent(0.67).setFill();area.fill()
         let cx:CGFloat=640,cy:CGFloat=392
         let index=view.wheelIndex ?? 0

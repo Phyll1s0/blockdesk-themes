@@ -9,6 +9,7 @@
   "properties": {
     "topFit": {"enum": ["tile", "stretch"]},
     "dockFit": {"enum": ["tile", "stretch"]},
+    "appIcons": {"enum": ["theme", "system"]},
     "top": {"enum": ["classic", "aurora", "constellation", "minimal"]},
     "dock": {"enum": ["classic", "glass", "jewels", "minimal"]},
     "mark": {"enum": ["auto", "moon", "star", "none"]},

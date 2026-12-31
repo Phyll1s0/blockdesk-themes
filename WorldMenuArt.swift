@@ -10,7 +10,7 @@ extension WorldPaint {
 
     private func menuBacking(_ view:WorldCanvas){
         let panel=view.menuRect
-        wash(view.visibleBoard,color:skyInk,from:.init(x:panel.maxX,y:0),to:.init(x:panel.maxX+200,y:0),
+        wash(view.paintBoard,color:skyInk,from:.init(x:panel.maxX,y:0),to:.init(x:panel.maxX+200,y:0),
              alpha:[0.24,0.01],stops:[0,1])
         menuPaper.withAlphaComponent(0.92).setFill();panel.fill()
         wash(panel,color:menuPaper,from:.init(x:0,y:110),to:.init(x:0,y:panel.maxY),alpha:[0.9,0.27],stops:[0,1])

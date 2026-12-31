@@ -47,6 +47,10 @@ import AppKit
             let win=c.window!
             let screen=NSScreen.main!
             controller.show(on:screen)
+            let panel=WorldJourney.panelFrame(frame:screen.frame,usable:screen.visibleFrame)
+            precondition(win.frame==panel && c.menuInset==panel.maxY-screen.visibleFrame.maxY)
+            precondition(c.usableBounds.size==screen.visibleFrame.size)
+            c.menuInset=0
             win.setFrame(NSRect(x:screen.visibleFrame.maxX-440,y:screen.visibleFrame.minY+28,width:414,height:259),display:true)
             try await until("激活场景"){NSApp.isActive && win.isKeyWindow}
             guard let offered=c.inventory.apps.first(where:{$0.id==Bundle(url:file)?.bundleIdentifier}),

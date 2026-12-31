@@ -194,14 +194,14 @@ struct SceneColors: Codable, Equatable {
 struct SceneBars:Codable,Equatable {
     // nil means inherit. A partial import must leave every other control alone.
     var top,dock,mark,indicator:String?
-    var topFit,dockFit:String?
+    var topFit,dockFit,appIcons:String?
     var topCap,dockCap,iconScale:Int?
     var art:[String:String]?
     // A .scenepack may provide just one control. Treat the rest as inherited.
     func overlay(_ patch:SceneBars?) -> SceneBars{
         guard let patch else{return self}
         var value=self
-        for path:WritableKeyPath<Self,String?> in [\.top,\.dock,\.mark,\.indicator,\.topFit,\.dockFit,\.accent,\.signal]{
+        for path:WritableKeyPath<Self,String?> in [\.top,\.dock,\.mark,\.indicator,\.topFit,\.dockFit,\.appIcons,\.accent,\.signal]{
             if let v=patch[keyPath:path]{value[keyPath:path]=v}
         }
         for path:WritableKeyPath<Self,Int?> in [\.topCap,\.dockCap,\.iconScale,\.opacity]{
@@ -225,6 +225,7 @@ struct SceneBars:Codable,Equatable {
         ["classic","glass","jewels","minimal"].contains(dock ?? "classic") &&
         ["auto","moon","star","none"].contains(mark ?? "auto") &&
         ["auto","dash","dot","diamond"].contains(indicator ?? "auto") &&
+        ["system","theme"].contains(appIcons ?? "theme") &&
         (40...100).contains(opacity ?? 100) &&
         [accent,signal].compactMap{$0}.allSatisfy{$0.count==7 && $0.first=="#" && SceneColors.parse($0) != nil}
     }

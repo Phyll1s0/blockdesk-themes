@@ -60,7 +60,7 @@ enum DockPiece:Equatable {
     var name:String{
         switch self{
         case .program(let app):return app.title
-        case .cabinet:return "访达"
+        case .cabinet:return "桌面文件夹"
         case .home:
             return "景匣桌面"
         case .all:return "应用图鉴"
@@ -101,7 +101,7 @@ struct SceneRail:ThemedRail {
     }
     static func renderer(_ s:Skin)->ThemedRail?{
         if !s.barImages.isEmpty{return SceneRail(s)}
-        if let b=s.appearance.bars,b.dock != nil || b.iconScale != nil || b.indicator != nil || b.opacity != nil || b.signal != nil || b.accent != nil {
+        if let b=s.appearance.bars,b.dock != nil || b.appIcons != nil || b.iconScale != nil || b.indicator != nil || b.opacity != nil || b.signal != nil || b.accent != nil {
             return SceneRail(s)
         }
         if s.tape{return TapeRail(skin:s)}
@@ -187,6 +187,10 @@ struct SceneRail:ThemedRail {
         }
     }
     func art(_ tool:DockPiece,icon:NSImage?,in r:NSRect,phase:CGFloat){
+        if options.appIcons=="system",case .program=tool {
+            if let icon{BarPaint.fit(icon,in:r)}
+            return
+        }
         if case .program(let app)=tool,let image=skin.layer("app."+app.id.lowercased()){
             BarPaint.fit(image,in:r);return
         }

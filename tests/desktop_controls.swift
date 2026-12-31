@@ -145,13 +145,22 @@ import AppKit
         let hud=DesktopScene()
         let available=NSRect(x:0,y:52,width:1440,height:815)
         var hits=[WorldHit]()
-        func render(_ rail:Bool){
-            hud.update(host:host,frame:available,theme:theme,phase:.day,inventory:inventory,hasRail:rail){hits.append($0)}
+        func render(_ rail:Bool,dockHeight:CGFloat=0){
+            hud.update(host:host,frame:available,theme:theme,phase:.day,inventory:inventory,hasRail:rail,dockHeight:dockHeight){hits.append($0)}
         }
         render(false)
         guard let view=hud.canvas else{throw Skin.Invalid("missing desktop controls")}
         precondition(view.desktopLayer && !view.isOpaque && view.position(.close).isEmpty)
         precondition(!view.position(.quick(0)).isEmpty)
+        let wheel=view.rect(view.position(.wheel))
+        render(false,dockHeight:94)
+        for target:WorldHit in [.nextWorld,.previousWorld,.wheel]{
+            let r=view.rect(view.position(target))
+            precondition(r.maxY<=view.bounds.maxY-94)
+        }
+        precondition(abs(view.rect(view.position(.wheel)).maxY+94-wheel.maxY)<0.001)
+        render(false)
+        precondition(view.rect(view.position(.wheel))==wheel)
         let menu=view.rect(view.position(.menu))
         let button=view.convert(NSPoint(x:menu.midX,y:menu.midY),to:host)
         let hit=host.hitTest(button)
@@ -173,7 +182,7 @@ import AppKit
                        isARepeat:false,keyCode:code)!)
         }
         precondition(key(53,"\u{1b}") && key(11,"b") && key(48,"\t") && key(18,"1"))
-        precondition(hits==[.menu,.menu,.menu,.wheel,.quick(0)] && !key(0,"a"))
+        precondition(hits==[.menu,.menu,.book,.wheel,.quick(0)] && !key(0,"a"))
         precondition(key(4,"h") && view.surface == .scenery && host.hitTest(button) === host)
         precondition(key(53,"\u{1b}") && view.surface == .scene)
         render(true)

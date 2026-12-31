@@ -288,7 +288,7 @@ extension WorldPaint {
     func drawLayout(_ v:WorldCanvas) {
         let layout=v.custom
         let shade=lakeColor(0x091424)
-        wash(v.visibleBoard,color:shade,from:.init(x:0,y:0),to:.init(x:0,y:350),
+        wash(v.paintBoard,color:shade,from:.init(x:0,y:0),to:.init(x:0,y:350),
              alpha:[0.83,0.46,0.19],stops:[0,0.3,1])
         for (h,title) in [(WorldHit.book,"‹  应用图鉴"),(.layoutHome,"打开主题窗口"),(.close,"关闭")] {
             let r=v.position(h)
