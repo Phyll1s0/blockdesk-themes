@@ -435,7 +435,14 @@ def main(argv=None):
     elif args.command=="terminal": open_terminal(path,data)
     elif args.command=="catalog": open_catalog(path,data)
     elif args.command=="menu": menu(path,data)
-    elif args.command=="exit": ipc(data["socket"],"exit")
+    elif args.command=="exit":
+        # Sway may close its IPC connection before replying to its exit request.
+        # Success in that case requires proof that the exact private socket is gone.
+        try: ipc(data["socket"],"exit")
+        except (RuntimeError,ValueError,OSError,subprocess.SubprocessError):
+            end=time.monotonic()+5
+            while os.path.lexists(data["socket"]) and time.monotonic()<end:time.sleep(.05)
+            if os.path.lexists(data["socket"]):raise
     elif args.command=="workspace": ipc(data["socket"],f"workspace number {args.number}")
     elif args.command=="screenshot":
         out=args.out.absolute(); need(out.suffix.lower()==".png","PNG output required")
