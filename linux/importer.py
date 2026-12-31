@@ -124,6 +124,8 @@ def apply_host(file,phase,requested,descriptors,expect=None):
         host=review["host"]
         if review["session"]["required_unsupported"]:
             raise ValueError("Theme requires unsupported native components; no host changes performed.")
+        if review["session"].get("play",{}).get("required"):
+            raise ValueError("Required interactive module needs explicit private --play launch; no host changes performed.")
         if not host["selected"]:
             return dict(review=review,transaction=None,message="No safely compatible existing app configuration; no files changed.")
         if expect is None:

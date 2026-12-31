@@ -45,12 +45,13 @@ class Garden:
         self.area=Gtk.DrawingArea();self.area.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
         self.area.connect("draw",self.draw);self.area.connect("button-press-event",self.press)
         self.win.add(self.area);self.win.connect("destroy",Gtk.main_quit)
-        self.hits=[];self.phase=None;self.art=None;self.last=None
+        self.hits=[];self.phase=None;self.art=None;self.last=None;self.draw_count=0
         self.win.show_all();GLib.timeout_add(750,self.tick)
     def geometry(self):
         w=self.area.get_allocated_width();h=self.area.get_allocated_height()
         scale=min(w/1100,h/660);return w,h,scale,(w-1100*scale)/2,(h-660*scale)/2
     def draw(self,area,cr):
+        self.draw_count+=1
         w,h,scale,ox,oy=self.geometry();cr.set_source_rgb(.12,.19,.18);cr.paint()
         phase=session.read_json(self.path/"phase.json")["phase"]
         if self.phase!=phase:
@@ -60,50 +61,60 @@ class Garden:
         cr.save();cr.translate((w-img.get_width()*cover)/2,(h-img.get_height()*cover)/2);cr.scale(cover,cover);Gdk.cairo_set_source_pixbuf(cr,img,0,0);cr.paint();cr.restore()
         cr.save();cr.translate(ox,oy);cr.scale(scale,scale)
         p=self.spec["palette"];now=int(time.time())
-        # Original illustrated inset garden: two textured raised beds, pond, ledger.
-        rect(cr,42,75,1016,100,"#20352E",18)
-        label(cr,65,111,"LIVING DESK   /   GARDEN",14,"#E9D8A5",1)
-        label(cr,65,146,"The little things grow while you work.",25,"#F9F2DC",1)
-        label(cr,820,113,"HARVEST",12,"#E9D8A5",1);label(cr,820,146,str(self.state["harvest"]),26)
-        label(cr,950,113,"FISH",12,"#E9D8A5",1);label(cr,950,146,str(self.state["fish"]),26)
-        rect(cr,42,206,650,346,"#20352E",22);rect(cr,54,218,626,322,p["grass"],16)
-        rect(cr,708,206,350,346,"#20352E",22);rect(cr,720,218,326,322,p["water"],16)
-        label(cr,70,247,"01  /  THE VEGETABLE PATCH",14,"#FFFFFF",1)
-        label(cr,735,247,"02  /  THE STILL POND",14,"#FFFFFF",1)
+        # The moon gate and hills remain visible: playable objects occupy
+        # foreground land along the lower edge, not a foreground dashboard.
+        rect(cr,33,48,421,83,"#20352E",14)
+        label(cr,53,79,"LIVING DESK   /   GARDEN",14,"#E9D8A5",1)
+        label(cr,53,109,"A quiet world, always growing.",21,"#F9F2DC",1)
+        rect(cr,822,48,244,83,"#20352E",14)
+        label(cr,842,76,"HARVEST",12,"#E9D8A5",1);label(cr,842,111,str(self.state["harvest"]),27)
+        label(cr,970,76,"FISH",12,"#E9D8A5",1);label(cr,970,111,str(self.state["fish"]),27)
+        # Raised vegetable bed integrated with the existing paper landscape.
+        def ellipse(x,y,w,h,color):
+            cr.save();cr.translate(x+w/2,y+h/2);cr.scale(w/2,h/2)
+            cr.set_source_rgb(*rgb(color));cr.arc(0,0,1,0,2*math.pi);cr.fill();cr.restore()
+        ellipse(377,377,455,205,"#304B40")
+        ellipse(390,359,432,209,p["grass"])
+        ellipse(804,361,268,223,"#304B40")
+        ellipse(814,352,247,219,"#B5BFA3")
+        ellipse(824,361,227,201,p["water"])
+        label(cr,428,366,"THE VEGETABLE PATCH",14,"#F9F2DC",1)
+        label(cr,857,353,"THE STILL POND",14,"#F9F2DC",1)
         self.hits=[]
         for i,at in enumerate(self.state["plants"]):
-            x=76+(i%3)*198;y=269+(i//3)*121
-            rect(cr,x+2,y+7,181,105,"#33443D",9);rect(cr,x,y,181,105,p["soil"],9)
-            for lane in range(3):rect(cr,x+10,y+12+lane*19,161,4,"#D0A575",2)
+            x=410+(i%3)*133;y=384+(i//3)*81
+            rect(cr,x+1,y+5,124,74,"#33443D",7);rect(cr,x,y,124,74,p["soil"],7)
+            for lane in range(3):rect(cr,x+8,y+8+lane*13,108,3,"#C7986B",2)
             mature=at and now-at>=self.spec["growth_seconds"]
             if at:
                 for k in range(3):
-                    a=x+38+k*53;b=y+53
-                    rect(cr,a,b-18,6,24,p["crop"],2)
-                    rect(cr,a-11,b-20,12,8,p["crop"],3)
-                    rect(cr,a+5,b-26,12,12,p["crop"],3)
-                    if mature:rect(cr,a-9,b-18,24,18,p["highlight"],7)
+                    a=x+25+k*36;b=y+33
+                    rect(cr,a,b-15,5,20,p["crop"],2)
+                    rect(cr,a-8,b-18,10,7,p["crop"],3)
+                    rect(cr,a+4,b-22,10,10,p["crop"],3)
+                    if mature:ellipse(a-8,b-17,19,15,p["highlight"])
             else:
-                for k in range(3):rect(cr,x+35+k*53,y+33,10,8,"#E2C89A",3)
-            rect(cr,x+6,y+75,169,24,"#263B31",4)
+                for k in range(3):ellipse(x+21+k*36,y+21,8,6,"#E2C89A")
+            rect(cr,x+5,y+51,114,18,"#263B31",4)
             text="Plant seeds" if not at else "Harvest!" if mature else "Growing · "+str(max(0,self.spec["growth_seconds"]-now+at))+"s"
-            label(cr,x+14,y+92,text,13,"#FFFFFF",1)
-            self.hits.append((i,x,y,181,105))
-        # Layered waves and reeds, not placeholder flat card.
-        for row in range(7):
-            for col in range(4):
-                x=736+col*74+(row%2)*12;y=284+row*28
-                rect(cr,x,y,36,3,"#A7D2C9",2)
-        for x in (744,1004):
-            for j in range(4):rect(cr,x+j*7,414-j*9,5,62+j*3,p["crop"],2)
+            label(cr,x+10,y+64,text,10,"#FFFFFF",1)
+            self.hits.append((i,x,y,124,74))
+        # Reeds and ripples follow the curved shoreline.
+        for x,y in ((853,401),(892,421),(944,407),(985,434),(861,462),(921,480),(972,468),(900,390)):
+            rect(cr,x,y,31,2,"#A7D2C9",1)
+        for x,y in ((835,458),(1024,458),(1004,393)):
+            for j in range(4):rect(cr,x+j*5,y-j*7,4,35+j*3,p["crop"],2)
         fish_at=self.state["fish_at"];ready=fish_at and now-fish_at>=self.spec["fishing_seconds"]
         if fish_at:
-            rect(cr,870,350,12,24,p["highlight"],5);rect(cr,865,347,22,7,"#F3E4C2",3)
-        rect(cr,750,478,266,44,"#20352E",9)
-        label(cr,778,506,"Reel in!" if ready else "Waiting for a bite…" if fish_at else "Cast a line",17,"#FFFFFF",1)
-        self.hits.append(("fish",750,478,266,44))
-        rect(cr,42,570,1016,54,"#20352E",10)
-        label(cr,65,603,"Click a plot to plant, then harvest when ripe. Fish from the pond. Your apps stay above the world.",15,"#FFFFFF")
+            ellipse(916,442,30,9,"#A7D2C9");ellipse(925,427,11,21,p["highlight"])
+            rect(cr,925,427,11,5,"#F3E4C2",2)
+        # Small dock and interaction sign at the pond's foot.
+        for z in range(6):rect(cr,865+z*26,510,22,40,"#A77C54",2)
+        rect(cr,840,534,196,33,"#20352E",8)
+        label(cr,858,555,"Reel in!" if ready else "Waiting for a bite…" if fish_at else "Cast a line",13,"#FFFFFF",1)
+        self.hits.append(("fish",840,534,196,33))
+        rect(cr,33,577,727,34,"#20352E",9)
+        label(cr,49,599,"Click beds to plant and harvest. Cast a line at the pond. Apps stay above your world.",13,"#FFFFFF")
         cr.restore()
         self.evidence()
         return False
@@ -117,7 +128,7 @@ class Garden:
     def evidence(self):
         w,h,s,ox,oy=self.geometry()
         if not self.hits:return
-        data=dict(layer="background",keyboard="none",paused=self.paused,state=self.state,phase=self.phase,targets={str(k):[round(ox+(x+w1/2)*s),round(oy+(y+h1/2)*s)] for k,x,y,w1,h1 in self.hits})
+        data=dict(layer="background",keyboard="none",paused=self.paused,draw_count=self.draw_count,state=self.state,phase=self.phase,targets={str(k):[round(ox+(x+w1/2)*s),round(oy+(y+h1/2)*s)] for k,x,y,w1,h1 in self.hits})
         if data!=self.last:
             import copy
             world_scene.atomic_json(self.path/"play-evidence.json",data);self.last=copy.deepcopy(data)

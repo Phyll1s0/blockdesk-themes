@@ -1,11 +1,11 @@
 """Real unprivileged Wayland input, layer ordering, pause, and restart acceptance."""
 from pathlib import Path
-import tempfile, subprocess, os, json, time, hashlib, argparse
+import tempfile, subprocess, os, json, time, hashlib, argparse, shlex
 from layout_native_smoke import wait_for, tree_nodes, assert_png, fingerprint
 ROOT=Path(__file__).resolve().parents[1]
 CLI=ROOT/"linux/scenepack"
 def read(p):return json.loads(p.read_text())
-def test(pack,shots):
+def test(pack,shots,pointer):
     with tempfile.TemporaryDirectory(prefix="living-native-") as tmp:
         root=Path(tmp);env=os.environ.copy()
         home=root/"home";home.mkdir();env.update(HOME=str(home),LC_ALL="C.UTF-8")
@@ -35,16 +35,17 @@ def test(pack,shots):
             return value
         def click(target):
             x,y=evidence()["targets"][str(target)]
-            sway(f"seat seat0 cursor set {x} {y}")
-            sway("seat seat0 cursor move 1 0")
-            sway("seat seat0 cursor press button1")
-            sway("seat seat0 cursor release button1")
+            data=read(path/"session.json")
+            e=env.copy();e.update(XDG_RUNTIME_DIR=str(path/"runtime"),WAYLAND_DISPLAY=data["display"])
+            for k in ("WAYLAND_SOCKET","DISPLAY"):e.pop(k,None)
+            subprocess.run([str(pointer),str(x),str(y)],env=e,check=True,timeout=8)
         def cap(name):
             out=shots/(name+".png");cli("world","screenshot",path,out);assert_png(out)
         try:
             first=wait_for(evidence,lambda e: len(e["targets"])==7,"background did not map")
             assert first["layer"]=="background" and first["keyboard"]=="none"
             wait_for(lambda:cli("world","status",path),bool,"nested session unavailable")
+            assert not any(n.get("app_id") or n.get("name")=="ScenePack Living Garden" for n in tree_nodes(sway(kind="get_tree"))),"garden was an ordinary application window"
             time.sleep(.5);cap("garden-empty")
             click(0)
             planted=wait_for(evidence,lambda e:e["state"]["plants"][0]>0,"real background press not delivered")
@@ -54,6 +55,15 @@ def test(pack,shots):
             foot=wait_for(lambda:[n for n in tree_nodes(sway(kind="get_tree")) if n.get("app_id")=="scenepack.terminal"],bool,"real foreground Foot unavailable")[0]
             sway(f"[con_id={foot['id']}] fullscreen enable")
             wait_for(evidence,lambda e:e["paused"],"foreground did not pause periodic redraw")
+            data=read(path/"session.json")
+            keyenv=env.copy();keyenv.update(XDG_RUNTIME_DIR=str(path/"runtime"),WAYLAND_DISPLAY=data["display"])
+            for k in ("WAYLAND_SOCKET","DISPLAY"):keyenv.pop(k,None)
+            marker=path/"foreground-input.txt"
+            subprocess.run(["wtype","-s","200","printf foreground-ok > "+shlex.quote(str(marker)),"-k","Return"],env=keyenv,check=True,timeout=10)
+            wait_for(lambda:marker.read_text(),lambda v:v=="foreground-ok","actual foreground keyboard input did not reach Foot")
+            frozen=evidence()["draw_count"]
+            time.sleep(2.5)
+            assert evidence()["draw_count"]<=frozen+1,"covered background was continuously drawing"
             # Actual pointer on coordinates now covered by the foreground client.
             click(1);time.sleep(1)
             assert evidence()["state"]["actions"]==1,"foreground click leaked to background"
@@ -84,8 +94,8 @@ def test(pack,shots):
             cap("garden-restored")
             assert fingerprint(outer)==base,"outer XDG changed"
         finally:terminate(proc)
-        return {"format":"scene.play-native-evidence/1","input":"Sway real cursor commands","outcomes":dict(covered_click_ignored=True,ordinary_app_mapped=True,visibility_pause=True,harvest=True,fishing=True,persistence=True,host_xdg_unchanged=True),"state":state,"captures":{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in shots.glob("*.png")}}
+        return {"format":"scene.play-native-evidence/1","input":"real Wayland zwlr_virtual_pointer_v1","outcomes":dict(covered_click_ignored=True,ordinary_app_mapped=True,foreground_keyboard_input=True,no_ordinary_garden_window=True,visibility_pause=True,covered_draw_paused=True,harvest=True,fishing=True,persistence=True,host_xdg_unchanged=True),"state":state,"captures":{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in shots.glob("*.png")}}
 if __name__=="__main__":
-    p=argparse.ArgumentParser();p.add_argument("--pack",type=Path,required=True);p.add_argument("--shots",type=Path,required=True);a=p.parse_args()
-    result=test(a.pack,a.shots)
+    p=argparse.ArgumentParser();p.add_argument("--pack",type=Path,required=True);p.add_argument("--shots",type=Path,required=True);p.add_argument("--pointer",type=Path,required=True);a=p.parse_args()
+    result=test(a.pack,a.shots,a.pointer)
     (a.shots/"native-evidence.json").write_text(json.dumps(result,indent=2)+"\n");print(json.dumps(result))
