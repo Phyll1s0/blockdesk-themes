@@ -1,5 +1,7 @@
 # 原神 · 枫丹幕间
 
+[到主题馆试用枫丹](https://phyll1s0.github.io/scene-pack-themes/fontaine/) · [下载含石桥和开门的主题](https://github.com/Phyll1s0/scene-pack-themes/releases/download/collection-01/Fontaine.scenepack) · [素材说明](https://github.com/Phyll1s0/scene-pack-themes/blob/main/NOTICE.md)
+
 这是一个本地创作示例。主题从用户自己的素材目录构建。仓库提供原创的拱桥、提灯、文件图标、热点、配色、构建脚本、离线预览模板和独立屏保源码。游戏画面与人物相关插画不随代码发布。
 
 ## 先试拱桥和提灯

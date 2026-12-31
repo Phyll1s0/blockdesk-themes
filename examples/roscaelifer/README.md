@@ -1,5 +1,7 @@
 # 07 频道的车站主题
 
+[到主题馆试用罗斯凯利法](https://phyll1s0.github.io/scene-pack-themes/roscaelifer/) · [素材说明](https://github.com/Phyll1s0/scene-pack-themes/blob/main/NOTICE.md)
+
 想直接看效果，安装景匣 1.10 后点击「预览星港总站」，或运行 `~/.local/bin/scenepack demo station`。不需要下载额外素材。要把同一套原创车站打成文件，在仓库根目录运行 `bash examples/roscaelifer/build.sh --demo ./Starport.scenepack`。行李箱、站台时钟和邮筒都可以点，按 Esc 看频道菜单，B 开仓库，Tab 开轮盘，M 看地图。
 
 ## 换成自己的画面
