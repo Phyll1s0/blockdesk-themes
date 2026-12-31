@@ -3,7 +3,7 @@
   "native": true,
   "local_slot": "foot.desktop",
   "phase": "night",
-  "compositor_pid": 7016,
+  "compositor_pid": 7019,
   "headless": true,
   "visual_artwork_error": {
     "day": 1.854,

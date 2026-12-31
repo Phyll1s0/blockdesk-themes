@@ -25,12 +25,12 @@ on discovery. The application Explorer and background game are two explicit
 launch modes today.
 
 Evidence:
-- [Successful native Sway gameplay and Explorer acceptance](https://github.com/Phyll1s0/scene-pack/actions/runs/52947862893),
+- [Successful native Sway gameplay and Explorer acceptance](https://github.com/Phyll1s0/scene-pack/actions/runs/52948931281),
   including actual Wayland pointer events, visible crop-stage pixel change
   at the background anchor, foreground click isolation/keyboard input,
-  paused background drawing, fish/harvest, four phase changes and persistence
+  paused background drawing, unobstructed top-edge artwork, fish/harvest, four phase changes and persistence
   across process restart.
-- [Successful legacy v3/v4/v5 and native Explorer regression](https://github.com/Phyll1s0/scene-pack/actions/runs/52947863043).
+- [Successful legacy v3/v4/v5 and native Explorer regression](https://github.com/Phyll1s0/scene-pack/actions/runs/52948931220).
 - [Raw native gameplay evidence](native-evidence.json) ·
   [Explorer evidence](explore-evidence.json) ·
   [Original PNG and archived JPEG checksums](screenshot-index.json).

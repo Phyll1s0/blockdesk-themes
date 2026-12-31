@@ -20,23 +20,23 @@
     "format": "scene.play-state/1",
     "harvest": 1,
     "plants": [
-      1798712890,
-      1798712891,
-      1798712889,
-      1798712891,
-      1798712892,
-      1798712893
+      1798713351,
+      1798713352,
+      1798713350,
+      1798713352,
+      1798713353,
+      1798713354
     ]
   },
   "captures": {
-    "garden-dawn.png": "d47c44aa9ef98fabf7a4938fbb433e7203c7fe1b045a126c18bf6a49c6639b11",
-    "garden-dusk.png": "875cebb755bb83a55f38b365560f63da4d29b7e50e9e756f4554dcc717caf96c",
-    "garden-harvest.png": "6211121c1e9cc68d9447ed717088efdac09d3c578ef58cb39a128a8d96e0570f",
-    "garden-ripe.png": "7ba4983f71bb19653346e438d7336f8776c4fbefc68113eddb5d960fd3671502",
-    "garden-restored.png": "5b4cd62f304bda6926beff3df95f10e9ca397d19d5a87beaa8a408ce4a26cc49",
-    "garden-growing.png": "bde3b00816c0fbb75186c05cd5cecfb3f9fcc745a24ea62b54b1ba319ecec00d",
-    "garden-night.png": "0aea9872856867ca6534f4e88e0848383baa8f827173d4fdb01aa244d62eea2b",
-    "garden-empty.png": "7c7379f13bc29af44e8aa3b50d210ee4f241484915c924cb9a0e0047ba785fc0",
-    "garden-covered.png": "5c1c878b44d6155bc961014ab6e9ffa2f33bc8e01c3afdd1d8ffcdb801a188f1"
+    "garden-dawn.png": "1cb4727fd01847f75d12e23f3752d97aba6a8c3d424625d1c9c9a18062138092",
+    "garden-dusk.png": "9e4d7c75108d9925d5728771b40f5a017d6afc5ff9ffe713601da96524a44d04",
+    "garden-harvest.png": "5b2a40f5aa259f1cf8748567f29a9334ca1829fcb59fa22b7490089f35d89f0b",
+    "garden-ripe.png": "db0d39456b3b35355b58e9897b8da50fcfaf99199936a7227acb06b4a5f09da8",
+    "garden-restored.png": "022f187bfbfc0b710ae731579ede33f3a13a9dc12a901a2db18b34ce89404edb",
+    "garden-growing.png": "93d7a03a87fecb35857b4a4387409715afebda16504cd30812821393660d167d",
+    "garden-night.png": "42de6cb40c76ac195a47aa007a7b7c854fedeb4679007976538657fbd75b77c5",
+    "garden-empty.png": "a9a207708c23ad4c89506819814e5fcc64c0a53066727d9a992804d86e73b985",
+    "garden-covered.png": "c5e4de68a5ea64c6756e4f97083a23297ae44cd91c119f83b15ab944b8c63396"
   }
 }

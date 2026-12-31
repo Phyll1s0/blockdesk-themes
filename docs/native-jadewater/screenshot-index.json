@@ -1,11 +1,11 @@
 {
-  "workflow_run": 52947862893,
-  "head": "fb507b0f48af17b692913da25b471b5e15f1e591",
-  "artifact_id": 18321134721,
+  "workflow_run": 52948931281,
+  "head": "873900006bc9e00a5218b8b0968f40ed8de49e8c",
+  "artifact_id": 18322802751,
   "screenshots": {
     "day-garden": {
-      "actual_png_sha256": "7c7379f13bc29af44e8aa3b50d210ee4f241484915c924cb9a0e0047ba785fc0",
-      "committed_jpeg_sha256": "a1916cd0c533a5f8fa3aba62f35b0ab6be8029cc748c3c5be2b9e338f1150d18",
+      "actual_png_sha256": "a9a207708c23ad4c89506819814e5fcc64c0a53066727d9a992804d86e73b985",
+      "committed_jpeg_sha256": "983d53361246305f787abf8ee31bc53afae263f8e9e77f1038db64e86fe9925d",
       "pixels": [
         1280,
         720
@@ -14,8 +14,8 @@
       "encoding": "JPEG Q92, no edits or crop"
     },
     "ripe-garden": {
-      "actual_png_sha256": "7ba4983f71bb19653346e438d7336f8776c4fbefc68113eddb5d960fd3671502",
-      "committed_jpeg_sha256": "2d999c686e1040b5c53622be6f002ac117134498567cf153e81f697c866ba56a",
+      "actual_png_sha256": "db0d39456b3b35355b58e9897b8da50fcfaf99199936a7227acb06b4a5f09da8",
+      "committed_jpeg_sha256": "558982daa2483b677c464625b4d1bc1b8f77e7b6cf3720fb45614d543341dfa1",
       "pixels": [
         1280,
         720
@@ -24,8 +24,8 @@
       "encoding": "JPEG Q92, no edits or crop"
     },
     "night-garden": {
-      "actual_png_sha256": "0aea9872856867ca6534f4e88e0848383baa8f827173d4fdb01aa244d62eea2b",
-      "committed_jpeg_sha256": "fbbe282c4c48ae361a2e804cc0240190b443bcaaba35369c1c1482bfbb1ad36c",
+      "actual_png_sha256": "42de6cb40c76ac195a47aa007a7b7c854fedeb4679007976538657fbd75b77c5",
+      "committed_jpeg_sha256": "ddfc1cee8ca853bc76f3562860434c1f9e8101f203af7115102fae827599eac0",
       "pixels": [
         1280,
         720
@@ -34,8 +34,8 @@
       "encoding": "JPEG Q92, no edits or crop"
     },
     "dawn-garden": {
-      "actual_png_sha256": "d47c44aa9ef98fabf7a4938fbb433e7203c7fe1b045a126c18bf6a49c6639b11",
-      "committed_jpeg_sha256": "0bc376f19d699d8b2957bf9d0da053e5d6e69d466c29f05df183f32efa9e69d9",
+      "actual_png_sha256": "1cb4727fd01847f75d12e23f3752d97aba6a8c3d424625d1c9c9a18062138092",
+      "committed_jpeg_sha256": "06d93e8e43d786d881b8bc8d71b2c0fd5724e2998c24060ccbbdbf0ce9a2d56f",
       "pixels": [
         1280,
         720
@@ -44,8 +44,8 @@
       "encoding": "JPEG Q92, no edits or crop"
     },
     "dusk-garden": {
-      "actual_png_sha256": "875cebb755bb83a55f38b365560f63da4d29b7e50e9e756f4554dcc717caf96c",
-      "committed_jpeg_sha256": "5f6b8881b9fbfdb075378a5aa7adfdce25dacf5f6f2ec452dcb3037ddce640df",
+      "actual_png_sha256": "9e4d7c75108d9925d5728771b40f5a017d6afc5ff9ffe713601da96524a44d04",
+      "committed_jpeg_sha256": "a10d31cc2309bf43f5147ed03cffca5f3fc1b7ed580a2fe67bb847c9c02d854c",
       "pixels": [
         1280,
         720
@@ -54,8 +54,8 @@
       "encoding": "JPEG Q92, no edits or crop"
     },
     "application-album": {
-      "actual_png_sha256": "9359778b2c61f3f1d96deb8521540ee1f0a02fef0b1ac33f96dd680c6a274da5",
-      "committed_jpeg_sha256": "fa13b1cfc42169a8c0eb7b4b42468dd6b39d3d0e32b34b07489e1fa42a178703",
+      "actual_png_sha256": "085997b49e4c68e6e2a33cbf4eff86b8d58e22960bd5c7aaabb28659acb8c628",
+      "committed_jpeg_sha256": "4926afc9e4be95ecd54897c230fa69edb1afc28570a27dc7276ec4480553e5a6",
       "pixels": [
         1280,
         720
