@@ -2,7 +2,7 @@
 from pathlib import Path
 import tempfile, subprocess, os, json, time, hashlib, argparse, shlex
 from layout_native_smoke import wait_for, tree_nodes, assert_png, fingerprint
-from PIL import Image,ImageChops,ImageStat
+from PIL import Image,ImageChops,ImageStat,ImageOps
 ROOT=Path(__file__).resolve().parents[1]
 CLI=ROOT/"linux/scenepack"
 def read(p):return json.loads(p.read_text())
@@ -48,6 +48,18 @@ def test(pack,shots,pointer,theme="living-garden",anchored=False):
             wait_for(lambda:cli("world","status",path),bool,"nested session unavailable")
             assert not any(n.get("app_id") or n.get("name")=="ScenePack Living Garden" for n in tree_nodes(sway(kind="get_tree"))),"garden was an ordinary application window"
             time.sleep(.5);empty=cap("garden-empty")
+            if anchored:
+                bar=json.loads(subprocess.check_output(["swaymsg","-s",read(path/"session.json")["socket"],"-r","-t","get_bar_config","scene"],text=True))
+                assert bar["mode"]=="hide" and bar["hidden_state"]=="hide","Duplicate Sway top bar not hidden"
+                # The default state is genuinely edge-to-edge painted art, not
+                # just a config flag. Avoid the HUD which begins below y=38.
+                image=Image.open(path/"assets/day.png")
+                expected=ImageOps.fit(image.convert("RGB"),(1280,720),method=Image.Resampling.BILINEAR)
+                with Image.open(empty) as actual:
+                    area=(450,0,950,26)
+                    delta=sum(ImageStat.Stat(ImageChops.difference(expected.crop(area),actual.convert("RGB").crop(area))).mean)/3
+                    assert delta<12,"Default top bar obscured the actual artwork"
+                image.close()
             click(0)
             planted=wait_for(evidence,lambda e:e["state"]["plants"][0]>0,"real background press not delivered")
             assert planted["state"]["actions"]==1

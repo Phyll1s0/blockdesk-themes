@@ -119,7 +119,14 @@ def config(path,phase,c,size,explore=False,play=False):
                       'for_window [title="^ScenePack layout · "] floating enable'])
     for i in range(1,10):
         lines.extend([f"bindsym $mod+{i} workspace number {i}",f"bindsym $mod+Shift+{i} move container to workspace number {i}"])
+    # The anchored game has its own native themed time/workspace controls.
+    # Preserve the ordinary Sway bar, but let users reveal it with Super
+    # rather than overlaying a duplicate bright strip on the artwork.
+    scenic_bar=False
+    if play and not (path/"assets/layout.json").is_file():
+        scenic_bar=read_json(path/"play-config.json")["spec"]["format"]=="scene.play/2"
     lines.extend(["bar {","    id scene","    position top","    height 30","    font pango:DejaVu Sans 10",
+        *(["    mode hide","    hidden_state hide","    modifier Mod4"] if scenic_bar else []),
         "    workspace_buttons yes","    status_padding 6","    workspace_min_width 30",f"    status_command {call_script('bar',path)}",
         "    colors {", *("        "+x for x in bar_colors(c)), "    }","}"])
     return "\n".join(lines)+"\n"

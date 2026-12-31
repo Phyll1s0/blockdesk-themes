@@ -36,6 +36,7 @@ class Garden:
         self.path=path;self.data=session.read_json(path/"session.json")
         cfg=session.read_json(path/"play-config.json");self.spec=play_schema.validate(cfg["spec"]);self.anchored=self.spec["format"]==play_schema.ANCHORED_FORMAT
         self.doc=world_scene.read_document(path/"assets");self.hover=None;self.notice=None
+        self.dock_theme=session.read_json(path/"ecosystem.json").get("native_dock",{})
         self.sprites=[[GdkPixbuf.Pixbuf.new_from_file(str(path/"assets"/"play-art"/Path(asset).name)) for asset in row] for row in self.spec.get("sprites",[])]
         self.file=play_model.save_path(Path(cfg["save_dir"]),cfg["theme_id"])
         self.state=play_model.load(self.file,self.spec);self.paused=False
@@ -169,13 +170,14 @@ class Garden:
     def draw_anchored(self,cr,w,h,img):
         ox,oy,iw,ih=self.picture_geometry(w,h,img);s=iw/img.get_width()
         cr.save();cr.translate(ox,oy);cr.scale(s,s);Gdk.cairo_set_source_pixbuf(cr,img,0,0);cr.paint();cr.restore()
-        t=world_visual.tokens(self.doc["phases"][self.phase])
+        t=world_visual.tokens(self.doc["phases"][self.phase],self.dock_theme.get(self.phase,{}).get("style",{}))
         panel,accent,ink,muted=t["panel"],t["accent"],t["ink"],t["muted"]
         # Build native sparse overlays from audited material tokens. Draw in
         # output coordinates, never manufacture a fake background patch.
         now=int(time.time());u=min(1.15,max(.64,min(w/1280,h/720)))
         def pill(x,y,width,height):
-            rect(cr,x,y,width,height,panel,7*u,.88)
+            rect(cr,x,y,width,height,t["line"],8*u,.75)
+            rect(cr,x+u,y+u,width-2*u,height-2*u,panel,7*u,.92)
         def tag(x,y,text,detail=None):
             cr.save();cr.select_font_face("DejaVu Sans",0,1);cr.set_font_size(11*u)
             tw=cr.text_extents(text)[2];cr.restore()
@@ -215,7 +217,7 @@ class Garden:
                         sprite=self.sprites[i%len(self.sprites)][stage]
                         scale=min(rw*.30/sprite.get_width(),rh*.80/sprite.get_height())*(.8+.2*(j//3))
                         cr.save();cr.translate(px-sprite.get_width()*scale/2,py-sprite.get_height()*scale*.85);cr.scale(scale,scale)
-                        Gdk.cairo_set_source_pixbuf(cr,sprite,0,0);cr.paint();cr.restore()
+                        Gdk.cairo_set_source_pixbuf(cr,sprite,0,0);cr.paint_with_alpha(.88 if self.phase=="night" else 1);cr.restore()
                     else:
                         self.ellipse(cr,px-k*.96,py-k*.83,k*1.08,k*.9,green)
                         self.ellipse(cr,px-.1*k,py-k*.9,k*1.05,k*.86,green)
