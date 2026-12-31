@@ -1,0 +1,15 @@
+{
+  "tests": "native keys, pinned app, actual Foot launch, no global plain shortcuts, auto return, map, menu, hide, phase, no host mutation",
+  "native": true,
+  "local_slot": "foot.desktop",
+  "phase": "night",
+  "compositor_pid": 7016,
+  "headless": true,
+  "visual_artwork_error": {
+    "day": 1.854,
+    "night": 1.751
+  },
+  "actual_wheel_geometry": true,
+  "actual_album_tile_geometry": true,
+  "immersive_fullscreen": true
+}

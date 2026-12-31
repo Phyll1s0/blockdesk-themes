@@ -1,0 +1,97 @@
+{
+  "workflow_run": 52947862893,
+  "head": "fb507b0f48af17b692913da25b471b5e15f1e591",
+  "artifact_id": 18321134721,
+  "screenshots": {
+    "day-garden": {
+      "actual_png_sha256": "7c7379f13bc29af44e8aa3b50d210ee4f241484915c924cb9a0e0047ba785fc0",
+      "committed_jpeg_sha256": "a1916cd0c533a5f8fa3aba62f35b0ab6be8029cc748c3c5be2b9e338f1150d18",
+      "pixels": [
+        1280,
+        720
+      ],
+      "source": "jadewater-shots/garden-empty.png",
+      "encoding": "JPEG Q92, no edits or crop"
+    },
+    "ripe-garden": {
+      "actual_png_sha256": "7ba4983f71bb19653346e438d7336f8776c4fbefc68113eddb5d960fd3671502",
+      "committed_jpeg_sha256": "2d999c686e1040b5c53622be6f002ac117134498567cf153e81f697c866ba56a",
+      "pixels": [
+        1280,
+        720
+      ],
+      "source": "jadewater-shots/garden-ripe.png",
+      "encoding": "JPEG Q92, no edits or crop"
+    },
+    "night-garden": {
+      "actual_png_sha256": "0aea9872856867ca6534f4e88e0848383baa8f827173d4fdb01aa244d62eea2b",
+      "committed_jpeg_sha256": "fbbe282c4c48ae361a2e804cc0240190b443bcaaba35369c1c1482bfbb1ad36c",
+      "pixels": [
+        1280,
+        720
+      ],
+      "source": "jadewater-shots/garden-night.png",
+      "encoding": "JPEG Q92, no edits or crop"
+    },
+    "dawn-garden": {
+      "actual_png_sha256": "d47c44aa9ef98fabf7a4938fbb433e7203c7fe1b045a126c18bf6a49c6639b11",
+      "committed_jpeg_sha256": "0bc376f19d699d8b2957bf9d0da053e5d6e69d466c29f05df183f32efa9e69d9",
+      "pixels": [
+        1280,
+        720
+      ],
+      "source": "jadewater-shots/garden-dawn.png",
+      "encoding": "JPEG Q92, no edits or crop"
+    },
+    "dusk-garden": {
+      "actual_png_sha256": "875cebb755bb83a55f38b365560f63da4d29b7e50e9e756f4554dcc717caf96c",
+      "committed_jpeg_sha256": "5f6b8881b9fbfdb075378a5aa7adfdce25dacf5f6f2ec452dcb3037ddce640df",
+      "pixels": [
+        1280,
+        720
+      ],
+      "source": "jadewater-shots/garden-dusk.png",
+      "encoding": "JPEG Q92, no edits or crop"
+    },
+    "application-album": {
+      "actual_png_sha256": "9359778b2c61f3f1d96deb8521540ee1f0a02fef0b1ac33f96dd680c6a274da5",
+      "committed_jpeg_sha256": "fa13b1cfc42169a8c0eb7b4b42468dd6b39d3d0e32b34b07489e1fa42a178703",
+      "pixels": [
+        1280,
+        720
+      ],
+      "source": "jadewater-explorer/garden-album.png",
+      "encoding": "JPEG Q92, no edits or crop"
+    },
+    "quick-ring": {
+      "actual_png_sha256": "9790d734ccb9a482bcab5883b6170082f09d9bc2c7da74edcbcf9b283a3e3832",
+      "committed_jpeg_sha256": "67e42934eefc25b38e2c79b46d1ab0a9f66a97298c2199c09771da5638dbe421",
+      "pixels": [
+        1280,
+        720
+      ],
+      "source": "jadewater-explorer/garden-wheel-assigned.png",
+      "encoding": "JPEG Q92, no edits or crop"
+    },
+    "night-menu": {
+      "actual_png_sha256": "46b874a2e639a9986ac0933243a79cb6b9c2c77af6b05708ffd5e3ab7c3a17e4",
+      "committed_jpeg_sha256": "64775dd6152f511de99b63c9c470706262558465bf263dac6f75e106dece3d75",
+      "pixels": [
+        1280,
+        720
+      ],
+      "source": "jadewater-explorer/garden-menu-night.png",
+      "encoding": "JPEG Q92, no edits or crop"
+    },
+    "world-atlas": {
+      "actual_png_sha256": "8390844c43460544a1d3751391dddc1a01c22029e650f56d0b0003e632aac8c0",
+      "committed_jpeg_sha256": "1c4bac8216ebfaefea2f76deb21aba3dcd13004547aad2ccee93887a76849ee0",
+      "pixels": [
+        1280,
+        720
+      ],
+      "source": "jadewater-explorer/garden-map.png",
+      "encoding": "JPEG Q92, no edits or crop"
+    }
+  }
+}
