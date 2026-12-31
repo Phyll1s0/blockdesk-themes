@@ -102,7 +102,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var motionEnabled:Bool{LiveDesign.value.appearance.enabled}
     private let menu=NSMenu()
     private var wallpaper:NSImage
-    private var backLevel:NSWindow.Level{NSWindow.Level(rawValue:Int(CGWindowLevelForKey(.desktopIconWindow))+1)}
+    private var backLevel:NSWindow.Level{SceneWindowLevels.desktop}
     private let catalog:LakeCatalog
     private let quitRequest=DockQuit()
     private lazy var receipt=DockReceipt()
@@ -523,7 +523,6 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         NotificationCenter.default.addObserver(self,selector:#selector(motion),name:NSWindow.didChangeOcclusionStateNotification,object:win)
         if !paused{
             if present{
-                win.level = .normal
                 if inventoryWindow != nil {win.orderBack(nil)}
                 else{win.makeKeyAndOrderFront(nil)}
             }
@@ -902,7 +901,8 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             if enableDock{hideSystemDock()}
         }
         present=true
-        w.level = .normal
+        // A click on the wallpaper gives it keyboard focus, never document height.
+        w.level=backLevel
         NSApp.activate(ignoringOtherApps:true)
         w.makeKeyAndOrderFront(nil)
         motion()

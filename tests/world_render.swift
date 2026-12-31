@@ -20,8 +20,18 @@ import AppKit
         func take(_ live:Bool?,_ time:Double)->WorldReturn.Decision{
             trip.sample(pid:4,id:"studio.app",hasWindow:live,now:time)
         }
+        precondition(trip.quitDecision(terminated:true,hasWindow:false,idle:true,last:false) == .cancel)
         precondition(take(false,0) == .wait && take(false,3) == .wait)
         precondition(take(true,4) == .wait && take(false,4.1) == .wait)
+        // The old window may outlive the activation notification by a frame.
+        precondition(trip.quitDecision(terminated:false,hasWindow:false,idle:true,last:false) == .wait)
+        precondition(trip.quitDecision(terminated:true,hasWindow:true,idle:true,last:false) == .wait)
+        precondition(trip.quitDecision(terminated:true,hasWindow:nil,idle:true,last:false) == .wait)
+        precondition(trip.quitDecision(terminated:true,hasWindow:false,idle:false,last:false) == .wait)
+        precondition(trip.quitDecision(terminated:true,hasWindow:false,idle:true,last:true) == .resume)
+        precondition(trip.quitDecision(terminated:false,hasWindow:false,idle:true,last:true) == .cancel)
+        precondition(trip.quitDecision(terminated:true,hasWindow:nil,idle:true,last:true) == .cancel)
+        precondition(trip.quitDecision(terminated:true,hasWindow:true,idle:true,last:true) == .cancel)
         precondition(take(true,4.2) == .wait && take(false,6) == .wait)
         precondition(take(nil,7) == .wait && take(false,8) == .wait)
         precondition(take(false,8.1) == .wait && take(false,8.5) == .resume)
@@ -141,6 +151,9 @@ import AppKit
         let theme=WorldTheme(skin:skin,recipe:recipe,scene:picture)
         let model=WorldInventory(defaults:defaults)
         model.update(apps,theme:theme.id)
+        let panel=WorldWindow(theme:theme,engine:nil,defaults:defaults,allowSwitch:false)
+        precondition(panel.canvas.window?.collectionBehavior.contains(.stationary)==true)
+        precondition(panel.canvas.window?.collectionBehavior.contains(.moveToActiveSpace)==true)
         let view=WorldCanvas(theme:theme,inventory:model,systemDark:false)
         let w=NSWindow(contentRect:.init(origin:.zero,size:WorldCanvas.artboard),styleMask:.borderless,backing:.buffered,defer:false)
         w.contentView=view
@@ -214,6 +227,8 @@ import AppKit
     }
     @MainActor static func main() throws {
         checkReturn()
+        precondition(SceneWindowLevels.desktop.rawValue<SceneWindowLevels.restingScene.rawValue)
+        precondition(SceneWindowLevels.restingScene.rawValue<NSWindow.Level.normal.rawValue)
         try checkRecall()
         let arguments=CommandLine.arguments
         let root=URL(fileURLWithPath:arguments[1])

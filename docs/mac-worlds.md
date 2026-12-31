@@ -1,6 +1,6 @@
 # 在 Mac 上进入一套主题
 
-从[这个分支的源码安装](../README.md#安装景匣)景匣 1.8.4。在首页点「应用图鉴」，或在景匣桌面按 ⌃⌥A。先试试内置的[方块原野](../examples/skinpack-v4/Blockwild-Wayfarer-v4.scenepack)。点应用可以直接打开，右键能把它放进下方的快捷栏。换到[纸间花园](../examples/original-worlds/garden/garden-v4.scenepack)，再切回来，原来的八个位置会记住。
+从[这个分支的源码安装](../README.md#安装景匣)景匣 1.8.5。在首页点「应用图鉴」，或在景匣桌面按 ⌃⌥A。先试试内置的[方块原野](../examples/skinpack-v4/Blockwild-Wayfarer-v4.scenepack)。点应用可以直接打开，右键能把它放进下方的快捷栏。换到[纸间花园](../examples/original-worlds/garden/garden-v4.scenepack)，再切回来，原来的八个位置会记住。
 
 在图鉴点「回到场景」或「进入场景」。按 B 直接看全部应用。按 Esc 或点向导打开左侧主菜单，点名片右上角的铅笔可调整桌面控件和大小。[查看物件、地图和快捷轮盘的操作](mac-game-ui.md)。
 
@@ -71,7 +71,7 @@
 
 ## 作者能自己摆放工具栏和应用吗
 
-景匣 1.8.4 还可以读取 Linux 分支的 [v5 布局](https://github.com/Phyll1s0/scene-pack/blob/db1435e43bc83326da17af512bf148b7831a914e/docs/skinpack-v5.md)。把带桌面的 v5 文件拖到图鉴，就能在同一个 Mac 窗口里操作作者设计的工具栏、窗口、搜索和应用集合。按 Esc 清空搜索，再按一次收起窗口。左上角「应用图鉴」能回到标准入口。
+景匣 1.8.5 还可以读取 Linux 分支的 [v5 布局](https://github.com/Phyll1s0/scene-pack/blob/db1435e43bc83326da17af512bf148b7831a914e/docs/skinpack-v5.md)。把带桌面的 v5 文件拖到图鉴，就能在同一个 Mac 窗口里操作作者设计的工具栏、窗口、搜索和应用集合。按 Esc 清空搜索，再按一次收起窗口。左上角「应用图鉴」能回到标准入口。
 
 可以将 Mac 预览和 [Linux 实机截图与原包](https://github.com/Phyll1s0/scene-pack/tree/e9efb20705d2f33cd43d52344042e46ad6488179/docs/native-layout-v5) 对照。实测的 [Wildcamp](https://github.com/Phyll1s0/scene-pack/blob/db1435e43bc83326da17af512bf148b7831a914e/examples/skinpack-v5/wildcamp.json) 使用底栏和四列背包，[Starbridge](https://github.com/Phyll1s0/scene-pack/blob/db1435e43bc83326da17af512bf148b7831a914e/examples/skinpack-v5/starbridge.json) 使用右侧控制台和列表搜索。两套布局都由同一个 [Mac 布局渲染器](../WorldLayout.swift) 读取。内容太密时禁用该布局的控件，保留返回图鉴的入口。
 

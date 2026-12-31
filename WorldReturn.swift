@@ -33,6 +33,14 @@ struct WorldReturn {
         return .wait
     }
 
+    // Workspace and WindowServer can report the same quit in either order.
+    // Never restore focus on an unconfirmed exit, even at the deadline.
+    func quitDecision(terminated:Bool,hasWindow:Bool?,idle:Bool,last:Bool)->Decision {
+        guard sawWindow else{return .cancel}
+        if terminated && hasWindow==false && idle {return .resume}
+        return last ? .cancel:.wait
+    }
+
     /// No screen pixels, window titles, file paths or accessibility tree.
     /// Include covered windows on all displays of the active Space, including
     /// small document windows. Menu extras and fully transparent surfaces do
@@ -53,9 +61,9 @@ struct WorldReturn {
     }
 }
 
-/// A normal scene window stays directly behind the app. AppKit reveals it
-/// naturally on close/minimize. We only restore keyboard focus if the same
-/// process still owns the foreground. Nothing is installed system-wide.
+/// The scene waits at desktop level. Restore keyboard focus only after a
+/// last close/minimize in the foreground or a verified quit back to the
+/// pre-scene app. A deliberate switch to another app ends the trip.
 @MainActor final class WorldReturnWatch:NSObject {
     private var trip:WorldReturn
     private var timer:Timer?
@@ -140,9 +148,9 @@ struct WorldReturn {
         // An accessory launcher is absent from the Cmd-Tab list. When an
         // app quits on last close, macOS can reactivate the pre-scene app
         // a few milliseconds BEFORE announcing the exit. Confirm both events.
-        // Any other destination or surviving window ends the trip instead.
-        guard trip.sawWindow,let owner=trip.owner,let target,app==previous,
-              allowed(),visibleWindow(owner)==false else{end(.cancel);return}
+        // The departing window may still be in the first WindowServer sample.
+        guard trip.sawWindow,let target,trip.owner==target.processIdentifier,
+              app==previous,allowed() else{end(.cancel);return}
         checkingExit=true
         verifyExit(of:target,restoring:app,attempts:4)
     }
@@ -153,9 +161,12 @@ struct WorldReturn {
             else{self.end(.cancel);return}
             // A held Command key during Quit is common. Only allow a short
             // hand-off to the previous app and require confirmed termination.
-            if target.isTerminated && self.inputIdle {self.end(.resume)}
-            else if attempts>1 {self.verifyExit(of:target,restoring:app,attempts:attempts-1)}
-            else{self.end(.cancel)}
+            let terminated=target.isTerminated
+            let visible=terminated ? self.visibleWindow(target.processIdentifier):nil
+            let decision=self.trip.quitDecision(terminated:terminated,hasWindow:visible,
+                                                idle:self.inputIdle,last:attempts==1)
+            if decision == .wait {self.verifyExit(of:target,restoring:app,attempts:attempts-1)}
+            else{self.end(decision)}
         }
     }
     private func check() {

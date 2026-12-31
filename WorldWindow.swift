@@ -1,6 +1,13 @@
 import AppKit
 import UniformTypeIdentifiers
 
+// The desktop and a resting scene stay below all document windows. The
+// active launcher can receive keys without moving the wallpaper itself.
+enum SceneWindowLevels {
+    static let desktop=NSWindow.Level(rawValue:Int(CGWindowLevelForKey(.desktopIconWindow))+1)
+    static let restingScene=NSWindow.Level(rawValue:desktop.rawValue+1)
+}
+
 private final class InventoryPanel:NSWindow {
     override func constrainFrameRect(_ rect:NSRect,to screen:NSScreen?)->NSRect{
         // Only the backdrop may extend to the top. Retain AppKit's normal
@@ -97,7 +104,10 @@ private final class InventoryPanel:NSWindow {
         panel.isOpaque=true
         panel.acceptsMouseMovedEvents=true
         panel.backgroundColor=lakeColor(theme.skin.base)
-        panel.collectionBehavior=[.moveToActiveSpace,.fullScreenAuxiliary]
+        // A full-size moving document can cause WindowServer to replace
+        // the transparent menu backing after a delay. Treat the scene as
+        // stationary while keeping all menu items owned by macOS.
+        panel.collectionBehavior=[.stationary,.moveToActiveSpace,.fullScreenAuxiliary]
         panel.isExcludedFromWindowsMenu=false
         panel.hasShadow=false
         canvas.onOpen={ [weak self] app in self?.open(app) }
@@ -150,6 +160,7 @@ private final class InventoryPanel:NSWindow {
     func gateFinished(){panel.waitingForGate=false}
     func show(on screen:NSScreen?=nil,behindGate:Bool=false) {
         stopReturn()
+        panel.level = .normal
         panel.waitingForGate=behindGate
         if let app=NSWorkspace.shared.frontmostApplication,app.activationPolicy == .regular,app.processIdentifier != getpid(){prior=app}
         let chosen=screen ?? NSScreen.screens.first(where:{$0.frame.contains(NSEvent.mouseLocation)}) ?? NSScreen.main
@@ -190,7 +201,7 @@ private final class InventoryPanel:NSWindow {
     func windowShouldClose(_ sender:NSWindow)->Bool{close();return false}
     func windowDidChangeOcclusionState(_ notification:Notification){canvas.air.refresh()}
     func windowDidBecomeKey(_ notification:Notification){
-        if isAway {stopReturn();panel.makeFirstResponder(canvas)}
+        if isAway {stopReturn();panel.level = .normal;panel.makeFirstResponder(canvas)}
         announceVisibility(true)
         canvas.air.refresh()
     }
@@ -257,15 +268,19 @@ private final class InventoryPanel:NSWindow {
             guard let self,self.isAway else{return}
             self.stopReturn()
             if decision == .resume {
+                self.panel.level = .normal
                 self.panel.makeKeyAndOrderFront(nil)
                 NSApp.activate(ignoringOtherApps:true)
                 self.panel.makeFirstResponder(self.canvas)
                 self.canvas.air.refresh()
             }else if !self.panel.isKeyWindow || !NSApp.isActive{
                 self.close(restore:false)
-            }else{self.canvas.air.refresh()}
+            }else{self.panel.level = .normal;self.canvas.air.refresh()}
         }
         returnWatch=watch
+        // Keep a transparent menu backing for the desktop. Do not leave a
+        // screen-sized document in front of the user's other apps.
+        panel.level=SceneWindowLevels.restingScene
         watch.start()
         if Bundle.main.bundleIdentifier=="studio.scenepack.importer",inventory.showsSideRail,
            !NSRunningApplication.runningApplications(withBundleIdentifier:"studio.blockdesk.workshop").isEmpty{
@@ -283,6 +298,7 @@ private final class InventoryPanel:NSWindow {
         local.launch(app){ [weak self] reason in
             if let self,self.isAway{
                 self.stopReturn()
+                self.panel.level = .normal
                 self.announceVisibility(true)
                 self.canvas.air.refresh()
                 self.canvas.say(reason)
@@ -356,7 +372,7 @@ private final class InventoryPanel:NSWindow {
             if NSWorkspace.shared.open(directory) {
                 if !returning{close(restore:false)}
             }else{
-                stopReturn();canvas.air.refresh()
+                stopReturn();panel.level = .normal;canvas.air.refresh()
                 canvas.say("无法打开下载文件夹。")
             }
         case .themes:menu()

@@ -48,6 +48,7 @@ import AppKit
             let screen=NSScreen.main!
             controller.show(on:screen)
             let panel=WorldJourney.panelFrame(frame:screen.frame,usable:screen.visibleFrame)
+            precondition(win.collectionBehavior.contains(.stationary) && win.level == .normal)
             precondition(win.frame==panel && c.menuInset==panel.maxY-screen.visibleFrame.maxY)
             precondition(c.usableBounds.size==screen.visibleFrame.size)
             c.menuInset=0
@@ -61,6 +62,7 @@ import AppKit
             c.enter(.inventory)
             c.inventory.select(offered)
             c.choose(.launch)
+            precondition(win.level==SceneWindowLevels.restingScene && win.level.rawValue<NSWindow.Level.normal.rawValue)
             if name != "Quick" {
                 try await until(name+" 两个窗口"){exists(name+".one")}
                 try await Task.sleep(nanoseconds:810_000_000)
@@ -83,6 +85,7 @@ import AppKit
                 guard c.surface == .scene,win.firstResponder===c,(name=="Quit" || alive) else{
                     throw Skin.Invalid("场景没有恢复键盘操作")
                 }
+                precondition(win.level == .normal && win.isKeyWindow)
                 print("PASS ·",name,name=="Quick" ? "short visit":"2 → 1 → 0 visible windows","process alive",alive,"scene key")
                 controller.close()
                 if let prior,prior.activationPolicy == .regular{try await until("恢复原应用"){prior.isActive}}
