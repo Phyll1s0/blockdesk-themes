@@ -20,3 +20,6 @@ preserved and not started. Without `--play-save-dir`, saves are private to that
 session; an explicit existing private directory enables persistence between sessions.
 
 See [v6 portable contract](../../docs/skinpack-v6-play.md).
+
+[Download the actual CI-tested demo pack](living-garden.scenepack) ·
+[Native desktop screenshots and verified input/persistence evidence](../../docs/native-live-world/README.md).

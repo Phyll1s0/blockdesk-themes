@@ -1,0 +1,38 @@
+{
+  "format": "scene.play-native-evidence/1",
+  "input": "real Wayland zwlr_virtual_pointer_v1",
+  "outcomes": {
+    "covered_click_ignored": true,
+    "ordinary_app_mapped": true,
+    "foreground_keyboard_input": true,
+    "no_ordinary_garden_window": true,
+    "visibility_pause": true,
+    "covered_draw_paused": true,
+    "harvest": true,
+    "fishing": true,
+    "persistence": true,
+    "host_xdg_unchanged": true
+  },
+  "state": {
+    "actions": 5,
+    "fish": 1,
+    "fish_at": 0,
+    "format": "scene.play-state/1",
+    "harvest": 1,
+    "plants": [
+      0,
+      0,
+      1798710985,
+      0,
+      0,
+      0
+    ]
+  },
+  "captures": {
+    "garden-harvest.png": "03a4f8347156b9fabeddd83a26d35d7efdc61bdd2eb0b5e83de5f696c30eaf5a",
+    "garden-restored.png": "3e1f772eeec8d325d24cb1d7e495c4fc1680475d51952f9b0cee39939b521f48",
+    "garden-growing.png": "087860e4792662e7da92d3c9387cef2e4b870764d501f534d9d9bedd173da943",
+    "garden-empty.png": "f06b1ccc13b9fd1423f636def59073065f55995642f2a28475a5f10c755d0dd2",
+    "garden-covered.png": "079e738feabb0ef81fb30f4db2df192760679ebfeb19dab3b934d8ee385c9095"
+  }
+}
