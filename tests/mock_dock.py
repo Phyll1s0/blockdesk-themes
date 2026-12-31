@@ -6,7 +6,7 @@ file-backed simulator runs, with its lock and test files inside a disposable tes
 from pathlib import Path
 import subprocess, sys, tempfile, time
 base=Path(__file__).resolve().parent
-source=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else base.parent/'DockSession.swift'
+source=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else base.parent/'macos/Dock/DockSession.swift'
 program=source.read_text()
 src=program.split('private enum DockStorage {')[0]
 src=src.replace('FileManager.default.temporaryDirectory','URL(fileURLWithPath:FileManager.default.currentDirectoryPath)')

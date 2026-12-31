@@ -8,15 +8,15 @@ if [[ -z "${BLOCKDESK_ENGINE:-}" ]]; then
     bash build.sh "$temp/build"
     export BLOCKDESK_ENGINE="$temp/build/湖畔工坊.app/Contents/MacOS/Workshop"
 fi
-xcrun swiftc EdgeTrigger.swift tests/edge.swift -o "$temp/edge"
+xcrun swiftc macos/Dock/EdgeTrigger.swift tests/edge.swift -o "$temp/edge"
 "$temp/edge"
-python3 tests/mock_dock.py DockSession.swift
+python3 tests/mock_dock.py macos/Dock/DockSession.swift
 tool=skills/blockdesk-theme/scripts/theme.py
-python3 "$tool" new "$temp/test.blockskin" --name "Starlight" --png Orbit.png --zones examples/zones.json
+python3 "$tool" new "$temp/test.blockskin" --name "Starlight" --png macos/Resources/Orbit.png --zones examples/zones.json
 python3 "$tool" check "$temp/test.blockskin"
 python3 "$tool" check examples/ember.blockskin
-python3 "$tool" check Sixth.blockskin
-python3 "$tool" preview Sixth.blockskin "$temp/video"
+python3 "$tool" check macos/Resources/Sixth.blockskin
+python3 "$tool" preview macos/Resources/Sixth.blockskin "$temp/video"
 python3 "$tool" preview "$temp/test.blockskin" "$temp/scene"
 test -s "$temp/scene/主题顶栏.png" && test -s "$temp/video/刘海屏顶栏.png"
 test -s "$temp/scene/储物柜.png" && test -s "$temp/scene/工坊-1920.png"

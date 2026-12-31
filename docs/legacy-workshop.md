@@ -83,8 +83,8 @@ swift skills/blockdesk-theme/scripts/terminal.swift apply
 将包含 `SKILL.md` 的 `blockdesk-theme` 文件夹放入 `~/.codex/skills/`。自定义了 `CODEX_HOME` 时，放入它的 `skills/` 目录。也可用 Python 3.9+ 在仓库根目录直接校验和导出。
 
 ```sh
-python3 skills/blockdesk-theme/scripts/theme.py check Sixth.blockskin
-python3 skills/blockdesk-theme/scripts/theme.py chrome Sixth.blockskin sixth-chrome
+python3 skills/blockdesk-theme/scripts/theme.py check macos/Resources/Sixth.blockskin
+python3 skills/blockdesk-theme/scripts/theme.py chrome macos/Resources/Sixth.blockskin sixth-chrome
 ```
 
 `.blockskin` 保存插画、配色和[点击区域](../examples/sixth-zones.json)。动作从预设列表选择，主题不能执行自定义脚本。分享前请核对图片授权及元数据，勿上传本机恢复记录。
@@ -101,4 +101,4 @@ python3 skills/blockdesk-theme/scripts/theme.py chrome Sixth.blockskin sixth-chr
 
 在 Mac 登录会话中运行 `bash tests/check.sh`、`bash tests/header.sh`、`bash tests/finder.sh` 和 `swift skills/blockdesk-theme/scripts/terminal.swift test`。用 `python3 tests/chrome.py` 检查浏览器导出。
 
-[MIT 许可](../LICENSE)适用于项目中可授权的代码、文档和素材。[桌面创作记录](../ART.md)和[浏览器插画](art-directions.md)收录了生成提示词。项目受《绝区零》启发，与游戏官方无关联。商标和预览中的应用图标归各自权利人所有。
+[MIT 许可](../LICENSE)适用于项目中可授权的代码、文档和素材。[桌面创作记录](art.md)和[浏览器插画](art-directions.md)收录了生成提示词。项目受《绝区零》启发，与游戏官方无关联。商标和预览中的应用图标归各自权利人所有。

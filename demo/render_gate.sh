@@ -9,7 +9,7 @@ if [[ "$#" == 2 && ( "$2" == --selected || "$2" == --tuner ) ]];then poster="$2"
 elif [[ "$#" != 1 ]];then exit 2;fi
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" -parse-as-library "$root/UnlockGate.swift" "$root/GateClip.swift" "$root/demo/GateMovie.swift" -o "$tmp/frames"
+swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" -parse-as-library "$root/macos/Session/UnlockGate.swift" "$root/macos/Session/GateClip.swift" "$root/demo/GateMovie.swift" -o "$tmp/frames"
 "$tmp/frames" "$poster" | ffmpeg -loglevel error -nostdin -n \
   -framerate 60 -loop 1 -i "$root/demo/art/desktop.png" \
   -f rawvideo -pix_fmt bgra -s 1280x720 -framerate 60 -i pipe:0 \

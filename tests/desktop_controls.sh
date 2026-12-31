@@ -23,8 +23,6 @@ for kind in Running Pinned Delayed Cancel;do
 PLIST
     codesign -fs - --timestamp=none "$app"
 done
-files=()
-for file in *.swift; do if [[ "$file" != main.swift ]];then files+=("$file");fi;done
-swiftc -j 5 -swift-version 5 -target "$target" "${files[@]}" tests/desktop_controls.swift -o "$scratch/test"
+swiftc -j 5 -swift-version 5 -target "$target" macos/*/*.swift tests/desktop_controls.swift -o "$scratch/test"
 ulimit -c 0
 NSUnbufferedIO=YES "$scratch/test" "$scratch"

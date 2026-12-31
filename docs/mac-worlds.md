@@ -91,7 +91,7 @@
 
 景匣 1.10.3 还可以读取 Linux 分支的 [v5 布局](https://github.com/Phyll1s0/scene-pack/blob/db1435e43bc83326da17af512bf148b7831a914e/docs/skinpack-v5.md)。把带桌面的 v5 文件拖到图鉴，就能在同一个 Mac 窗口里操作作者设计的工具栏、窗口、搜索和应用集合。按 Esc 清空搜索，再按一次收起窗口。左上角「应用图鉴」能回到标准入口。
 
-可以将 Mac 预览和 [Linux 实机截图与原包](https://github.com/Phyll1s0/scene-pack/tree/e9efb20705d2f33cd43d52344042e46ad6488179/docs/native-layout-v5) 对照。实测的 [Wildcamp](https://github.com/Phyll1s0/scene-pack/blob/db1435e43bc83326da17af512bf148b7831a914e/examples/skinpack-v5/wildcamp.json) 使用底栏和四列背包，[Starbridge](https://github.com/Phyll1s0/scene-pack/blob/db1435e43bc83326da17af512bf148b7831a914e/examples/skinpack-v5/starbridge.json) 使用右侧控制台和列表搜索。两套布局都由同一个 [Mac 布局渲染器](../WorldLayout.swift) 读取。内容太密时禁用该布局的控件，保留返回图鉴的入口。
+可以将 Mac 预览和 [Linux 实机截图与原包](https://github.com/Phyll1s0/scene-pack/tree/e9efb20705d2f33cd43d52344042e46ad6488179/docs/native-layout-v5) 对照。实测的 [Wildcamp](https://github.com/Phyll1s0/scene-pack/blob/db1435e43bc83326da17af512bf148b7831a914e/examples/skinpack-v5/wildcamp.json) 使用底栏和四列背包，[Starbridge](https://github.com/Phyll1s0/scene-pack/blob/db1435e43bc83326da17af512bf148b7831a914e/examples/skinpack-v5/starbridge.json) 使用右侧控制台和列表搜索。两套布局都由同一个 [Mac 布局渲染器](../macos/World/WorldLayout.swift) 读取。内容太密时禁用该布局的控件，保留返回图鉴的入口。
 
 Mac 不接管桌面工作区。工作区按钮置灰，边栏限定在图鉴内。两套示例都要求常驻布局，因此只能试用和收藏。作者明确允许布局缺省的包，仍可以按选择应用兼容的底包和背景。导入器不会擅自改作者的必需项。详见[怎样写 v5 布局](../skills/scene-pack/references/worlds.md#让作者自己排版)。
 

@@ -33,7 +33,7 @@ mkdir -p "$res/Worlds"
 bash ../examples/roscaelifer/build.sh --demo "$res/Worlds/Starport.scenepack"
 chmod 644 "$res/Worlds/Starport.scenepack"
 cp -X ../examples/skinpack-v4/Blockwild-Wayfarer-v4.scenepack ../examples/original-worlds/{atelier/atelier,garden/garden,orbit/orbit}-v4.scenepack "$res/Worlds/"
-cp -X ../Orbit.png ../Workshop.png "$res/"
+cp -X ../macos/Resources/{Orbit,Workshop}.png "$res/"
 cp -X ../demo/art/desktop.png "$res/Harbor.png"
 cp -X ../demo/art/finder-day.png "$res/Daylight.png"
 cp -X ../demo/art/chrome.png "$res/Browser.png"
@@ -45,7 +45,7 @@ swift Icon.swift "$tmp/Scene.iconset"
 iconutil -c icns "$tmp/Scene.iconset" -o "$res/Scene.icns"
 target="$(uname -m)-apple-macosx14.0"
 cp Scene.swift "$tmp/main.swift"
-swiftc -target "$target" -swift-version 5 "$tmp/main.swift" ShareMedia.swift CreatorUI.swift Landing.swift ThemeLibrary.swift AppStudio.swift extract.swift Tuning.swift Studio*.swift adapters/MarkArt.swift Movie.swift Automation.swift LockGallery.swift GateEditor.swift ../World*.swift ../{AppCatalog,DesktopMotion,DesktopLogin,UnlockGate,GateClip,SceneDesign,Skin,DockDrawing,OrbitRail,TapeRail,HeaderArt}.swift Chrome*.swift -o "$bin/Scene" & sp=$!
+swiftc -target "$target" -swift-version 5 "$tmp/main.swift" ShareMedia.swift CreatorUI.swift Landing.swift ThemeLibrary.swift AppStudio.swift extract.swift Tuning.swift Studio*.swift adapters/MarkArt.swift Movie.swift Automation.swift LockGallery.swift GateEditor.swift ../macos/{World,Scene,Session}/*.swift Chrome*.swift -o "$bin/Scene" & sp=$!
 swiftc -target "$target" -O -swift-version 5 adapters/finder.swift -o "$code/adapters/finder-host" & fp=$!
 swiftc -target "$target" -O -swift-version 5 adapters/terminal.swift -o "$code/adapters/terminal-helper" & tp=$!
 swiftc -target "$target" -O -swift-version 5 -suppress-warnings encode.swift -o "$code/encode" & ep=$!

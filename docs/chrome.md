@@ -72,7 +72,7 @@ Chrome 的[原生主题](https://developer.chrome.com/docs/extensions/develop/ui
 在[仓库](../README.md)根目录运行，使用一个新的输出目录。
 
 ```sh
-python3 skills/blockdesk-theme/scripts/theme.py chrome Sixth.blockskin my-chrome
+python3 skills/blockdesk-theme/scripts/theme.py chrome macos/Resources/Sixth.blockskin my-chrome
 ```
 
 默认通过底图内容识别录像店主题。其他主题沿用自己的底图。追加 `--gallery single` 可固定使用主题原图，`--gallery studio` 可使用内置的茶楼与日蚀。接口说明见 Chrome 的[外观主题](https://developer.chrome.com/docs/extensions/develop/ui/themes)和[替换浏览器页面](https://developer.chrome.com/docs/extensions/develop/ui/override-chrome-pages)。
