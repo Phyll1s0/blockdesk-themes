@@ -2,14 +2,16 @@
   'use strict';
   const $=id=>document.getElementById(id);
   const stage=$('stage'), frame=$('frame'), targets=$('targets'), video=$('film'), panel=$('player');
-  const views={scene:'场景',menu:'主菜单',inventory:'应用',wheel:'轮盘',atlas:'地图'};
+  const views={scene:'场景',menu:'主菜单',inventory:'应用',wheel:'轮盘',atlas:'地图',picker:'编辑轮盘',settings:'场景设置'};
   const worlds={station:'星港总站',forest:'方块原野'};
   const times={dawn:'清晨',day:'白天',dusk:'黄昏',night:'夜晚'};
   const phases=Object.keys(times);
   const captions={
     menu:'切换主题，对照车厢里的菜单和方块原野的菜单。',
     inventory:'两套主题保留相同的应用和顺序。切换主题，看看两种陈列方式。',
-    wheel:'换一套主题，八个位置不变。按 Esc 回到场景。',
+    wheel:'点「编辑轮盘」查看如何更换应用。按 Esc 回到场景。',
+    picker:'第 3 格正在编辑。这里演示排布，在 Mac 版中可以搜索、添加和互换应用。',
+    settings:'这是设置预览。按 Esc 回到主菜单。',
     atlas:'在地图上点时段，看看同一处场景的光线变化。'
   };
   let world='station', view='scene', phase='dusk', serial=0, timer, keyboard=false;
@@ -41,6 +43,7 @@
     targets.hidden=false;
     chrome();
   }
+  const back=()=>view==='settings'?'menu':view==='picker'?'wheel':'scene';
   function show(action){
     leaveMovie();
     tell('');
@@ -112,7 +115,7 @@
     if(!video.hidden||!['frame','stage','targets'].includes(e.target.id))return;
     stage.focus({preventScroll:true});
     keyboard=true;
-    if(view!=='scene')show('scene');
+    if(view!=='scene')show(back());
     else tell('点「显示可点位置」查看入口。预览不会启动应用。');
   });
   stage.addEventListener('blur',()=>{keyboard=false});
@@ -124,7 +127,7 @@
     if(e.key==='Tab'&&document.activeElement===stage&&keyboard){
       e.preventDefault();keyboard=false;show(view==='wheel'?'scene':'wheel');return;
     }
-    if(e.key==='Escape'&&!document.fullscreenElement)show(view==='scene'?'menu':'scene');
+    if(e.key==='Escape'&&!document.fullscreenElement)show(view==='scene'?'menu':back());
     else if(e.code==='KeyB')show(view==='inventory'?'scene':'inventory');
     else if(e.code==='KeyM')show(view==='atlas'?'scene':'atlas');
     else if(e.key==='ArrowLeft'||e.key==='ArrowRight')show('swap');

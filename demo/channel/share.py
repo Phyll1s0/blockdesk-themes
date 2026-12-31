@@ -22,7 +22,7 @@ def build():
     images = {}
     for world in ('station','forest'):
         for name, _ in data[world].values():
-            if not re.fullmatch(r'(station|forest)-(day|dusk|dawn|night)-(menu|scene|inventory|atlas|wheel)\.webp',name):
+            if not re.fullmatch(r'(station|forest)-(day|dusk|dawn|night)-(menu|scene|inventory|atlas|wheel|picker|settings)\.webp',name):
                 raise ValueError('请重新生成预览画面')
             if name not in images:
                 images[name] = media(name,'image/webp')

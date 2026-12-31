@@ -51,11 +51,19 @@ const path=require('node:path'),fs=require('node:fs'),{pathToFileURL}=require('n
     assert(await page.locator('#targets.guide button').count()>4);
     await click('#targets button[title="主菜单"]');
     await state('station','dusk','menu');
+    await click('#targets button[title="场景设置"]');
+    await state('station','dusk','settings');
+    await page.keyboard.press('Escape');
+    await state('station','dusk','menu');
     await click('#tips');
     await page.keyboard.press('Escape');
     await state('station','dusk','scene');
     await page.locator('#stage').click({position:{x:480,y:375}});
     await page.keyboard.press('Tab');
+    await state('station','dusk','wheel');
+    await click('#targets button[title="编辑轮盘"]');
+    await state('station','dusk','picker');
+    await page.keyboard.press('Escape');
     await state('station','dusk','wheel');
     await page.keyboard.press('b');
     await state('station','dusk','inventory');
@@ -67,7 +75,7 @@ const path=require('node:path'),fs=require('node:fs'),{pathToFileURL}=require('n
       await click('[data-world="'+w+'"]');
       for(const t of ['day','night','dawn','dusk']){
         await click('[data-time="'+t+'"]');
-        for(const v of ['menu','inventory','wheel','atlas','scene']){
+        for(const v of ['menu','inventory','wheel','picker','atlas','settings','scene']){
           await click('[data-view="'+v+'"]');
           await state(w,t,v);
         }
@@ -85,7 +93,7 @@ const path=require('node:path'),fs=require('node:fs'),{pathToFileURL}=require('n
     await state('station','dusk','scene');
     assert.deepEqual(traffic,[]);
     assert.deepEqual(errors,[]);
-    console.log('PASS · 40 native views, 6 sizes, native hit targets, keyboard, zero remote requests,',
+    console.log('PASS · 56 native views, 6 sizes, native hit targets, keyboard, zero remote requests,',
                 supports?'25s film':'film fallback');
   }finally{await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});
