@@ -60,6 +60,36 @@ async function main(){
     }));
     const input=page.getByRole('searchbox');
     await input.fill('unfinished draft');
+    // A browser illustration travels inside a remembered ScenePack. It takes
+    // priority over desktop artwork. Switching must never clear a search draft.
+    const album=path.join(dir,'album.scenepack');
+    cli('create',album,'--id','album','--name','Album','--apps','examples/fontaine/palette.json',
+        '--chrome','demo/art/chrome.png','demo/art/day.png');
+    const gallery=cli('apply',album,'--remember','--only','apps','--targets','google').transaction;
+    await page.waitForFunction(()=>document.body.dataset.art==='dedicated' && document.querySelector('#wall').naturalWidth>0);
+    assert.equal(await page.getByRole('heading',{name:'Google'}).count(),1);
+    assert.deepEqual(await page.locator('.quick a').evaluateAll(a=>a.map(e=>new URL(e.href).hostname)),
+                     ['www.youtube.com','drive.google.com','calendar.google.com','translate.google.com','www.google.com']);
+    const photo=async()=>page.locator('#wall').getAttribute('src');
+    const first=await photo();
+    await page.locator('#next').click();
+    await page.waitForFunction(old=>document.querySelector('#wall').src!==old &&
+      document.documentElement.dataset.frame==='eclipse',first);
+    await page.locator('#scene').click();
+    assert(!await input.isVisible());
+    await page.keyboard.press('Escape');
+    assert.equal(await input.inputValue(),'unfinished draft');
+    const index=path.join(extension,'tab-scene.json'),data=fs.readFileSync(index);
+    fs.writeFileSync(index,JSON.stringify({...JSON.parse(data),gallery:['../other.png']}));
+    await focus();
+    await page.waitForFunction(()=>!document.querySelector('#wall').hasAttribute('src'));
+    fs.writeFileSync(index,data);
+    await focus();
+    await page.waitForFunction(()=>document.body.dataset.art==='dedicated');
+    cli('undo',gallery);
+    await tabColor(palette('demo/harbor').light.base);
+    assert.equal(await photo(),null);
+    assert.equal(await input.inputValue(),'unfinished draft');
     const temporary=apply(b);
     await tabColor(palette('examples/fontaine').light.base);
     assert.equal(await input.inputValue(),'unfinished draft');
@@ -94,7 +124,7 @@ async function main(){
     await page.getByRole('searchbox').waitFor();
     await tabColor('');
     assert.equal(await page.locator('#wall').getAttribute('src'),null);
-    console.log('PASS · real extension, opt-in new tab, preserved draft, native form, temporary profile, synthetic pages, light/dark, A/B/A, live change without refocus, simulated refocus, live removal');
+    console.log('PASS · real extension, opt-in new tab, verified album/undo, Google shortcuts, preserved draft, native form, temporary profile, synthetic pages, light/dark, A/B/A, live change without refocus, simulated refocus, live removal');
   }finally{
     if(context)await context.close();
     fs.rmSync(dir,{recursive:true,force:true});

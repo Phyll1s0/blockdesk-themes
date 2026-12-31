@@ -1,6 +1,6 @@
 # 在 Mac 上进入一套主题
 
-从[主分支的源码安装](../README.md#安装景匣)景匣 1.10.2。在首页点「应用图鉴」，或在景匣桌面按 ⌃⌥A。先试试内置的[方块原野](../examples/skinpack-v4/Blockwild-Wayfarer-v4.scenepack)。点应用可以直接打开，右键能把它放进下方的快捷栏。换到[纸间花园](../examples/original-worlds/garden/garden-v4.scenepack)，再切回来，原来的八个位置会记住。
+从[主分支的源码安装](../README.md#安装景匣)景匣 1.10.3。在首页点「应用图鉴」，或在景匣桌面按 ⌃⌥A。先试试内置的[方块原野](../examples/skinpack-v4/Blockwild-Wayfarer-v4.scenepack)。点应用可以直接打开，右键能把它放进下方的快捷栏。换到[纸间花园](../examples/original-worlds/garden/garden-v4.scenepack)，再切回来，原来的八个位置会记住。
 
 在图鉴点「回到场景」或「进入场景」。按 B 直接看全部应用。按 Esc 或点向导打开左侧主菜单，点名片右上角的铅笔可调整桌面控件和大小。[查看物件、地图和快捷轮盘的操作](mac-game-ui.md)。
 
@@ -32,7 +32,7 @@
 | 只改一两处 | 点「自己选组件」，只勾要改的项目。文件图标、标签和独立 Chrome 组件从这里设置 |
 | 想回到安装前的桌面 | 首页点「恢复原貌」。想连应用一起移走，直接点「卸载景匣」，核对后确认一次。两种方式都保留主题包和录屏 |
 
-点「应用配色」可看每个目标。编辑器会写入配色，保留原有自定义色。iTerm2 等会新增配置，首次需要在应用内选用。Google 搜索和新标签页共用一个扩展，首次在 Chrome 确认。若要同步 Codex，勾选连接并在 macOS 要求时授权。登录启动和悬浮栏是这台 Mac 上的选择，分享主题时不会带走。
+点「应用配色」可看每个目标。编辑器会写入配色，保留原有自定义色。iTerm2 等会新增配置，首次需要在应用内选用。Google 搜索和新标签页共用一个扩展，首次在 Chrome 确认。新标签页优先使用包里的 [Chrome 专图](chrome.md)，没有时再跟随四时段桌面。若要同步 Codex，勾选连接并在 macOS 要求时授权。登录启动和悬浮栏是这台 Mac 上的选择，分享主题时不会带走。
 
 [千帆归港示例](../examples/liyue/)展示了四个时段、两张地图、菜单近景和一套配色怎样装进一个包。新包可以建议先进入场景或图鉴。已经在本机改过的入口设置优先。第一次进入带建议的主题，景匣可以沿用本机的轮盘和排序。以后分别保存，不随包分享。
 
@@ -89,7 +89,7 @@
 
 ## 作者能自己摆放工具栏和应用吗
 
-景匣 1.10.2 还可以读取 Linux 分支的 [v5 布局](https://github.com/Phyll1s0/scene-pack/blob/db1435e43bc83326da17af512bf148b7831a914e/docs/skinpack-v5.md)。把带桌面的 v5 文件拖到图鉴，就能在同一个 Mac 窗口里操作作者设计的工具栏、窗口、搜索和应用集合。按 Esc 清空搜索，再按一次收起窗口。左上角「应用图鉴」能回到标准入口。
+景匣 1.10.3 还可以读取 Linux 分支的 [v5 布局](https://github.com/Phyll1s0/scene-pack/blob/db1435e43bc83326da17af512bf148b7831a914e/docs/skinpack-v5.md)。把带桌面的 v5 文件拖到图鉴，就能在同一个 Mac 窗口里操作作者设计的工具栏、窗口、搜索和应用集合。按 Esc 清空搜索，再按一次收起窗口。左上角「应用图鉴」能回到标准入口。
 
 可以将 Mac 预览和 [Linux 实机截图与原包](https://github.com/Phyll1s0/scene-pack/tree/e9efb20705d2f33cd43d52344042e46ad6488179/docs/native-layout-v5) 对照。实测的 [Wildcamp](https://github.com/Phyll1s0/scene-pack/blob/db1435e43bc83326da17af512bf148b7831a914e/examples/skinpack-v5/wildcamp.json) 使用底栏和四列背包，[Starbridge](https://github.com/Phyll1s0/scene-pack/blob/db1435e43bc83326da17af512bf148b7831a914e/examples/skinpack-v5/starbridge.json) 使用右侧控制台和列表搜索。两套布局都由同一个 [Mac 布局渲染器](../WorldLayout.swift) 读取。内容太密时禁用该布局的控件，保留返回图鉴的入口。
 

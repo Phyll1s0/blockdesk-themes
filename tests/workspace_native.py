@@ -90,7 +90,8 @@ def exercise(root,home,run,a,b,c=None):
                 page=google.folder()
                 index=json.loads((page/googleart.INDEX).read_bytes())
                 assert index['transit'] is transit and len(index['phases'])==4
-                images={state['file'] for state in index['phases'].values()}
+                images=set(index.get('gallery',[])) or {state['file'] for state in index['phases'].values()}
+                assert (index['format']=='scene.tab/2')==bool(index.get('gallery'))
                 assert images=={p.name for p in page.glob('wall-*.png')}
                 return images
             assert run('google','--prepare','--newtab')['illustrated']
@@ -112,7 +113,7 @@ def exercise(root,home,run,a,b,c=None):
                 if saved is second:assert current==old_images
                 if saved is third:assert current==images
                 assert system==dict(host='running',login='enabled',gate='on',inventory='both')
-            print('PASS · C → A → C → B, including four Google scenes, no stale PNGs')
+            print('PASS · C → A → C → B, including Google artwork, no stale PNGs')
         # Re-use the *same* desktop ID but with no bundled layers, and
         # verify that all obsolete layers can be detached and restored.
         compact=root/'no-art.scenepack'

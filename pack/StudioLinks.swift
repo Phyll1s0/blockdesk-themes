@@ -57,7 +57,7 @@ extension Model{
         if applying && apps.contains("google"){
             do{
                 let google=try await GoogleConnection.read(prepare:true,newtab:options?.newTab==true ? true:nil)
-                if google.updated { alerts.append("Google 配色同步扩展已更新，请在 Chrome 里重新加载一次并刷新已打开的页面。"); links=true }
+                if google.updated { alerts.append("Google 配色同步扩展已更新，请在 Chrome 里重新加载一次，再打开新标签页。"); links=true }
                 else if !google.verified{links=true}
                 else if status.googleWarning==nil{
                     note=note.replacingOccurrences(of:"Google 搜索首次使用需在 Chrome 加载同步扩展。",with:"")
@@ -70,7 +70,7 @@ extension Model{
                     || applying && status.cleared?.contains("应用配色")==true && !selected)
         let connectNow=options?.codex==true && selected && !CodexAppearance.following
         if selected && !CodexAppearance.following && !connectNow{
-            if status.workspace != true{links=true}
+            if status.workspace != true && status.asPack != true{links=true}
         }
         else if selected || restore {
             do{
@@ -223,7 +223,7 @@ struct AppLinks:View{
                 Spacer()
                 Text(google?.verified==true ? "上次检查已启用":google?.active==true ? "尚未核实":"未选择配色").foregroundStyle(.secondary)
             }
-            Text("首次在 Chrome 开发者模式加载一次。首页和搜索栏会自动换色。可选的新标签页使用本地场景原图，提交搜索时才将关键词发给 Google。")
+            Text("首次在 Chrome 开发者模式加载一次。首页和搜索栏会自动换色。新标签页优先用包里的 Chrome 专图，没有时跟随桌面，提交搜索时才将关键词发给 Google。")
                 .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             HStack{
                 Button("协助加载"){chrome("prepare")}.buttonStyle(.borderedProminent)
@@ -232,7 +232,7 @@ struct AppLinks:View{
                 Button("检查启用状态"){chrome("check")}
             }.disabled(google?.active != true && google?.prepared != true)
             HStack{
-                Toggle("新标签页也跟随桌面",isOn:Binding(get:{google?.newtab==true},set:{_ in chrome("tab")}))
+                Toggle("新标签页跟随主题",isOn:Binding(get:{google?.newtab==true},set:{_ in chrome("tab")}))
                     .disabled(google==nil)
                 Spacer()
                 Text("更改后需在 Chrome 重新加载").font(.caption).foregroundStyle(.secondary)

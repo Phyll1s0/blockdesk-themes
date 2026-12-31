@@ -27,16 +27,45 @@ def folder():
 PAGE=('tab.html','tab.js','tab.css')
 TAB=PAGE+('quiet.png',)
 
+# 1.2.1 shipped the geometric management icons and silent favicon.
+# Everything except these four files must match the current bundle.
+PRIOR_121={
+    'manifest.json':'c1b9ff05c0d6c1376d2e664fd08b66a1ff5b3fc8b4f0b3a07bcbb87f8532913f',
+    'tab.html':'ad5024b48838b82f9f7acc6e7622ed526a164d4b985d6c32716fd44c4804833b',
+    'tab.js':'2677774cb8211ddf3182ae8d16517f306c09145494b74fc713f3d6241190f173',
+    'tab.css':'b4a75fa38098e85840213e17f75dbd3a4d7afd338d204be462bdd1326c34a042',
+}
+
+
+# The fixed exporter and the live extension share the same layout. Only the
+# bundled template supplies links, script and markup. A pack supplies PNGs
+# and five plain RGB values, never HTML, CSS, JavaScript or a URL.
+def _tab():
+    source=LEGACY/'chrome/newtab'
+    html=(source/'index.html').read_text(encoding='utf-8')
+    html=html.replace('@@MATERIAL@@','tape').replace('@@GALLERY@@','off')
+    html=html.replace('<link rel="stylesheet" href="palette.css">',
+                      '<link rel="icon" type="image/png" sizes="32x32" href="quiet.png">')
+    html=html.replace('href="style.css"','href="tab.css"')
+    html=html.replace('<div class="street" aria-hidden="true"></div>',
+                      '<img class="street" id="wall" hidden alt="">')
+    css=(source/'style.css').read_text(encoding='utf-8').split('/* Gallery scenes */')[0]
+    css=css.replace('background:center center/cover no-repeat url(scene.png)',
+                    'width:100%;height:100%;object-fit:cover')
+    return {'tab.html':html.encode(), 'tab.css':css.encode()+(TRUSTED/'tab.css').read_bytes(),
+            'tab.js':(TRUSTED/'tab.js').read_bytes()}
+
 
 def _templates(newtab):
-    code={k:(TRUSTED/k).read_bytes() for k in (CORE+PAGE if newtab else CORE)}
+    code={k:(TRUSTED/k).read_bytes() for k in CORE}
     code.update({k:(LEGACY/'chrome/icons'/k).read_bytes() for k in ICONS.values()})
     manifest=parse(code['manifest.json'])
     manifest.update(icons=ICONS, version='1.1.1')
     if newtab:
+        code.update(_tab())
         code['quiet.png']=(LEGACY/'chrome/icons/quiet.png').read_bytes()
         # Only the native settings switch can request this additional surface.
-        manifest.update(name='景匣 · Google 与新标签页',version='1.2.1',
+        manifest.update(name='景匣 · Google 与新标签页',version='1.3.0',
                         description='在本机跟随景匣主题。只装饰 Google 首页和搜索栏，并提供本地新标签页。搜索时将关键词发给 Google。',
                         chrome_url_overrides={'newtab':'tab.html'},
                         content_security_policy={'extension_pages':"default-src 'self'; object-src 'none'; img-src 'self' blob:; form-action https://www.google.com; frame-src 'none'; base-uri 'none'"})
@@ -73,6 +102,7 @@ def status(install=False,newtab=None):
     old=_templates(extended)
     current={k:apps._read(base/k) for k in existing}
     upgrade=bool(existing and current!=old)
+    version=parse(old['manifest.json'])['version']
     if upgrade:
         # Both unmarked layouts were shipped before the geometric icon.
         # Only a complete known set can be upgraded. Never trust an index
@@ -80,12 +110,18 @@ def status(install=False,newtab=None):
         earlier='582c564e55ca36f442eef71eb0a590405647cac5111aaac88bdf2cf5d26012ce' if extended else \
                 'f5670a7a5e9f45dee3fd10ec418910a91e098ce3f8773038ba7cfa7bacf91b63'
         prior={'manifest.json':earlier,'tab.html':'ba597deb5bf890729f2fbce1c337f6ddff1b747560239ca64740875bf18abe03'}
+        if extended:
+            prior.update({k:PRIOR_121[k] for k in ('tab.js','tab.css')})
+        previous=extended and existing==set(NAMES+TAB) and all(
+            v is not None and (sha256(v).hexdigest()==PRIOR_121[k] if k in PRIOR_121 else v==old[k])
+            for k,v in current.items())
         recognized=existing==set(CORE+PAGE if extended else CORE) and all(
             v is not None and (sha256(v).hexdigest()==prior[k] if k in prior else v==old[k])
             for k,v in current.items())
         legacy=not extended and existing==set(CORE) and all(
             v is not None and sha256(v).hexdigest()==OLD[k] for k,v in current.items())
-        need(recognized or legacy,error)
+        need(recognized or previous or legacy,error)
+        version='1.0.0' if legacy else '1.2.1' if previous else '1.2.0' if extended else '1.1.0'
     chosen=extended if newtab is None else newtab
     expected=_templates(chosen)
     if install and current!=expected:
@@ -112,7 +148,7 @@ def status(install=False,newtab=None):
                     apps._commit(base/k,expected.get(k),current.get(k))
             raise
     return dict(folder=str(base),prepared=bool(existing),active=config is not None,newtab=extended,
-                version=parse(old['manifest.json'])['version'],
+                version=version,
                 updateAvailable=upgrade,updated=False,
                 message='可更新 Google 同步扩展。' if upgrade else
                 '扩展文件已就位，首次使用请在 Chrome 确认加载。' if existing else '首次使用需要在 Chrome 加载一次。')

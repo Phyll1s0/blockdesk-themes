@@ -129,8 +129,9 @@ def support(m):
             events=design['entry']['events']
             timing='和'.join(name for key,name in [('switch','换入时'),('unlock','解锁后')] if key in events)
             parts.append(timing+'的电视开机效果')
+        note='锁屏和进入视频以预览里勾选的项目为准。' if {'lock','entry'} & set(m['components']) else '系统锁屏和原有解锁视频保留。'
         report.append(dict(key='interface', state='native' if 'desktop' in m['components'] else 'preserved',
-                           required=False,blocked=False,detail='、'.join(parts)+'。系统锁屏和原有解锁视频保留。'))
+                           required=False,blocked=False,detail='、'.join(parts)+'。'+note))
     if 'ui' in world:
         # A live window preview can exercise the portable controls. It cannot
         # promise a persistent edge or native Linux workspace switching.

@@ -106,7 +106,7 @@ def _pixels(data,w,h,parts,entries):
     depth,model,compression,filtering,interlace=struct.unpack_from('>5B',data,24)
     channels={0:1,2:3,3:1,4:2,6:4}
     depths={0:(1,2,4,8,16),2:(8,16),3:(1,2,4,8),4:(8,16),6:(8,16)}
-    error='图标或横幅的 PNG 像素数据无效，请重新导出原图。'
+    error='PNG 像素数据无效，请重新导出原图。'
     need(depth in depths.get(model,()) and not compression and not filtering and interlace in (0,1),error)
     if model==3:need(1<=entries<=1<<depth,error)
     passes=((0,0,8,8),(4,0,8,8),(0,4,4,8),(2,0,4,4),(0,2,2,4),(1,0,2,2),(0,1,1,2)) if interlace else ((0,0,1,1),)
@@ -125,7 +125,7 @@ def _pixels(data,w,h,parts,entries):
         pos+=n
 
 
-def png(data,*,icon=False,bar=None):
+def png(data,*,icon=False,bar=None,browser=False):
     need(data.startswith(b'\x89PNG\r\n\x1a\n') and len(data)>=45,'无效 PNG')
     pos=8; has=False; ended=False; parts=[]; entries=0; closed=False
     while pos+12<=len(data):
@@ -139,7 +139,11 @@ def png(data,*,icon=False,bar=None):
             elif icon:need(128<=w==h<=1024,'文件图标请使用 128–1024 像素的方形 PNG。')
             else:need(640<=w<=6144 and 360<=h<=4096 and h<=w<=3*h and w*h<=16000000,'需要 640×360 至 6144×4096 的横向 PNG，最多 1600 万像素')
         else:need(tag not in (b'IHDR',b'acTL'),'请用单帧 PNG')
-        if bar or icon:
+        if bar or icon or browser:
+            if browser:
+                # Browser illustrations from older exports may include EXIF.
+                # Validate dimensions, CRCs and pixel streams without rewriting them.
+                need(tag not in (b'acTL',b'fcTL',b'fdAT'),'请用单帧 PNG')
             if tag==b'IDAT':
                 need(not closed,'PNG 图像块须连续。')
                 parts.append(data[pos+8:end-4])
@@ -156,7 +160,7 @@ def png(data,*,icon=False,bar=None):
             need(n==0 and end==len(data),'PNG 末尾含多余数据')
             break
     need(has and ended,'PNG 图像数据不完整')
-    if bar or icon:_pixels(data,w,h,parts,entries)
+    if bar or icon or browser:_pixels(data,w,h,parts,entries)
 def skin(path):
     obj=parse(path.read_bytes())
     validate(obj)

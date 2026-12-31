@@ -108,6 +108,7 @@ struct PackPreview:View {
     @ObservedObject var m:Model
     let plan:Plan
     @Binding var options:PackChoices
+    @ViewState private var login:DesktopLogin?
     private var hasApps:Bool{m.selected.contains("apps")}
     private var hasGoogle:Bool{hasApps && m.appChoices.contains("google")}
     private var hasCodex:Bool{hasApps && m.appChoices.contains("codex")}
@@ -165,7 +166,15 @@ struct PackPreview:View {
                     Toggle("桌面显示场景",isOn:$options.scene)
                     Toggle("右侧常用栏",isOn:$options.rail)
                 }
-                Toggle(options.setupArrival && options.scene ? "登录时启动，登录与解锁后进入场景":"登录时自动启动景匣",isOn:$options.autoStart)
+                if login == .enabled && !(options.setupArrival && options.scene) {
+                    Label("登录时自动启动景匣 · 已开启",systemImage:"checkmark.circle")
+                } else if login == .requiresApproval {
+                    Label("登录启动待确认，请在系统设置的「登录项」里允许景匣启动",systemImage:"exclamationmark.circle")
+                } else {
+                    Toggle(options.setupArrival && options.scene ?
+                           (login == .enabled ? "登录与解锁后进入场景":"登录时启动，登录与解锁后进入场景"):
+                           "登录时自动启动景匣",isOn:$options.autoStart)
+                }
                 if hasCodex && !CodexAppearance.following {
                     Toggle("连接 Codex，备份并同步深浅配色",isOn:$options.codex)
                         .help("会打开 Codex 外观设置，通过剪贴板核对两套配色，完成后恢复剪贴板。首次可能需要系统授权。")
@@ -175,5 +184,8 @@ struct PackPreview:View {
                 }
             }.toggleStyle(.checkbox).font(.system(size:13))
         }.padding(14).background(.white.opacity(0.045),in:RoundedRectangle(cornerRadius:13))
+        .task(id:options.world){
+            login=await Task.detached{try? StudioBridge.login()}.value
+        }
     }
 }

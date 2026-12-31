@@ -583,6 +583,9 @@ func render(_ directory:URL,_ phase:Int,_ name:String,_ mode:String) throws{
     }
     try result.write(to:directory.appendingPathComponent(name+".png"),options:.withoutOverwriting)
 }
+#if CHANNEL_MOTION
+try Departure.run()
+#else
 guard CommandLine.arguments.count==2 else{exit(2)}
 let output=URL(fileURLWithPath:CommandLine.arguments[1],isDirectory:true)
 try FileManager.default.createDirectory(at:output,withIntermediateDirectories:true)
@@ -594,3 +597,4 @@ for (i,name) in ["dawn","day","dusk","night"].enumerated(){
 }
 try render(output,1,"finder","paper")
 try render(output,3,"finder-dark","paper")
+#endif

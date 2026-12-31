@@ -22,6 +22,18 @@ python3 -IB pack/pack.py wear ./Station.scenepack --dry-run
 
 输出路径需未被占用。前两步只打包和检查，第三步在本机预览联动范围。包的原图按原始字节保存。如果超过体积限制，先检查是否有重复图，参见[格式说明](../../skills/scene-pack/references/worlds.md)。
 
+## 试试带锁屏视频的版本
+
+在 Mac 上准备好 ffmpeg 和 libx264，再执行下面两步。第一步离线绘制 15 秒、2560 × 1440 的无声列车循环，第二步把视频和本站的原创插画打进同一份包。已有自己的十张插画时，把 `--demo` 换成素材目录。可将第一步最后的 `starport` 换成 `transit` 选择另一种列车涂装。
+
+```sh
+bash demo/channel/movie.sh ./Express.mov starport
+bash examples/roscaelifer/build.sh --demo ./Express.scenepack --lock ./Express.mov
+python3 -IB pack/pack.py plan ./Express.scenepack --native-lock
+```
+
+这些命令不会更改 Mac 设置。用景匣打开新包，确认预览里的「锁屏」已选中才会随包安装。没有带视频的原包仍保留原锁屏。锁屏视频和解锁后的 07 频道切入分别设置，系统登录验证照常进行。
+
 ## 改一处试试
 
 - 在 [manifest.json](manifest.json) 的 `interface` 删掉 `inventory`，应用仓库会回到默认布局。其余界面保持独立。`channel` 为两位数字。主题只选择内置界面，不执行外部脚本。

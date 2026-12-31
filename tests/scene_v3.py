@@ -284,6 +284,54 @@ class Portable(PrivateHome):
         self.assertEqual((base/'active.json').read_bytes(),before)
         for key,data in google._templates(False).items():self.assertEqual((base/key).read_bytes(),data)
 
+    def test_google_upgrades_clock_layout_only_if_known(self):
+        self.cli('google','--prepare','--newtab')
+        base=google.folder()
+        old={k:b'known-1.2.1-'+k.encode() for k in google.PRIOR_121}
+        for k,v in old.items():(base/k).write_bytes(v)
+        hashes={k:google.sha256(v).hexdigest() for k,v in old.items()}
+        with patch.dict(google.PRIOR_121,hashes):
+            self.assertEqual(google.status()['version'],'1.2.1')
+            (base/'tab.js').write_bytes(b'user modified')
+            with self.assertRaises(ValueError):self.cli('google','--prepare')
+            self.assertEqual((base/'tab.js').read_bytes(),b'user modified')
+            (base/'tab.js').write_bytes(old['tab.js'])
+            result=self.cli('google','--prepare')
+            self.assertTrue(result['updated'] and result['newtab'])
+            self.assertEqual(result['version'],'1.3.0')
+        self.assertIn('aria-label="Google"',(base/'tab.html').read_text())
+        self.assertFalse(google.status()['updateAvailable'])
+
+    def test_browser_only_album_tracks_app_receipt_and_undo(self):
+        from adapters import googleart
+        self.context.enter_context(patch.object(appfiles,'inventory',
+                                   return_value=[dict(row,installed=True) for row in appfiles.inventory()]))
+        images=[png([23,12,80]),png([31,38,92]),png([113,108,214])]
+        files=[self.home/(str(i)+'.png') for i in range(3)]
+        for path,data in zip(files,images):path.write_bytes(data)
+        self.cli('google','--prepare','--newtab')
+        self.cli('create',self.out,'--id','album','--name','专图','--apps',SEA/'palette.json','--chrome',*files)
+        self.cli('create',self.other,'--id','plain','--name','无图','--apps',CITY/'palette.json')
+        first=self.cli('apply',self.out,'--remember','--only','apps','--targets','google')
+        base=google.folder()
+        index=base/googleart.INDEX
+        def verify():
+            data=googleart._index(index.read_bytes())
+            self.assertEqual(data['format'],'scene.tab/2')
+            self.assertEqual([(base/name).read_bytes() for name in data['gallery']],images)
+            self.assertEqual({p.name for p in base.glob('wall-*.png')},set(data['gallery']))
+            with self.assertRaises(ValueError):
+                googleart._index(archive.dump(dict(data,gallery=['../escape.png'])))
+            with self.assertRaises(ValueError):
+                googleart._index(archive.dump(dict(data,palette=dict(data['palette'],base='url(invalid)'))))
+        verify()
+        second=self.cli('apply',self.other,'--only','apps','--targets','google')
+        self.assertFalse(index.exists() or list(base.glob('wall-*.png')))
+        self.cli('undo',second['transaction'])
+        verify()
+        self.cli('undo',first['transaction'])
+        self.assertFalse(index.exists() or list(base.glob('wall-*.png')))
+
     def test_google_requires_explicit_tab_choice_and_keeps_user_files(self):
         root=google.folder()
         self.assertFalse(self.cli('google','--prepare')['newtab'])
