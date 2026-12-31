@@ -6,7 +6,6 @@ trusted host code; installed application IDs never enter the portable archive.
 """
 import argparse
 import hashlib
-import math
 import os
 from pathlib import Path
 import sys
@@ -163,8 +162,8 @@ class Explorer:
         return box
     def build_scene(self):
         self.phase_labels=[]
-        root=self.overlay(self.art);self.hot=Gtk.Fixed();root.add_overlay(self.hot)
-        self.hot.connect("size-allocate",lambda *_:self.place_hotspots())
+        root=self.overlay(self.art);self.hot=root
+        self.art.connect("size-allocate",lambda *_:self.place_hotspots())
         title=self.panel("hud");title.set_halign(Gtk.Align.START);title.set_valign(Gtk.Align.START);self.margins(title,18)
         title.pack_start(label("SCENEPACK  /  EXPLORATION","eyebrow"),False,False,0)
         title.pack_start(label(self.doc["name"],"title"),False,False,0)
@@ -200,15 +199,16 @@ class Explorer:
                 known=model.ACTIONS.get(row["action"])
                 b=button("",lambda a=row["action"]:self.hot_action(a),"hotspot")
                 b.set_tooltip_text(known[1] if known else "Unavailable in Linux: "+row["action"])
-                self.hot.put(b,0,0);self.hot_buttons.append(b)
-        w,h=self.hot.get_allocated_width(),self.hot.get_allocated_height()
+                b.set_halign(Gtk.Align.START);b.set_valign(Gtk.Align.START)
+                self.hot.add_overlay(b);self.hot.reorder_overlay(b,0);self.hot_buttons.append(b)
+        w,h=self.art.get_allocated_width(),self.art.get_allocated_height()
         if w<12 or h<12:return
         for row,b in zip(rows,self.hot_buttons):
             pos=model.visible_rect(row["rect"],w,h,self.art.pix.get_width(),self.art.pix.get_height())
             if pos:
                 x,y,ww,hh=pos
                 if (b.get_allocated_width(),b.get_allocated_height())!=(ww,hh):b.set_size_request(ww,hh)
-                self.hot.move(b,x,y);b.set_visible(not self.hidden)
+                self.move_overlay(b,x,y);b.set_visible(not self.hidden)
             else:b.hide()
     def toggle_hud(self):
         self.hidden=not self.hidden
@@ -309,36 +309,35 @@ class Explorer:
         self.launch(self.selected_id)
     def build_wheel(self):
         self.wheel_art=Art();root=self.overlay(self.wheel_art)
-        shade=Gtk.Fixed();root.add_overlay(shade);self.wheel_area=shade
-        shade.connect("size-allocate",lambda *_:self.place_wheel())
+        shade=Gtk.Grid(column_spacing=17,row_spacing=12)
+        shade.set_halign(Gtk.Align.CENTER);shade.set_valign(Gtk.Align.CENTER)
+        root.add_overlay(shade);self.wheel_area=shade
         self.wheel_buttons=[]
-        self.center=self.panel("sheet");self.center.set_size_request(246,144)
+        self.center=self.panel("sheet");self.center.set_size_request(246,184)
         self.wheel_title=label("","title");self.center.pack_start(self.wheel_title,False,False,0)
         self.center.pack_start(label("Arrows select · Enter opens","muted"),False,False,0)
         self.center.pack_start(button("Open / assign",lambda:self.activate_slot(self.wheel_index),"accent"),False,False,0)
         edits=Gtk.Box(spacing=5)
         edits.pack_start(button("Replace",lambda:self.assign(self.wheel_index)),True,True,0)
         edits.pack_start(button("Clear",lambda:self.set_slot(self.wheel_index,None)),True,True,0)
-        self.center.pack_start(edits,False,False,0);shade.put(self.center,0,0)
+        self.center.pack_start(edits,False,False,0);self.center.set_valign(Gtk.Align.CENTER);shade.attach(self.center,1,1,1,1)
         for i in range(8):
             b=button("",lambda i=i:self.activate_slot(i),"wheel-slot")
-            b.set_size_request(80,80);shade.put(b,0,0)
+            b.set_size_request(80,80)
+            b.set_halign(Gtk.Align.CENTER);b.set_valign(Gtk.Align.CENTER)
+            # Native allocation in a centered 3×3 grid, not coordinates guessed
+            # from a Gtk.Fixed that has not been mapped in the stack yet.
+            col,row=((1,0),(2,0),(2,1),(2,2),(1,2),(0,2),(0,1),(0,0))[i]
+            shade.attach(b,col,row,1,1)
             b.connect("enter-notify-event",lambda _,__,i=i:self.select_wheel(i))
             self.wheel_buttons.append(b)
         back=button("Esc  Return",lambda:self.show("scene"))
         back.set_halign(Gtk.Align.END);back.set_valign(Gtk.Align.START);self.margins(back,18);root.add_overlay(back)
         self.stack.add_named(root,"wheel");self.refresh_wheel()
-    def place_wheel(self):
-        w,h=self.wheel_area.get_allocated_width(),self.wheel_area.get_allocated_height()
-        if w<300 or h<300:return
-        cx,cy=w/2,h/2;r=max(118,min(217,(h-105)/2,(w-105)/2))
-        for i,b in enumerate(self.wheel_buttons):
-            a=i*math.pi/4-math.pi/2
-            self.move_fixed(self.wheel_area,b,round(cx+math.cos(a)*r-40),round(cy+math.sin(a)*r-40))
-        self.move_fixed(self.wheel_area,self.center,round(cx-123),round(cy-72))
     @staticmethod
-    def move_fixed(parent,child,x,y):
-        if (parent.child_get_property(child,"x"),parent.child_get_property(child,"y"))!=(x,y):parent.move(child,x,y)
+    def move_overlay(child,x,y):
+        if child.get_margin_start()!=x:child.set_margin_start(x)
+        if child.get_margin_top()!=y:child.set_margin_top(y)
     def refresh_wheel(self):
         for i,b in enumerate(self.wheel_buttons):
             if b.get_child():b.remove(b.get_child())
@@ -364,16 +363,16 @@ class Explorer:
         root=self.make_frame("World map")
         split=Gtk.Box(spacing=14);root.pack_start(split,True,True,0)
         self.map_art=Art(contain=True);self.map_art.set_size_request(320,230)
-        self.map_fixed=Gtk.Fixed();picture=self.overlay(self.map_art);picture.add_overlay(self.map_fixed)
+        picture=self.overlay(self.map_art);self.map_fixed=picture
         split.pack_start(picture,True,True,0)
         self.map_panel=self.panel()
         side_scroll=Gtk.ScrolledWindow();side_scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC)
         side_scroll.set_size_request(270,-1);side_scroll.add(self.map_panel);split.pack_start(side_scroll,False,False,0)
-        self.map_fixed.connect("size-allocate",lambda *_:self.place_map())
+        self.map_art.connect("size-allocate",lambda *_:self.place_map())
         self.map_buttons=[];self.stack.add_named(root,"map")
     def refresh_map(self):
         rows=self.spec["phases"][self.phase]["hotspots"]
-        for child in self.map_fixed.get_children():self.map_fixed.remove(child)
+        for row,child in self.map_buttons:self.map_fixed.remove(child)
         for child in self.map_panel.get_children():self.map_panel.remove(child)
         chart=self.spec["phases"][self.phase].get("launcher",{}).get("assets",{}).get("map")
         if chart:
@@ -388,15 +387,15 @@ class Explorer:
             a=button(f"{i+1:02d}   {labelstr}",lambda a=row["action"]:self.hot_action(a))
             a.set_sensitive(action!="unsupported");self.map_panel.pack_start(a,False,False,0)
             b=button(str(i+1),lambda a=row["action"]:self.hot_action(a),"accent")
-            b.set_sensitive(action!="unsupported");self.map_fixed.put(b,0,0);self.map_buttons.append((row,b))
+            b.set_sensitive(action!="unsupported");b.set_halign(Gtk.Align.START);b.set_valign(Gtk.Align.START);self.map_fixed.add_overlay(b);self.map_buttons.append((row,b))
         self.map_panel.show_all();self.map_fixed.show_all();self.place_map()
     def place_map(self):
         if not self.map_art.pix:return
-        w,h=self.map_fixed.get_allocated_width(),self.map_fixed.get_allocated_height()
+        w,h=self.map_art.get_allocated_width(),self.map_art.get_allocated_height()
         if w<20 or h<20:return
         for row,b in self.map_buttons:
             pos=model.visible_rect(row["rect"],w,h,self.map_art.pix.get_width(),self.map_art.pix.get_height(),contain=True)
-            if pos:x,y,rw,rh=pos;self.move_fixed(self.map_fixed,b,x+rw//2-14,y+rh//2-14);b.show()
+            if pos:x,y,rw,rh=pos;self.move_overlay(b,max(0,x+rw//2-14),max(0,y+rh//2-14));b.show()
             else:b.hide()
     def build_menu(self):
         root=self.make_frame("World menu")
@@ -518,7 +517,6 @@ class Explorer:
             windows=[w for w in status["windows"] if w.get("app_id") not in ("scenepack.explorer",None) and w.get("name")!="ScenePack Explorer"]
             ids={w["app_id"] for w in windows};self.running={k for k in self.apps if k.removesuffix(".desktop") in ids}
             if self.mode=="inventory":self.detail()
-            if self.mode=="wheel":self.place_wheel()
             if self.mode=="map":self.place_map()
             if self.mode=="scene":self.place_hotspots()
             if self.pending:
