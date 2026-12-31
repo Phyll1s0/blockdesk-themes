@@ -13,7 +13,7 @@ import AppKit
         func mark(_ suffix:String) {
             FileManager.default.createFile(atPath:root.appendingPathComponent(kind+suffix).path,contents:Data())
         }
-        for i in 0..<(kind=="Other" ? 1:2) {
+        for i in 0..<(kind=="Other" || kind=="Quick" ? 1:2) {
             let offset=CGFloat(i)*28
             let panel=NSWindow(contentRect:NSRect(x:screen.maxX-340-offset,y:screen.minY+70+offset,width:258,height:110),
                                styleMask:[.titled,.closable,.miniaturizable],backing:.buffered,defer:false)
@@ -30,7 +30,9 @@ import AppKit
         func later(_ t:TimeInterval,_ action:@escaping @MainActor ()->Void){
             DispatchQueue.main.asyncAfter(deadline:.now()+t){action()}
         }
-        if kind != "Other" {
+        if kind=="Quick" {
+            later(0.29){windows[0].close();mark(".last")}
+        }else if kind != "Other" {
             later(0.7){windows[1].close();mark(".one")}
             later(2.1){
                 if kind=="Switch" {

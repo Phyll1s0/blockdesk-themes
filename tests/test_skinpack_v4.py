@@ -161,6 +161,29 @@ class SkinPackV4(unittest.TestCase):
         m=copy.deepcopy(self.m);m["files"]["assets/rim.png"]["bytes"]=v4.LIMIT_ASSET+1
         self.rewrite(bad,m);self.fail_read(bad)
 
+    def test_png_content_credentials_are_bounded_opaque_and_preserved(self):
+        image = png()
+        before, pixels = image[:33], image[33:]
+        uuid = bytes.fromhex("6332706100110010800000aa00389b71")
+        def credentials(extra=b""):
+            return struct.pack(">I4sI4s", 33+len(extra), b"jumb", 25, b"jumd") + uuid + b"\x00" + extra
+        payload = credentials()
+        box = chunk(b"caBX", payload)
+        valid = before + box + pixels
+        self.asset.write_bytes(valid)
+        dest = self.path/"credentials.scenepack"
+        v4.build(manifest(), self.sources, dest)
+        with zipfile.ZipFile(dest) as bundle:
+            self.assertEqual(bundle.read("assets/rim.png"), valid)
+        for body in (payload[:-1], payload.replace(uuid, bytes(16)), payload.replace(b"jumb", b"free"),
+                     credentials(bytes(128*1024)), payload[:8]+struct.pack(">I", 99)+payload[12:]):
+            self.asset.write_bytes(before+chunk(b"caBX", body)+pixels)
+            with self.assertRaises(ValueError):v4._png(self.asset)
+        for data in (before+box+box+pixels, image[:-12]+box+image[-12:], before+chunk(b"caBX",payload[:-1])+pixels,
+                     before+chunk(b"tEXt", b"not allowed")+pixels, before+box+chunk(b"IDAT",zlib.compress(b"x"))+image[-12:]):
+            self.asset.write_bytes(data)
+            with self.assertRaises(ValueError):v4._png(self.asset)
+
     def test_invalid_png_bombs_and_animation(self):
         for data in (png(5000,16),png(32,16,b"x"*400_000),
                      png()[:-12]+chunk(b"acTL",struct.pack(">II",1,0))+png()[-12:],

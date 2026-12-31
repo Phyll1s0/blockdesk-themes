@@ -126,6 +126,63 @@ import AppKit
         precondition(!rail.isVisible)
         print("PASS · four separate sidebar buttons, return, collapse, expand and hide")
     }
+    static func desktopHUD(_ apps:[LakeApp],_ prefs:UserDefaults)throws{
+        // A physical desktop has its own flipped-vs-unflipped and hit-testing
+        // path. Only visible controls should intercept the underlying scene.
+        let prior=Skin.current
+        defer{Skin.current=prior}
+        var skin=Skin.lake
+        skin.targets=[SceneZone(.sceneMenu,CGRect(x:0.38,y:0.42,width:0.08,height:0.2)).point]
+        Skin.current=skin
+        let theme=WorldTheme(skin:skin,recipe:nil,scene:NSImage(size:.init(width:1585,height:992)))
+        let inventory=WorldInventory(defaults:prefs)
+        inventory.update(apps,theme:theme.id)
+        inventory.opensScene=true
+        let window=NSWindow(contentRect:NSRect(x:0,y:0,width:1440,height:900),styleMask:.borderless,
+                            backing:.buffered,defer:false)
+        let host=LakeWorld(size:window.frame.size,picture:theme.scene)
+        window.contentView=host
+        let hud=DesktopScene()
+        let available=NSRect(x:0,y:52,width:1440,height:815)
+        var hits=[WorldHit]()
+        func render(_ rail:Bool){
+            hud.update(host:host,frame:available,theme:theme,phase:.day,inventory:inventory,hasRail:rail){hits.append($0)}
+        }
+        render(false)
+        guard let view=hud.canvas else{throw Skin.Invalid("missing desktop controls")}
+        precondition(view.desktopLayer && !view.isOpaque && view.position(.close).isEmpty)
+        precondition(!view.position(.quick(0)).isEmpty)
+        let menu=view.rect(view.position(.menu))
+        let button=view.convert(NSPoint(x:menu.midX,y:menu.midY),to:host)
+        let hit=host.hitTest(button)
+        guard let control=hit as? NSButton else{throw Skin.Invalid("menu was not clickable")}
+        control.performClick(nil)
+        let p=NSPoint(x:host.plate.minX+host.plate.width*0.42,y:host.plate.maxY-host.plate.height*0.52)
+        precondition(host.target(at:p) == .sceneMenu && host.hitTest(p) === host)
+        var items=[LakeItem]()
+        host.hit={items.append($0)}
+        for t in [NSEvent.EventType.leftMouseDown,.leftMouseUp]{
+            let e=NSEvent.mouseEvent(with:t,location:host.convert(p,to:nil),modifierFlags:[],timestamp:0,
+                                     windowNumber:window.windowNumber,context:nil,eventNumber:0,clickCount:1,pressure:1)!
+            if t == .leftMouseDown{host.mouseDown(with:e)}else{host.mouseUp(with:e)}
+        }
+        precondition(items == [.sceneMenu])
+        func key(_ code:UInt16,_ text:String)->Bool{
+            hud.handle(NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],timestamp:0,
+                       windowNumber:window.windowNumber,context:nil,characters:text,charactersIgnoringModifiers:text,
+                       isARepeat:false,keyCode:code)!)
+        }
+        precondition(key(53,"\u{1b}") && key(11,"b") && key(48,"\t") && key(18,"1"))
+        precondition(hits==[.menu,.menu,.menu,.wheel,.quick(0)] && !key(0,"a"))
+        precondition(key(4,"h") && view.surface == .scenery && host.hitTest(button) === host)
+        precondition(key(53,"\u{1b}") && view.surface == .scene)
+        render(true)
+        precondition(hud.canvas === view && view.position(.quick(0)).isEmpty)
+        inventory.showsDesktopHUD=false
+        render(false)
+        precondition(hud.canvas==nil && view.superview==nil && !key(53,"\u{1b}"))
+        print("PASS · nonactivating desktop, clickable menu, pass-through, shortcuts, hide, detach")
+    }
     static func run()async throws{
         let key="studio.scenepack.tests."+UUID().uuidString
         let prefs=UserDefaults(suiteName:key)!
@@ -140,6 +197,7 @@ import AppKit
         try dock(catalog,apps:apps,prefs:prefs)
         try await bookmarkReplay(catalog,apps:apps)
         try sidebar(apps)
+        try desktopHUD(apps,prefs)
         for (name,app) in zip(names,apps){
             let pin=name != "Running"
             let combined=name=="Cancel" || name=="Delayed"

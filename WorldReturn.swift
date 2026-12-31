@@ -92,6 +92,18 @@ struct WorldReturn {
         timer=clock
         clock.tolerance=0.08
         RunLoop.main.add(clock,forMode:.common)
+        probeLaunch()
+    }
+    // The activation notification can precede the first document. A short
+    // burst catches brief visits, including an already frontmost application.
+    // Stop probing as soon as a real window has been seen.
+    private func probeLaunch(){
+        for delay in [0.055,0.15,0.30] {
+            DispatchQueue.main.asyncAfter(deadline:.now()+delay){[weak self] in
+                guard let self,self.active,!self.trip.sawWindow else{return}
+                self.check()
+            }
+        }
     }
     func stop() {
         active=false
@@ -114,6 +126,7 @@ struct WorldReturn {
         }
         guard trip.accepts(app.bundleIdentifier,pid:app.processIdentifier) else{switched(to:app);return}
         check()
+        if !trip.sawWindow{probeLaunch()}
     }
     private var inputIdle:Bool{
         NSEvent.pressedMouseButtons==0 &&
@@ -129,13 +142,20 @@ struct WorldReturn {
         // a few milliseconds BEFORE announcing the exit. Confirm both events.
         // Any other destination or surviving window ends the trip instead.
         guard trip.sawWindow,let owner=trip.owner,let target,app==previous,
-              inputIdle,allowed(),visibleWindow(owner)==false else{end(.cancel);return}
+              allowed(),visibleWindow(owner)==false else{end(.cancel);return}
         checkingExit=true
-        DispatchQueue.main.asyncAfter(deadline:.now()+0.18){[weak self] in
-            guard let self,self.active else{return}
-            guard target.isTerminated,app.isActive,self.inputIdle,self.allowed(),
-                  NSWorkspace.shared.frontmostApplication==app else{self.end(.cancel);return}
-            self.end(.resume)
+        verifyExit(of:target,restoring:app,attempts:4)
+    }
+    private func verifyExit(of target:NSRunningApplication,restoring app:NSRunningApplication,attempts:Int){
+        DispatchQueue.main.asyncAfter(deadline:.now()+0.14){[weak self] in
+            guard let self,self.active,self.checkingExit else{return}
+            guard app.isActive,self.allowed(),NSWorkspace.shared.frontmostApplication==app
+            else{self.end(.cancel);return}
+            // A held Command key during Quit is common. Only allow a short
+            // hand-off to the previous app and require confirmed termination.
+            if target.isTerminated && self.inputIdle {self.end(.resume)}
+            else if attempts>1 {self.verifyExit(of:target,restoring:app,attempts:attempts-1)}
+            else{self.end(.cancel)}
         }
     }
     private func check() {

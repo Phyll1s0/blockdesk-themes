@@ -3,6 +3,7 @@ import CryptoKit
 
 enum LakeItem: String, CaseIterable, Codable {
     case compass, mail, folder, book, camera, clock, gear, terminal, chest, desktop, applications, light, downloads, arcade, phone, radio, assistant
+    case sceneMenu="menu"
     static let belt:[LakeItem] = [.compass,.mail,.folder,.book,.camera,.clock,.gear]
     var name:String {
         switch self {
@@ -17,6 +18,7 @@ enum LakeItem: String, CaseIterable, Codable {
         case .chest: return "访达"
         case .desktop: return "桌面"
         case .applications: return "应用程序"
+        case .sceneMenu: return "主菜单"
         case .light: return "系统外观"
         case .downloads: return "下载"
         case .arcade: return "云·绝区零"
@@ -152,6 +154,7 @@ extension LakeItem {
         case .chest:return "shippingbox.fill"
         case .desktop:return "desktopcomputer"
         case .applications:return "square.grid.2x2.fill"
+        case .sceneMenu:return "sidebar.left"
         case .light:return "sun.max.fill"
         case .downloads:return "arrow.down.circle.fill"
         case .arcade:return "gamecontroller.fill"

@@ -7,7 +7,10 @@ struct WorldSource {
     var current = false
     var bundled = false
     var worldID: String?
-    var includesBars=false
+    var components:[String]=[]
+    var version:String?
+    var recall:WorldRecall?
+    var includesBars:Bool{components.contains("bars")}
 }
 
 struct WorldEngine {
@@ -15,14 +18,22 @@ struct WorldEngine {
         struct Role: Decodable { let blocked: Bool }
         let name, digest: String
         let components: [String]
+        let available: [String]?
         let roles: [Role]
     }
     private struct Stored: Decodable {
-        struct Entry: Decodable { let key,name:String; let components:[String]; let worldID:String? }
+        struct Entry: Decodable {
+            let key,name,version,look:String
+            let components,selected,targets:[String]
+            let updated:Int64
+            let native,replace:Bool
+            let worldID:String?
+        }
         let themes:[Entry]
     }
     struct Reply: Decodable {
         let error, message, transaction: String?
+        let complete:Bool?
     }
     let resources: URL
     static func bundled(_ bundle: Bundle = .main) -> WorldEngine? {
@@ -68,7 +79,10 @@ struct WorldEngine {
             guard item.components.contains("desktop"),key.utf8.count==64,key.allSatisfy({$0.isHexDigit}) else{return nil}
             let file=dir.appendingPathComponent(key+"/theme.scenepack")
             guard file.resolvingSymlinksInPath().path==file.path else{return nil}
-            return WorldSource(name:item.name,url:file,digest:key,worldID:item.worldID,includesBars:item.components.contains("bars"))
+            let recall=WorldRecall(key:key,revision:item.updated,components:item.components,selected:item.selected,
+                                   targets:item.targets,replace:item.replace,native:item.native,look:item.look)
+            return WorldSource(name:item.name,url:file,digest:key,worldID:item.worldID,components:item.components,
+                               version:item.version,recall:recall)
         }
     }
     func load(_ source:WorldSource) throws -> WorldTheme {
@@ -83,7 +97,7 @@ struct WorldEngine {
         if let expected=source.digest {args += ["--expect",expected]}
         let info:Info=try execute(args)
         return try WorldTheme.read(dir,name:source.bundled ? source.name:info.name,file:url,
-                                   digest:info.digest,components:info.components,supported:!info.roles.contains{$0.blocked})
+                                   digest:info.digest,components:info.available ?? info.components,supported:!info.roles.contains{$0.blocked})
     }
     // The quick switch never authorizes files, other apps, a lock screen,
     // a login item or cleanup. A full import still goes through the importer.
@@ -92,6 +106,13 @@ struct WorldEngine {
             throw Skin.Invalid("请先在景匣预览里检查这套主题。")
         }
         return try execute(["use-world",file.path,"--expect",digest])
+    }
+    func review(_ saved:WorldRecall) throws ->String{
+        let pending:WorldRecall.Review=try execute(saved.arguments+["--dry-run"])
+        return try saved.confirmation(pending)
+    }
+    func repeatSelection(_ saved:WorldRecall) throws -> Reply {
+        try execute(saved.arguments)
     }
     func undo(_ token:String) throws -> Reply {
         try execute(["undo",token])

@@ -1,10 +1,10 @@
 import AppKit
 
-// The four views share one checked local catalog. Hotspots contain only an
+// These views share one checked local catalog. Hotspots contain only an
 // action from the desktop editor, never a command, URL or application path.
 enum WorldSurface:String {
-    case inventory,scene,atlas,wheel,scenery,layout
-    var isOverlay:Bool {self == .wheel || self == .atlas || self == .scenery}
+    case inventory,scene,atlas,wheel,scenery,layout,menu,picker,settings,scope
+    var isOverlay:Bool {self == .wheel || self == .atlas || self == .scenery || self == .menu || self == .picker || self == .settings || self == .scope}
 }
 
 struct WorldJourney {
@@ -24,6 +24,7 @@ struct WorldJourney {
         var icon:String {
             switch item {
             case .applications:return "square.grid.2x2.fill"
+            case .sceneMenu:return "sidebar.left"
             case .desktop:return "display"
             case .downloads:return "arrow.down.circle.fill"
             case .light:return "sun.max.fill"
@@ -94,7 +95,7 @@ struct WorldJourney {
             let destination:String?
             switch zone.action {
             case .folder,.chest:destination="com.apple.finder"
-            case .light,.desktop,.applications,.downloads:destination=nil
+            case .light,.desktop,.applications,.downloads,.sceneMenu:destination=nil
             default: destination=zone.action.bundleID?.lowercased()
             }
             let app=destination.flatMap{ key in apps.first{$0.id.lowercased()==key} }
@@ -106,7 +107,40 @@ struct WorldJourney {
 }
 
 extension WorldCanvas {
+    var hudScale:CGFloat{
+        // Keep text legible in small preview windows and cap expansion on large displays.
+        let factor=inventory.hudSize.factor
+        let extent=max(scale,0.01)
+        // Keep all three sizes distinct even on a wide external display.
+        let base=min(1.5,extent)
+        let shortfall=max(0,0.83-base)
+        return min(1,(factor*base+shortfall*(1-factor)*2)/extent)
+    }
+    func hudPosition(_ key:WorldHit)->NSRect{
+        position(key).applying(.init(scaleX:1/hudScale,y:1/hudScale))
+    }
+    func hintRect(for index:Int,textWidth:CGFloat)->NSRect{
+        let marker=position(.landmark(index)),safe=visibleBoard.insetBy(dx:9,dy:9)
+        let w=min(150,max(60,ceil(textWidth)+38))
+        let x=max(safe.minX,min(safe.maxX-w,marker.midX-w/2))
+        let above=NSRect(x:x,y:marker.minY-24,width:w,height:26)
+        let below=NSRect(x:x,y:marker.maxY-2,width:w,height:26)
+        let allowed={ (r:NSRect) in safe.contains(r) && !self.liveControls.contains{key,other in
+            if case .landmark=key{return false}
+            return r.intersects(other)
+        }}
+        if allowed(above){return above}
+        if allowed(below){return below}
+        let outer=marker.midX<safe.midX ? marker.minX-w-2:marker.maxX+2
+        return NSRect(x:min(max(safe.minX,outer),safe.maxX-w),y:max(safe.minY,min(marker.midY-13,safe.maxY-26)),width:w,height:26)
+    }
     var sceneImageFrame:NSRect {
+        if desktopLayer,let superview,scale>0 {
+            let area=visibleBoard
+            let desktop=NSRect(x:area.minX-frame.minX/scale,y:area.minY-(superview.bounds.maxY-frame.maxY)/scale,
+                               width:superview.bounds.width/scale,height:superview.bounds.height/scale)
+            return theme.skin.desktopPlate(theme.skin.desktopSource(theme.scene.size),in:desktop)
+        }
         if scale>0,let window,let screen=window.screen,window.frame==screen.visibleFrame {
             let desktop=WorldJourney.desktopViewport(board:visibleBoard,scale:scale,
                                                      window:window.frame,screen:screen.frame)
@@ -123,15 +157,25 @@ extension WorldCanvas {
     }
     func sceneControls(_ set:(WorldHit,NSRect,String)->Void) {
         let area=visibleBoard
-        let left=area.minX+34,right=area.maxX-34,top=area.minY+26,bottom=area.maxY-31
+        let right=area.maxX-34,top=area.minY+26,bottom=area.maxY-31
         switch surface {
         case .scenery:
             set(.scene,NSRect(x:right-60,y:bottom-46,width:60,height:46),"显示界面  H")
+        case .settings:settingsControls(set)
+        case .scope:scopeControls(set)
+        case .menu:menuControls(set)
+        case .picker:pickerControls(set)
         case .wheel:
-            set(.scene,NSRect(x:566,y:311,width:148,height:148),"回到场景  Tab")
+            set(.back,NSRect(x:right-46,y:top,width:46,height:46),"返回  Esc")
+            let index=wheelIndex ?? 0
+            let name=inventory.app(at:index)?.title
+            set(.wheelCenter,NSRect(x:547,y:299,width:186,height:186),
+                editingWheel || name==nil ? "编辑第 \(index+1) 格":"打开"+(name ?? ""))
+            set(.editWheel,.init(x:545,y:693,width:190,height:43),editingWheel ? "完成编辑":"编辑轮盘")
             for i in 0..<WorldInventory.slots {
-                let a=inventory.favorites
-                set(.quick(i),WorldJourney.wheelFrame(i),a.indices.contains(i) ? "打开"+a[i].title+"  \(i+1)":"在图鉴中添加应用")
+                let a=inventory.app(at:i)
+                let action=a.map{(editingWheel ? "替换":"打开")+$0.title} ?? "添加应用"
+                set(.quick(i),WorldJourney.wheelFrame(i),"第 \(i+1) 格 · "+action)
             }
         case .scene,.atlas:
             let atlas=surface == .atlas
@@ -147,30 +191,34 @@ extension WorldCanvas {
                 for (i,p) in phases.enumerated(){
                     fixed(.phase(p),.init(x:1140-CGFloat(phases.count-i)*58,y:40,width:52,height:48),p?.title ?? "跟随桌面时段")
                 }
-                fixed(.book,.init(x:898,y:695,width:322,height:52),"应用图鉴  B")
+                fixed(.book,.init(x:898,y:695,width:322,height:52),"应用图鉴")
                 let h=min(68,481/CGFloat(max(1,journey.landmarks.count)))
                 for (i,point) in journey.landmarks.enumerated(){
                     fixed(.route(i),.init(x:901,y:180+CGFloat(i)*h,width:316,height:h-2),point.label)
                 }
             }else{
-                fixed(.atlas,.init(x:left,y:top,width:150,height:150),"场景地图  M")
-                fixed(.themes,.init(x:left+164,y:top+4,width:259,height:57),"切换主题，当前是"+theme.name)
-                fixed(.scenery,.init(x:right-260,y:top,width:54,height:54),"隐藏界面  H")
-                fixed(.search,.init(x:right-192,y:top,width:54,height:54),"搜索应用  ⌘F")
-                fixed(.book,.init(x:right-124,y:top,width:54,height:54),"应用图鉴  B")
-                fixed(.close,.init(x:right-54,y:top,width:54,height:54),"回到桌面  Esc")
-                for (i,app) in inventory.favorites.prefix(4).enumerated() where !partyInPanel{
-                    fixed(.quick(i),.init(x:right-210,y:area.midY-184+CGFloat(i)*78,width:210,height:70),
-                          "打开"+app.title+"  \(i+1) · 右键从快捷栏移出")
+                let k=hudScale
+                let l=area.minX+34*k,r=area.maxX-34*k,t=area.minY+26*k,b=area.maxY-31*k
+                fixed(.atlas,.init(x:l,y:t,width:150*k,height:150*k),"场景地图  M")
+                fixed(.themes,.init(x:l+164*k,y:t+4*k,width:259*k,height:57*k),"切换主题，当前是"+theme.name)
+                let dx:CGFloat=desktopLayer ? 68:0
+                fixed(.scenery,.init(x:r-(260-dx)*k,y:t,width:54*k,height:54*k),"隐藏界面  H")
+                fixed(.search,.init(x:r-(192-dx)*k,y:t,width:54*k,height:54*k),"搜索应用  ⌘F")
+                fixed(.menu,.init(x:r-(124-dx)*k,y:t,width:54*k,height:54*k),"主菜单  Esc 或 B")
+                if !desktopLayer {fixed(.close,.init(x:r-54*k,y:t,width:54*k,height:54*k),"回到桌面  ⌘W")}
+                for i in 0..<4 where !partyInPanel {
+                    guard let app=inventory.app(at:i) else{continue}
+                    fixed(.quick(i),.init(x:r-210*k,y:area.midY+(-152+CGFloat(i)*78)*k,width:210*k,height:70*k),
+                          "打开"+app.title+"  \(i+1) · 右键"+(desktopLayer ? "编辑轮盘":"从快捷栏移出"))
                 }
-                fixed(.wheel,.init(x:right-117,y:bottom-117,width:117,height:117),"快捷轮盘  Tab")
+                fixed(.wheel,.init(x:r-117*k,y:b-117*k,width:117*k,height:117*k),"快捷轮盘  Tab")
                 if canApply && !applied && theme.file != nil && theme.supported {
                     fixed(.apply,.init(x:541,y:bottom-53,width:198,height:48),"应用到桌面和 Dock")
                 }else if canUndo {
                     fixed(.undo,.init(x:541,y:bottom-53,width:198,height:48),"撤销切换")
                 }
-                fixed(.previousWorld,.init(x:left,y:bottom-46,width:46,height:46),"上一个主题")
-                fixed(.nextWorld,.init(x:left+53,y:bottom-46,width:46,height:46),"下一个主题")
+                fixed(.previousWorld,.init(x:l,y:b-46*k,width:46*k,height:46*k),"上一个主题")
+                fixed(.nextWorld,.init(x:l+53*k,y:b-46*k,width:46*k,height:46*k),"下一个主题")
             }
             for (i,point) in journey.landmarks.enumerated(){
                 let visible=point.target.intersection(atlas ? WorldJourney.chart:area)
@@ -205,7 +253,8 @@ extension WorldCanvas {
             let next=((phases.firstIndex(of:phase) ?? 0)+1)%phases.count
             setLight(phases[next])
             say("正在预览"+phase.title+"。在地图里点时钟即可跟随桌面时段。")
-        case .applications:enter(.inventory)
+        case .applications:choose(.book)
+        case .sceneMenu:enter(.menu)
         case .desktop:choose(.close)
         case .downloads:onChoose?(.landmark(index))
         default:
@@ -216,17 +265,18 @@ extension WorldCanvas {
     func handleJourneyKey(_ event:NSEvent)->Bool{
         guard event.modifierFlags.intersection([.command,.control,.option]).isEmpty else{return false}
         let key=event.charactersIgnoringModifiers?.lowercased() ?? ""
+        if surface == .menu{return handleMenuKey(event)}
+        if surface == .settings || surface == .scope {if key=="b" && !event.isARepeat{back()};return true}
         if key=="h" { if !event.isARepeat{enter(surface == .scenery ? .scene:.scenery)};return true }
         if surface == .scenery{return true}
         if key=="m" { if !event.isARepeat{enter(surface == .atlas ? .scene:.atlas)};return true }
-        if key=="b" {enter(.inventory);return true}
+        if key=="b" || event.keyCode==11 {if !event.isARepeat {enter(.menu)};return true}
         if event.keyCode==48 {
-            if !event.isARepeat {enter(surface == .wheel ? .scene:.wheel)}
+            if !event.isARepeat {if surface == .wheel{back()}else{enter(.wheel)}}
             return true
         }
         if let i=Int(key),i>0,i<=WorldInventory.slots {
-            if !event.isARepeat,inventory.favorites.indices.contains(i-1) {choose(.quick(i-1))}
-            else if !event.isARepeat {say("这个快捷位还没有应用。按 B 打开图鉴。")}
+            if !event.isARepeat {choose(.quick(i-1))}
             return true
         }
         if event.keyCode==36 || event.keyCode==76 || key=="f" {

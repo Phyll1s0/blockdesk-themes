@@ -212,12 +212,19 @@ def _png(path):
             ended = True
             break
         else:
-            require(tag in (b"tRNS", b"sRGB", b"gAMA", b"cHRM", b"pHYs", b"sBIT", b"bKGD") and tag not in seen,
+            require(tag in (b"tRNS", b"sRGB", b"gAMA", b"cHRM", b"pHYs", b"sBIT", b"bKGD", b"caBX") and tag not in seen,
                     "unsupported PNG ancillary or animation chunks")
             require(not parts, "PNG metadata must precede pixels")
             fixed = {b"sRGB":1,b"gAMA":4,b"cHRM":32,b"pHYs":9}
             if tag in fixed:
                 require(n == fixed[tag], "invalid PNG metadata")
+            elif tag == b"caBX":
+                # Preserve a bounded, pre-IDAT C2PA manifest without parsing,
+                # trusting or resolving any of its claims or external links.
+                require(33 <= n <= 128 * 1024 and payload[:8] == struct.pack(">I4s", n, b"jumb")
+                        and 25 <= int.from_bytes(payload[8:12], "big") <= n - 8
+                        and payload[12:32] == b"jumd" + bytes.fromhex("6332706100110010800000aa00389b71"),
+                        "invalid PNG content credentials")
             elif tag == b"tRNS":
                 require((model == 0 and n == 2) or (model == 2 and n == 6) or
                         (model == 3 and 0 < n <= palette), "invalid PNG transparency")

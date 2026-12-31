@@ -87,7 +87,7 @@ extension WorldPaint {
         let kind=WorldGroup.category(app)
         symbol(kind.symbol,.init(x:936,y:475,width:18,height:26),13,foil)
         label(kind.rawValue,.init(x:960,y:475,width:80,height:26),14,foil,.bold,.left,kern:1)
-        if let i=view.inventory.favoritesIDs.firstIndex(of:app.id){
+        if let i=view.inventory.slot(of:app.id){
             label("⌘ \(i+1)",.init(x:1020,y:475,width:77,height:26),14,paper,.medium,.left)
         }
         if app.isRunning {

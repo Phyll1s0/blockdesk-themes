@@ -108,6 +108,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var receipt=DockReceipt()
     private var items=[LakeApp]()
     private var rails=[WorkRail]()
+    private let desktopScene=DesktopScene()
     private let sideRail=SceneSideRail()
     private let sideInventory=WorldInventory()
     private var sideTrip:WorldReturnWatch?
@@ -678,6 +679,8 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             report.inventoryMode=InventoryArrival.current.rawValue
             report.inventoryVisible=MainActor.assumeIsolated{inventoryWindow?.isVisible ?? false}
             report.inventoryAway=inventoryAway
+            report.desktopScene=MainActor.assumeIsolated{desktopScene.canvas?.surface == .scene}
+            report.sceneSize=MainActor.assumeIsolated{desktopScene.canvas?.inventory.hudSize.rawValue}
             report.dockMirrored=mirrorsDock && dockMirror.snapshot != nil
             report.sideRailVisible=sideRail.isVisible
             report.sideRailFolded=sideInventory.foldsSideRail
@@ -733,11 +736,17 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func stopSideTrip(){
         MainActor.assumeIsolated{sideTrip?.stop();sideTrip=nil}
     }
-    private func refreshSideRail(_ list:[LakeApp],front:Bool){
+    @MainActor private func refreshSideRail(_ list:[LakeApp],front:Bool){
         guard canUpdateBackdrop,!paused,!loggingOut,!viewingInventory,!previewInFront,sleepReasons.isEmpty,
-              sideInventory.showsSideRail,let theme=worldTheme,let screen=screens.first,
+              let theme=worldTheme,let screen=screens.first,
               GateSession.current == .desktop,!MainActor.assumeIsolated({ GatePlayback.shared.playing })
         else {
+            sideRail.hide()
+            if inventoryAway{MainActor.assumeIsolated{inventoryWindow?.canvas.partyInPanel=false}}
+            return
+        }
+        guard sideInventory.showsDesktopHUD || sideInventory.showsSideRail else{
+            desktopScene.detach()
             sideRail.hide()
             if inventoryAway{MainActor.assumeIsolated{inventoryWindow?.canvas.partyInPanel=false}}
             return
@@ -747,7 +756,17 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             sideInventory.rememberSideFavorites()
             sideDirty=false
         }
-        let apps=sideInventory.favorites.prefix(4).compactMap{ app -> LakeApp? in
+        if !sideInventory.showsSideRail || present {sideRail.hide()}
+        else{updateFloatingRail(on:screen,theme:theme,list:list,front:front)}
+        if inventoryAway {MainActor.assumeIsolated{inventoryWindow?.canvas.partyInPanel=sideRail.isVisible}}
+        let f=screen.visibleFrame.offsetBy(dx:-screen.frame.minX,dy:-screen.frame.minY)
+        desktopScene.update(host:world,frame:f,theme:theme,phase:currentMoment ?? .day,
+                            inventory:sideInventory,hasRail:sideRail.isVisible){[weak self] key in
+            self?.useDesktopScene(key)
+        }
+    }
+    private func updateFloatingRail(on screen:NSScreen,theme:WorldTheme,list:[LakeApp],front:Bool){
+        let apps=sideInventory.firstFour.compactMap{ app -> LakeApp? in
             if let live=list.first(where:{$0.id==app.id}){return live}
             guard FileManager.default.fileExists(atPath:app.url.path) else{return nil}
             var icon=app
@@ -756,7 +775,25 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         sideRail.update(on:screen,theme:theme,phase:currentMoment ?? .day,apps:apps,
                         folded:sideInventory.foldsSideRail,front:front)
-        if inventoryAway {MainActor.assumeIsolated{inventoryWindow?.canvas.partyInPanel=sideRail.isVisible}}
+    }
+    @MainActor private func useDesktopScene(_ key:WorldHit){
+        guard allowsInventory,!viewingInventory,!previewInFront,sleepReasons.isEmpty,
+              GateSession.current == .desktop,!GatePlayback.shared.playing else{return}
+        switch key{
+        case .scene:desktopScene.hideControls(false)
+        case .scenery:desktopScene.hideControls(true)
+        case .quick(let slot):
+            if let app=sideInventory.app(at:slot){launchFromDesktop(app)}
+            else {
+                presentInventory(on:screens.first)
+                inventoryWindow?.canvas.beginPicking(slot)
+            }
+        default:
+            presentInventory(on:screens.first)
+            guard let view=inventoryWindow?.canvas else{return}
+            view.enter(.scene)
+            view.choose(key)
+        }
     }
     @MainActor private func useSideRail(_ action:SceneSideRail.Action){
         guard canUpdateBackdrop,!paused,!loggingOut,!viewingInventory,!previewInFront,sleepReasons.isEmpty,
@@ -769,34 +806,39 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             presentInventory(on:screens.first)
             inventoryWindow?.canvas.enter(.scene)
         case .app(let app):
-            guard sideInventory.favorites.prefix(4).contains(where:{$0.id==app.id}) else{return}
-            // A click in another app must not bring the full canvas forward.
-            // Retarget the return watch only after an explicit shortcut click.
-            stopSideTrip()
-            if inventoryAway{inventoryWindow?.close(restore:false)}
-            if sideInventory.returnsToScene,app.id != Bundle.main.bundleIdentifier {
-                let watch=WorldReturnWatch(app.id,previous:ws.frontmostApplication,allowed:{ [weak self] in
-                    guard let self else{return false}
-                    return self.allowsInventory && self.sleepReasons.isEmpty && !self.viewingInventory &&
-                        GateSession.current == .desktop && !GatePlayback.shared.playing
-                }){ [weak self] decision in
-                    guard let self else{return}
-                    self.sideTrip=nil
-                    if decision == .resume {
-                        self.presentInventory(on:self.screens.first)
-                        self.inventoryWindow?.canvas.enter(.scene)
-                    }
+            guard sideInventory.firstFour.contains(where:{$0.id==app.id}) else{return}
+            launchFromDesktop(app)
+        }
+    }
+    // Both the floating rail and the physical desktop use the same return
+    // policy. Dock launches from another app are deliberately left alone.
+    @MainActor private func launchFromDesktop(_ app:LakeApp) {
+        stopSideTrip()
+        if inventoryAway{inventoryWindow?.close(restore:false)}
+        if sideInventory.returnsToScene,app.id != Bundle.main.bundleIdentifier {
+            let prior=ws.frontmostApplication
+            let watch=WorldReturnWatch(app.id,previous:prior?.processIdentifier==getpid() ? previous:prior,
+                                       allowed:{ [weak self] in
+                guard let self else{return false}
+                return self.allowsInventory && self.sleepReasons.isEmpty && !self.viewingInventory &&
+                    GateSession.current == .desktop && !GatePlayback.shared.playing
+            }){ [weak self] decision in
+                guard let self else{return}
+                self.sideTrip=nil
+                if decision == .resume {
+                    self.presentInventory(on:self.screens.first)
+                    self.inventoryWindow?.canvas.enter(.scene)
                 }
-                sideTrip=watch
-                watch.start()
             }
-            if present{lower()}
-            rails.forEach{$0.dismiss()}
-            let started=sideTrip
-            catalog.launch(app){[weak self,weak started] error in
-                if self?.sideTrip === started{self?.stopSideTrip()}
-                self?.warn(error)
-            }
+            sideTrip=watch
+            watch.start()
+        }
+        if present{lower()}
+        rails.forEach{$0.dismiss()}
+        let started=sideTrip
+        catalog.launch(app){[weak self,weak started] error in
+            if self?.sideTrip === started{self?.stopSideTrip()}
+            self?.warn(error)
         }
     }
     private func refresh(_ force:Bool=false){
@@ -806,7 +848,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         if mirrorsDock{_=try? dockMirror.refresh(catalog)}
         let list=catalog.list()
         items=list
-        refreshSideRail(list,front:force)
+        MainActor.assumeIsolated{refreshSideRail(list,front:force)}
         while rails.count>displays.count{rails.removeLast().hide()}
         for (index,screen) in displays.enumerated(){
             if rails.count<=index{rails.append(makeRail(screen))}
@@ -821,6 +863,9 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
     @objc private func changed(_ note:Notification){
+        if note.name==NSWorkspace.didLaunchApplicationNotification || note.name==NSWorkspace.didTerminateApplicationNotification {
+            sideDirty=true
+        }
         let wake=note.name==NSWorkspace.didActivateApplicationNotification || note.name==NSWorkspace.didWakeNotification || note.name==NSWorkspace.activeSpaceDidChangeNotification
         let recheck=note.name==NSWorkspace.didWakeNotification || note.name==NSWorkspace.activeSpaceDidChangeNotification
         DispatchQueue.main.asyncAfter(deadline:.now()+0.12){ [weak self] in
@@ -904,6 +949,8 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows flag:Bool)->Bool{enter();return true}
     private func localKey(_ event:NSEvent)->Bool{
+        if !paused,!viewingInventory,!previewInFront,cabinet?.window.isVisible != true,
+           MainActor.assumeIsolated({desktopScene.handle(event)}){return true}
         if event.keyCode==53{dismiss();return true}
         if event.modifierFlags.contains(.command){
             switch event.charactersIgnoringModifiers?.lowercased(){
@@ -980,11 +1027,21 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .folder,.chest,.desktop:openFolder(FinderPlaces.desktop)
         case .downloads:openFolder(FinderPlaces.downloads)
         case .applications:showInventory()
+        case .sceneMenu:
+            MainActor.assumeIsolated{
+                presentInventory(on:screens.first)
+                inventoryWindow?.canvas.enter(.menu)
+            }
         case .light:toggleAppearance()
         default:
             guard let id=item.bundleID else{return}
-            if let a=items.first(where:{$0.id==id}){open(a)}
-            else if let url=ws.urlForApplication(withBundleIdentifier:id){open(LakeApp(id:id,title:item.name,url:url,isRunning:false,pinned:false,active:false))}
+            let app=items.first(where:{$0.id.lowercased()==id.lowercased()}) ??
+                ws.urlForApplication(withBundleIdentifier:id).map{LakeApp(id:id,title:item.name,url:$0,isRunning:false,pinned:false,active:false)}
+            if let app{
+                if canUpdateBackdrop,sideInventory.returnsToScene {
+                    MainActor.assumeIsolated{launchFromDesktop(app)}
+                }else{open(app)}
+            }
             else{warn("找不到“"+item.name+"”。")}
         }
     }
@@ -1342,7 +1399,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         }catch{warn(error.localizedDescription)}
     }
     private func help(){
-        warn("点 Dock 的图鉴或按 ⌃⌥A 搜索和启动应用。右键加入快捷栏，Esc 返回。\n\n从左到右，前四格可用 ⌃⌥1–4 切换。右键可固定、移除或正常退出运行中的应用，左右拖动可排序。打开「与 Mac Dock 双向同步固定和排序」后，这些修改也会写到系统 Dock。点文件夹或按空格，用访达打开桌面。按住 ⌥ 点文件夹可临时使用主题视图。\n\n在主题名菜单点「在其他应用右侧保留常用栏」，即可从右栏切换应用。上方箭头回场景，下方箭头收起。指针贴屏幕底边可唤出 Dock，移开自动收起。按 ⌃⌥D 临时显示或收起，⌃⌥L 进出景匣桌面。点 Mac 菜单栏里的景匣徽记或右键桌面即可换主题，桌面上沿的淡纹和菜单栏徽记可以分别关闭。按 Esc 返回之前的应用。暂停或退出会恢复系统程序坞设置。")
+        warn("点 Dock 的图鉴或按 ⌃⌥A 进入场景或图鉴。场景中按 Esc 或 B 展开主菜单，Tab 打开轮盘，点空位直接添加应用。按 ⌘W 回到之前的窗口。\n\n从左到右，前四格可用 ⌃⌥1–4 切换。右键可固定、移除或正常退出运行中的应用，左右拖动可排序。打开「与 Mac Dock 双向同步固定和排序」后，这些修改也会写到系统 Dock。点文件夹或按空格，用访达打开桌面。按住 ⌥ 点文件夹可临时使用主题视图。\n\n在主题名菜单点「在其他应用右侧保留常用栏」，即可从右栏切换应用。上方箭头回场景，下方箭头收起。指针贴屏幕底边可唤出 Dock，移开自动收起。按 ⌃⌥D 临时显示或收起，⌃⌥L 进出景匣桌面。点 Mac 菜单栏里的景匣徽记或右键桌面即可换主题，桌面上沿的淡纹和菜单栏徽记可以分别关闭。暂停或退出会恢复系统程序坞设置。")
     }
     func applicationWillTerminate(_ notification:Notification){
         paused=true;present=false

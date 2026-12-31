@@ -25,7 +25,7 @@ DRAW = {
 }
 DETAILS = {
     'desktop': '按本地时间切换景匣桌面和图鉴的背景。',
-    'launcher': '应用图鉴使用主题图标、边框、形状、间距和配色。',
+    'launcher': '主菜单可换头像和分时背景。应用图鉴使用主题图标、边框、形状、间距和配色。',
     'app-icons': '在景匣里给本机应用套用图案和物品格，保留原应用。',
     'dock': '景匣 Dock 使用底包的布局和图案，可随时段切换底图。',
     'panel': '保留 Mac 菜单，使用景匣的上沿装饰和徽记。',
@@ -198,4 +198,4 @@ def preview(m, root, out, expected=None):
         with (out / RECIPE).open('xb') as file:
             file.write(dump(recipe(m, root)))
     return dict(name=public(m)['name'], format=public(m)['format'], digest=engine.fingerprint(m),
-                components=views, roles=support(m))
+                components=views, available=list(m['components']), roles=support(m))

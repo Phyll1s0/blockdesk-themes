@@ -3,13 +3,13 @@ import AppKit
 // Native HUD. Keep the stage clear between the compass, party and wheel;
 // the denser application list stays one action away.
 extension WorldPaint {
-    private var skyInk:NSColor {lakeColor(0x0A172D)}
-    private var ivory:NSColor {lakeColor(0xFFF9E7)}
-    private var brass:NSColor {
+    var skyInk:NSColor {lakeColor(0x0A172D)}
+    var ivory:NSColor {lakeColor(0xFFF9E7)}
+    var brass:NSColor {
         if pixel{return lakeColor(skin.signal)}
         return isLight ? lakeColor(0xFFD99B):gem.blended(withFraction:0.22,of:ivory) ?? ivory
     }
-    private func shadow(_ opacity:CGFloat=0.8,blur:CGFloat=5, _ body:()->Void) {
+    func shadow(_ opacity:CGFloat=0.8,blur:CGFloat=5, _ body:()->Void) {
         NSGraphicsContext.saveGraphicsState()
         let shade=NSShadow()
         shade.shadowOffset=NSSize(width:0,height:-1.4)
@@ -19,20 +19,20 @@ extension WorldPaint {
         body()
         NSGraphicsContext.restoreGraphicsState()
     }
-    private func disk(_ x:CGFloat,_ y:CGFloat,_ radius:CGFloat,_ color:NSColor,_ rim:NSColor?=nil,_ w:CGFloat=1){
+    func disk(_ x:CGFloat,_ y:CGFloat,_ radius:CGFloat,_ color:NSColor,_ rim:NSColor?=nil,_ w:CGFloat=1){
         guard radius>0 else{return}
         let r=NSRect(x:x-radius,y:y-radius,width:2*radius,height:2*radius)
         let path=pixel ? path(r,0):NSBezierPath(ovalIn:r)
         color.setFill();path.fill()
         if let rim{lakeStroke(path,rim,w)}
     }
-    private func arc(_ x:CGFloat,_ y:CGFloat,_ radius:CGFloat,_ a:CGFloat,_ b:CGFloat,_ c:NSColor,_ w:CGFloat=1.2) {
+    func arc(_ x:CGFloat,_ y:CGFloat,_ radius:CGFloat,_ a:CGFloat,_ b:CGFloat,_ c:NSColor,_ w:CGFloat=1.2) {
         let p=NSBezierPath()
         p.appendArc(withCenter:.init(x:x,y:y),radius:radius,startAngle:a,endAngle:b)
         p.lineCapStyle = .round
         lakeStroke(p,c,w)
     }
-    private func shard(_ x:CGFloat,_ y:CGFloat,_ radius:CGFloat,_ c:NSColor){
+    func shard(_ x:CGFloat,_ y:CGFloat,_ radius:CGFloat,_ c:NSColor){
         let p=NSBezierPath()
         for n in 0..<8 {
             let t=CGFloat(n)*(.pi/4)
@@ -50,9 +50,18 @@ extension WorldPaint {
     }
     func drawJourney(_ view:WorldCanvas) {
         let area=view.visibleBoard
-        base.setFill();area.fill()
-        image(theme.picture(phase),view.sceneImageFrame,stretch:true)
+        if !view.desktopLayer{
+            base.setFill();area.fill()
+            if (view.surface == .menu || view.surface == .settings),
+               let art=theme.recipe?.image("launcher","background",phase){
+                image(art,area,cover:true)
+            }else{image(theme.picture(phase),view.sceneImageFrame,stretch:true)}
+        }
         switch view.surface{
+        case .menu:drawMainMenu(view)
+        case .settings:drawSceneSettings(view)
+        case .scope:drawScope(view)
+        case .picker:drawPicker(view)
         case .layout:drawLayout(view)
         case .inventory:break
         case .atlas:drawAtlas(view)
@@ -61,18 +70,22 @@ extension WorldPaint {
             let r=view.position(.scene)
             shadow{symbol("eye",r,19,ivory.withAlphaComponent(view.highlighted == .scene ? 1:0.44))}
         case .scene:
-            wash(area,color:skyInk,from:.init(x:0,y:area.maxY),to:.init(x:0,y:area.maxY-126),
-                 alpha:[0.69,0.39,0],stops:[0,0.52,1])
+            wash(area,color:skyInk,from:.init(x:0,y:area.maxY),to:.init(x:0,y:area.maxY-90*view.hudScale),
+                 alpha:[0.34,0.15,0],stops:[0,0.52,1])
+            NSGraphicsContext.saveGraphicsState()
+            let t=NSAffineTransform()
+            t.scale(by:view.hudScale);t.concat()
             drawCompass(view)
             drawTravelTools(view)
             if !view.partyInPanel {drawParty(view)}
             drawTravelFooter(view)
-            drawLandmarks(view,atlas:false)
+            NSGraphicsContext.restoreGraphicsState()
+            if !view.desktopLayer{drawLandmarks(view,atlas:false)}
         }
     }
 
     private func drawCompass(_ view:WorldCanvas) {
-        let r=view.position(.atlas),x=r.midX,y=r.midY
+        let r=view.hudPosition(.atlas),x=r.midX,y=r.midY
         let hot=view.highlighted == .atlas
         let ink=skyInk.withAlphaComponent(0.88)
         shadow(0.93,blur:7) {
@@ -138,7 +151,7 @@ extension WorldPaint {
             label("N",.init(x:x-10,y:y-78,width:20,height:19),12,ivory,.heavy)
             key("M",x:x,y:y+69,hot:hot)
         }
-        let title=view.position(.themes)
+        let title=view.hudPosition(.themes)
         let lit=view.highlighted == .themes
         // Keep contrast local to the lettering, including over white clouds.
         shadow(0.94,blur:3){
@@ -156,34 +169,23 @@ extension WorldPaint {
     }
 
     private func drawTravelTools(_ view:WorldCanvas) {
-        let actions:[(WorldHit,String,String)]=[(.scenery,"eye","H"),(.search,"magnifyingglass","⌘F"),(.book,"backpack.fill","B"),(.close,"xmark","Esc")]
+        let actions:[(WorldHit,String,String)]=[(.scenery,"eye","H"),(.search,"magnifyingglass","⌘F"),
+            (.menu,"sidebar.left","B"),(.close,"xmark","⌘W")]
         for (hit,icon,short) in actions {
-            let r=view.position(hit),hot=view.highlighted==hit
-            shadow(0.95,blur:6){
+            let r=view.hudPosition(hit),hot=view.highlighted==hit
+            guard !r.isEmpty else{continue}
+            shadow(0.96,blur:5){
                 if hot {disk(r.midX,r.midY-4,25,skyInk.withAlphaComponent(0.61),brass,1.3)}
-                if hit == .book {
-                    // A small brass clasp and strap give the satchel its own
-                    // silhouette even when the pack supplies no launcher icon.
-                    let pouch=r.insetBy(dx:10,dy:14).offsetBy(dx:0,dy:-3)
-                    let handle=NSBezierPath(roundedRect:pouch.insetBy(dx:10,dy:4).offsetBy(dx:0,dy:-10),xRadius:5,yRadius:5)
-                    lakeStroke(handle,hot ? brass:ivory,2.6)
-                    box(pouch,hot ? brass:ivory,skyInk.withAlphaComponent(0.58),round:6)
-                    line(pouch.minX,pouch.midY-3,pouch.maxX,pouch.midY-3,skyInk,1.5)
-                    for sign in [-1,1] {
-                        line(pouch.midX+CGFloat(sign)*10,pouch.minY,pouch.midX+CGFloat(sign)*10,pouch.maxY,skyInk.withAlphaComponent(0.77),1.4)
-                    }
-                    jewel(pouch.midX,pouch.midY-2,7,skyInk);jewel(pouch.midX,pouch.midY-2,4,brass)
-                }else{
-                    symbol(icon,r.offsetBy(dx:0,dy:-4),hit == .close ? 22:25,hot ? brass:ivory,.bold)
-                }
-                key(short,x:r.midX,y:r.maxY+6,hot:hot)
+                symbol(icon,r.offsetBy(dx:0,dy:-4),hit == .close ? 21:25,hot ? brass:ivory,.bold)
+                if !view.desktopLayer || hot {key(short,x:r.midX,y:r.maxY+6,hot:hot)}
             }
         }
     }
 
     private func drawParty(_ view:WorldCanvas) {
-        for (i,app) in view.inventory.favorites.prefix(4).enumerated(){
-            let r=view.position(.quick(i)),hot=view.highlighted == .quick(i)
+        for i in 0..<4 {
+            guard let app=view.inventory.app(at:i) else{continue}
+            let r=view.hudPosition(.quick(i)),hot=view.highlighted == .quick(i)
             let x=r.maxX-59,y=r.midY
             wash(r.insetBy(dx:0,dy:12),color:skyInk,from:.init(x:r.minX,y:y),to:.init(x:r.maxX,y:y),
                  alpha:[0,hot ? 0.83:0.48,0.7,0],stops:[0,0.34,0.78,1])
@@ -200,7 +202,7 @@ extension WorldPaint {
     }
 
     private func drawTravelFooter(_ view:WorldCanvas) {
-        let r=view.position(.wheel),x=r.midX,y=r.midY
+        let r=view.hudPosition(.wheel),x=r.midX,y=r.midY
         let hot=view.highlighted == .wheel
         shadow {
             disk(x,y,47,skyInk.withAlphaComponent(0.61),ivory,1.8)
@@ -208,23 +210,23 @@ extension WorldPaint {
             for i in 0..<8 {
                 let a=CGFloat(i)*(.pi/4)
                 if !pixel {arc(x,y,51,CGFloat(i)*45+6,CGFloat(i)*45+39,hot ? ivory:brass,1.7)}
-                jewel(x+cos(a)*41,y+sin(a)*41,i<view.inventory.favorites.count ? 3.9:2,brass)
+                jewel(x+cos(a)*41,y+sin(a)*41,view.inventory.app(at:i) != nil ? 3.9:2,brass)
             }
             if let mark=skin.layer("mark") ?? skin.layer("grid"){
                 image(mark,NSRect(x:x-24,y:y-24,width:48,height:48))
             }else{shard(x,y,25,ivory);jewel(x,y,9,brass)}
             key("Tab",x:x,y:y+49,hot:hot)
-            let first=view.position(.previousWorld)
+            let first=view.hudPosition(.previousWorld)
             for (hit,icon) in [(WorldHit.previousWorld,"chevron.left"),(.nextWorld,"chevron.right")] {
-                let p=view.position(hit),active=view.highlighted==hit
+                let p=view.hudPosition(hit),active=view.highlighted==hit
                 disk(p.midX,p.midY,18,skyInk.withAlphaComponent(0.45),active ? brass:ivory.withAlphaComponent(0.72),1.2)
                 symbol(icon,p,15,active ? brass:ivory,.bold)
             }
             label("切换主题",.init(x:first.minX+110,y:first.minY,width:116,height:46),15,ivory,.bold,.left)
-            let apply=view.position(.apply),undo=view.position(.undo)
+            let apply=view.hudPosition(.apply),undo=view.hudPosition(.undo)
             if !apply.isEmpty || !undo.isEmpty {
                 let key:WorldHit=apply.isEmpty ? .undo:.apply
-                let button=view.position(key)
+                let button=view.hudPosition(key)
                 box(button,view.highlighted==key ? brass:ivory,skyInk.withAlphaComponent(0.67),round:24)
                 label(key == .apply ? "应用到桌面":"撤销切换",button,17,skyInk,.bold)
             }
@@ -247,13 +249,14 @@ extension WorldPaint {
             let marker=view.position(.landmark(selected))
             if marker.isEmpty{return}
             let point=view.journey.landmarks[selected]
-            let nextX=marker.maxX+208<view.visibleBoard.maxX ? marker.maxX+7:marker.minX-202
-            let note=NSRect(x:nextX,y:marker.midY-23,width:195,height:46)
-            shadow{
-                box(note,skyInk.withAlphaComponent(0.85),ivory.withAlphaComponent(0.55),round:23)
-                key("F",x:note.minX+25,y:note.midY)
-                symbol(point.icon,.init(x:note.minX+49,y:note.minY,width:22,height:46),16,brass)
-                label(point.label,.init(x:note.minX+78,y:note.minY,width:103,height:46),16,ivory,.bold,.left)
+            let w=(point.label as NSString).size(withAttributes:[.font:font(12,.semibold)]).width
+            let note=view.hintRect(for:selected,textWidth:w)
+            shadow(0.65,blur:3){
+                box(note,skyInk.withAlphaComponent(0.77),ivory.withAlphaComponent(0.46),round:note.height/2)
+                let f=NSRect(x:note.minX+6,y:note.midY-8,width:16,height:16)
+                box(f,ivory,round:4)
+                label("F",f,10,skyInk,.bold)
+                label(point.label,.init(x:note.minX+27,y:note.minY,width:note.width-36,height:note.height),12,ivory,.semibold)
             }
         }
     }
@@ -311,16 +314,15 @@ extension WorldPaint {
         label("点物件直接使用，或按方向键选择，回车打开。",.init(x:52,y:698,width:759,height:44),16,ivory,.medium,.left)
         let b=view.position(.book)
         box(b,view.highlighted == .book ? brass:ivory,round:26)
-        label("打开应用图鉴   B",b,17,skyInk,.bold)
+        label("打开应用图鉴",b,17,skyInk,.bold)
     }
 
     private func drawWheel(_ view:WorldCanvas) {
         let area=view.visibleBoard
         skyInk.withAlphaComponent(0.67).setFill();area.fill()
         let cx:CGFloat=640,cy:CGFloat=392
-        let apps=view.inventory.favorites
         let index=view.wheelIndex ?? 0
-        let app=apps.indices.contains(index) ? apps[index]:nil
+        let app=view.inventory.app(at:index)
         let light=ivory.withAlphaComponent(0.38)
         disk(cx,cy,282,skyInk.withAlphaComponent(0.18),light,1.4)
         for i in 0..<8{
@@ -331,11 +333,11 @@ extension WorldPaint {
             }
             let r=view.position(.quick(i))
             let hot=i==index
-            let filled=apps.indices.contains(i)
-            let color=hot ? brass:filled ? ivory:light
+            let entry=view.inventory.app(at:i)
+            let color=hot ? brass:entry != nil ? ivory:ivory.withAlphaComponent(0.68)
             disk(r.midX,r.midY,47,hot ? skyInk:skyInk.withAlphaComponent(0.57),color,hot ? 3:1.2)
-            if filled{
-                item(apps[i],in:r.insetBy(dx:hot ? 15:19,dy:hot ? 15:19),view:view)
+            if let entry{
+                item(entry,in:r.insetBy(dx:hot ? 15:19,dy:hot ? 15:19),view:view)
             }else{symbol("plus",r,24,color)}
             key(String(i+1),x:r.midX,y:r.maxY-4,hot:hot)
         }
@@ -344,10 +346,17 @@ extension WorldPaint {
         if let app{
             item(app,in:.init(x:cx-32,y:cy-81,width:64,height:64),view:view)
         }else{shard(cx,cy-46,22,brass)}
-        label(app?.title ?? "空位",.init(x:cx-110,y:cy-12,width:220,height:44),22,ivory,.bold,title:true)
-        label(app == nil ? "选择并添加应用":app!.isRunning ? "切换到应用":"打开应用",
-              .init(x:cx-110,y:cy+37,width:220,height:29),15,brass)
-        label("按数字直接打开   ·   方向键选择   ·   回车确认   ·   Tab 返回",
-              .init(x:122,y:716,width:1036,height:42),16,ivory,.medium)
+        label(app?.title ?? "第 \(index+1) 格",.init(x:cx-110,y:cy-12,width:220,height:44),22,ivory,.bold,title:true)
+        let hint=app == nil ? "添加应用":view.editingWheel ? "替换或清空":app?.isRunning == true ? "切换到应用":"打开应用"
+        label(hint,.init(x:cx-110,y:cy+37,width:220,height:29),15,brass)
+        let edit=view.position(.editWheel)
+        box(edit,view.editingWheel || view.highlighted == .editWheel ? brass:ivory,round:edit.height/2)
+        symbol(view.editingWheel ? "checkmark":"pencil",.init(x:edit.minX+22,y:edit.minY,width:24,height:edit.height),15,skyInk,.bold)
+        label(view.editingWheel ? "完成编辑":"编辑轮盘",edit.offsetBy(dx:8,dy:0),16,skyInk,.bold)
+        let back=view.position(.back)
+        disk(back.midX,back.midY,19,view.highlighted == .back ? brass:ivory)
+        symbol("xmark",back,14,skyInk,.bold)
+        label(view.editingWheel ? "点任意位置更换应用   ·   前四格也会出现在右侧":"点 ＋ 添加应用   ·   右键更换   ·   1–8 打开   ·   Tab 返回",
+              .init(x:140,y:747,width:1000,height:29),14,ivory,.medium)
     }
 }

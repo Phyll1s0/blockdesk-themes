@@ -11,7 +11,7 @@ target="$(uname -m)-apple-macosx14.0"
 mkdir -p "$scratch/profile"
 /usr/bin/python3 -IB pack/pack.py world "$1" "$scratch/profile" >/dev/null
 swiftc -parse-as-library -swift-version 5 -target "$target" tests/world_return_app.swift -o "$scratch/probe"
-for kind in Close Minimize Quit Switch Other;do
+for kind in Close Minimize Quit Quick Switch Other;do
     app="$scratch/$kind.app"
     mkdir -p "$app/Contents/MacOS"
     cp "$scratch/probe" "$app/Contents/MacOS/Probe"

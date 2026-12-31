@@ -53,8 +53,64 @@ import AppKit
         }
         print("PASS · foreground and window lifecycle, displaced displays, menu and Dock crop")
     }
+    static func checkSlots(_ defaults:UserDefaults){
+        let list=(0..<10).map{n in
+            LakeApp(id:"test.app.\(n)",title:"App \(n)",url:URL(fileURLWithPath:"/App\(n).app"),
+                    isRunning:false,pinned:n<3,active:false)
+        }
+        let model=WorldInventory(defaults:defaults)
+        model.update(list,theme:"slots")
+        precondition(model.firstFour == Array(list.prefix(3)))
+        precondition(model.assign(list[8],to:7))
+        precondition(model.remove(at:1) && model.app(at:1)==nil && model.app(at:2)==list[2])
+        precondition(model.firstFour==[list[0],list[2]] && model.app(at:7)==list[8])
+        precondition(model.assign(list[8],to:0) && model.app(at:7)==list[0])
+        precondition(model.assign(list[2],to:1) && model.app(at:2)==nil)
+        precondition(!model.assign(list[2],to:8) && !model.remove(at:-1) && !model.remove(at:5))
+        let saved=model.favoritesIDs
+        model.update(list,theme:"unrelated")
+        precondition(model.favoritesIDs != saved && model.app(at:7)==nil)
+        let copy=WorldInventory(defaults:defaults)
+        copy.update(list+[list[0]],theme:"slots")
+        precondition(copy.apps.count==list.count && copy.favoritesIDs==saved && copy.app(at:7)==list[0])
+        precondition(copy.app(at:0)==list[8] && copy.app(at:1)==list[2] && copy.app(at:2)==nil)
+        copy.update(Array(list.prefix(5)),theme:"slots")
+        precondition(!copy.assign(list[8],to:2) && copy.app(at:0)==nil && copy.app(at:1)==list[2])
+        defaults.set(["",list[0].id,list[0].id,"bad",list[2].id],forKey:copy.preferenceKey)
+        copy.update(list,theme:"slots")
+        precondition(copy.slot(of:list[0].id)==1 && copy.slot(of:list[2].id)==4 && copy.firstFour==[list[0]])
+        precondition(copy.remove(at:1) && copy.remove(at:4))
+        copy.update(list,theme:"slots")
+        precondition(copy.favoritesIDs.isEmpty)
+        print("PASS · sparse wheel slots, move, swap, removal, per-theme persistence")
+    }
+    static func checkRecall()throws{
+        let digest=String(repeating:"e",count:64)
+        let keys=["desktop","bars","terminal"]
+        func selection(_ ids:[String],_ replace:Bool=false)->WorldRecall?{
+            WorldRecall(key:digest,revision:18,components:keys+["items","lock"],selected:ids,
+                        targets:[],replace:replace,native:false,look:"dark")
+        }
+        precondition(selection([])==nil && selection(["desktop","bars"])==nil)
+        precondition(selection(["items"])==nil && selection(["desktop","lock"])==nil)
+        precondition(selection(["terminal"],true)==nil && selection(["terminal","terminal"])==nil)
+        let saved=selection(keys)!
+        precondition(saved.arguments==["switch",digest,"--revision","18"])
+        func review(_ state:String,_ selected:[String]=[],_ replace:Bool=false)->WorldRecall.Review {
+            let rows=keys.map{WorldRecall.Review.Row(key:$0,name:$0,status:$0=="terminal" ? state:"same",detail:"fixture")}
+            return .init(digest:digest,rows:rows,selected:selected.isEmpty ? keys:selected,replace:replace,roles:nil)
+        }
+        let note=try saved.confirmation(review("ready"))
+        precondition(note.contains("terminal") && note.contains("已就位") && note.contains("保留其他设置"))
+        precondition((try? saved.confirmation(review("blocked")))==nil)
+        precondition((try? saved.confirmation(review("ready",["desktop"])))==nil)
+        precondition((try? saved.confirmation(review("ready",keys,true)))==nil)
+        precondition(WorldScope.rows.count==9 && WorldScope.rows.filter(\.quick).map(\.id)==["desktop","bars"])
+        print("PASS · full selection uses a separate revision, preflight and scope")
+    }
     @MainActor static func main() throws {
         checkReturn()
+        try checkRecall()
         let arguments=CommandLine.arguments
         let root=URL(fileURLWithPath:arguments[1])
         let out=URL(fileURLWithPath:arguments[2])
@@ -63,6 +119,7 @@ import AppKit
         let key="studio.scenepack.tests."+UUID().uuidString
         let defaults=UserDefaults(suiteName:key)!
         defer{defaults.removePersistentDomain(forName:key)}
+        checkSlots(defaults)
         let inventory=WorldInventory(defaults:defaults)
         let list=LakeCatalog(defaults:defaults).inventory()
         precondition(Set(list.map(\.id)).count == list.count && !list.isEmpty)
@@ -233,9 +290,64 @@ import AppKit
             }
             window.setContentSize(WorldCanvas.artboard)
             key(11,"b")
-            precondition(canvas.surface == .inventory && canvas.returnToScene)
+            precondition(canvas.surface == .menu && canvas.menuEntries.count==20)
+            try checkScene("menu")
             key(53)
             precondition(canvas.surface == .scene)
+            key(53)
+            precondition(canvas.surface == .menu)
+            canvas.choose(.settings)
+            try checkScene("settings")
+            let beforeScale=canvas.hudScale
+            canvas.choose(.hud(.small))
+            precondition(canvas.hudScale<beforeScale)
+            canvas.choose(.hud(.compact))
+            key(53)
+            precondition(canvas.surface == .menu)
+            canvas.choose(.profile)
+            precondition(canvas.surface == .settings)
+            key(53)
+            canvas.availableComponents=WorldScope.rows.map(\.id)
+            canvas.remembered=WorldRecall(key:String(repeating:"a",count:64),revision:17,
+                components:canvas.availableComponents,selected:["desktop","terminal"],
+                targets:[],replace:false,native:false,look:"light")
+            canvas.choose(.scope)
+            precondition(canvas.liveControls[.recall] != nil)
+            try checkScene("scope")
+            canvas.availableComponents=[]
+            canvas.remembered=nil
+            key(53)
+            precondition(canvas.surface == .menu)
+            canvas.choose(.book)
+            precondition(canvas.surface == .inventory && canvas.returnToScene)
+            key(53)
+            precondition(canvas.surface == .menu)
+            key(53)
+            precondition(canvas.surface == .scene)
+            let original=inventory.favoritesIDs
+            let ready=inventory.apps.first{inventory.slot(of:$0.id)==nil}!
+            launch=""
+            key(48,"\t")
+            canvas.choose(.quick(7))
+            precondition(canvas.surface == .picker && canvas.picker?.slot==7)
+            try checkScene("picker")
+            canvas.restoreQuery(ready.id)
+            canvas.sync()
+            inventory.select(ready)
+            key(36)
+            precondition(launch.isEmpty && canvas.surface == .wheel && inventory.app(at:7)==ready)
+            precondition(canvas.wheelIndex==7 && inventory.app(at:6)==nil)
+            canvas.choose(.editWheel)
+            canvas.choose(.quick(7))
+            precondition(canvas.surface == .picker && inventory.selected==ready)
+            canvas.choose(.clearSlot)
+            precondition(inventory.favoritesIDs==original && canvas.surface == .wheel)
+            canvas.choose(.quick(0))
+            precondition(canvas.surface == .picker)
+            key(53)
+            precondition(launch.isEmpty && inventory.favoritesIDs==original && canvas.surface == .wheel)
+            key(53)
+            precondition(canvas.surface == .scene && !canvas.editingWheel)
             inventory.opensScene=true
             precondition(inventory.returnsToScene)
             inventory.returnsToScene=false

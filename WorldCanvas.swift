@@ -4,6 +4,7 @@ enum WorldHit:Hashable {
     case themes, previousWorld, nextWorld, close, apply, review, undo, previousPage, nextPage, clear
     case layout, layoutAction(Int), layoutHome
     case scene, book, atlas, wheel, scenery, search, landmark(Int), route(Int)
+    case menu, back, settings, profile, scope, recall, editWheel, wheelCenter, clearSlot, hud(WorldHUDSize), desktopHUD, returnSetting, railSetting
     case phase(WorldPhase?), group(WorldGroup), app(Int), quick(Int), launch, star
 }
 
@@ -19,6 +20,7 @@ private final class WorldButton:NSButton {
             outline.stroke()
         }
     }
+    override func acceptsFirstMouse(for event:NSEvent?)->Bool{true}
     override func resetCursorRects(){addCursorRect(bounds,cursor:.pointingHand)}
     override func rightMouseDown(with event:NSEvent){if let hit{alternate?(hit)}}
     @objc func pressed(){if let hit{actionBlock?(hit)}}
@@ -30,6 +32,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
     var onClose:(()->Void)?
     var onOpen:((LakeApp)->Void)?
     var onChoose:((WorldHit)->Void)?
+    var onDesktopHit:((WorldHit)->Void)?
     var onImport:((URL)->Void)?
     var onPhase:((WorldPhase)->Void)?
     var systemDark:Bool
@@ -43,8 +46,17 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
     var partyInPanel=false {didSet{if oldValue != partyInPanel{sync()}}}
     var journey=WorldJourney()
     var custom=WorldLayoutPage()
-    var usesCollection:Bool {surface == .inventory || (surface == .layout && custom.collection != nil)}
-    var step:Int{surface == .layout ? custom.columns:WorldInventory.columns}
+    var usesCollection:Bool {surface == .inventory || surface == .picker || (surface == .layout && custom.collection != nil)}
+    var step:Int{surface == .layout ? custom.columns:surface == .picker ? WorldPicker.columns:showsAlbum ? WorldAlbum.columns:WorldInventory.columns}
+    var desktopLayer:Bool{onDesktopHit != nil}
+    var menuChild:WorldSurface?
+    var scopeOrigin:WorldSurface = .inventory
+    var availableComponents:[String]=[]
+    var remembered:WorldRecall?
+    var packageAvailable:Bool{!availableComponents.isEmpty || !theme.components.isEmpty}
+    var packageComponents:[String]{availableComponents.isEmpty ? theme.components:availableComponents}
+    var editingWheel=false
+    var picker:WorldPicker?
     var wheelIndex:Int?
     var markerIndex:Int?
     var canApply=false, canReview=false, canUndo=false, applied=false
@@ -65,8 +77,17 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
     var visibleBoard:NSRect{.init(x:-offset.x/scale,y:-offset.y/scale,width:bounds.width/scale,height:bounds.height/scale)}
     override var isFlipped:Bool{true}
     override var acceptsFirstResponder:Bool{true}
-    override var isOpaque:Bool{true}
-    var searchRect:NSRect{if surface == .layout,let search=custom.search{return search};return .init(x:481,y:132,width:192,height:39)}
+    override var isOpaque:Bool{!desktopLayer}
+    // Only the desktop controls capture clicks. Water, objects and contextual
+    // menus underneath still belong to the existing desktop view.
+    override func hitTest(_ point:NSPoint)->NSView?{
+        let hit=super.hitTest(point)
+        guard desktopLayer else{return hit}
+        guard let button=hit as? WorldButton,let key=button.hit else{return nil}
+        if case .landmark=key{return nil}
+        return button
+    }
+    var searchRect:NSRect{if showsAlbum{return WorldAlbum.search};if surface == .picker{return WorldPicker.search};if surface == .layout,let search=custom.search{return search};return .init(x:481,y:132,width:192,height:39)}
     var iconSpacing:CGFloat {
         min(19,max(7,CGFloat(theme.recipe?.style("launcher",phase).spacing ?? 13)))
     }
@@ -93,6 +114,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
     required init?(coder:NSCoder){nil}
     func show(_ next:WorldTheme) {
         theme=next
+        availableComponents=[];remembered=nil
         highlighted=nil
         phaseOverride=nil
         automatic=theme.automaticPhase(systemDark:systemDark)
@@ -102,7 +124,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         }else if surface == .inventory || surface == .layout{
             surface=inventory.opensScene ? .scene:.inventory
         }else{surface = .scene}
-        returnToScene=false;markerIndex=nil;wheelIndex=nil
+        returnToScene=false;markerIndex=nil;wheelIndex=nil;editingWheel=false;picker=nil;menuChild=nil
         field.stringValue=""
         notice=""
         sync()
@@ -138,26 +160,38 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         sync()
     }
     func enter(_ target:WorldSurface,search:Bool=false) {
-        if surface == .scene || surface == .wheel || surface == .atlas {returnToScene = target == .inventory}
+        if target == .menu || target == .scene {menuChild=nil}
+        else if surface == .menu {menuChild=target}
+        if target != .picker && target != .wheel {editingWheel=false}
+        if target != .picker {picker=nil}
+        if surface == .scene || surface == .wheel || surface == .atlas || surface == .menu {returnToScene = target == .inventory}
         let wasLayout=surface == .layout
         surface=target
         if target == .layout{custom.opened=theme.recipe?.layout?.entry}
         highlighted=nil
         markerIndex=nil
         wheelIndex=nil
-        if target == .wheel && !inventory.favorites.isEmpty {wheelIndex=0}
+        if target == .wheel {wheelIndex=0}
         notice="";wheel=0
         window?.makeFirstResponder(self)
-        if target != .inventory || wasLayout {
+        if target != .inventory || wasLayout || field.isHidden {
             field.stringValue=""
             inventory.find("")
         }
         sync()
         if search { window?.makeFirstResponder(field);field.selectText(nil) }
     }
+    func restoreQuery(_ term:String){
+        field.stringValue=term
+        inventory.find(term)
+    }
     func back() {
         if !busy.isEmpty{choose(.close);return}
+        if surface == .picker {finishPicking();return}
         if usesCollection && !inventory.query.isEmpty{clearSearch();return}
+        if surface == .scene{enter(.menu);return}
+        if surface == .scope{enter(scopeOrigin);return}
+        if surface == menuChild{enter(.menu);return}
         if surface == .layout{
             if custom.opened != nil{changeLayout(nil)}else{enter(.inventory)}
             return
@@ -167,13 +201,33 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
     }
     func choose(_ key:WorldHit) {
         guard busy.isEmpty || key == .close else{return}
+        if let onDesktopHit {onDesktopHit(key);return}
+        if surface == .picker, !WorldPicker.accepts(key){return}
         switch key {
+        case .menu:enter(surface == .menu ? .scene:.menu)
+        case .back:back()
+        case .settings,.profile:enter(.settings)
+        case .scope:scopeOrigin=surface;enter(.scope)
+        case .editWheel:
+            if surface == .wheel {editingWheel.toggle()}
+            else{editingWheel=true;enter(.wheel)}
+        case .wheelCenter:guard surface == .wheel else{return};choose(.quick(wheelIndex ?? 0))
+        case .clearSlot:
+            if let slot=picker?.slot,inventory.remove(at:slot){finishPicking("已清空第 \(slot+1) 格")}
+        case .hud(let value):inventory.hudSize=value
+        case .desktopHUD:inventory.showsDesktopHUD.toggle()
+        case .returnSetting:inventory.returnsToScene.toggle()
+        case .railSetting:inventory.showsSideRail.toggle();inventory.foldsSideRail=false
         case .layout:enter(.layout)
         case .layoutAction(let index):useLayoutAction(index)
         case .layoutHome:changeLayout(theme.recipe?.layout?.entry)
         case .scene:enter(.scene)
-        case .book:enter(.inventory)
-        case .search:enter(.inventory,search:true)
+        case .book:
+            inventory.choose(.all)
+            enter(.inventory)
+        case .search:
+            inventory.choose(.all)
+            enter(.inventory,search:true)
         case .atlas:enter(.atlas)
         case .wheel:enter(.wheel)
         case .scenery:enter(.scenery)
@@ -182,20 +236,16 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
             guard inventory.visible.indices.contains(index) else{return}
             let app=inventory.visible[index]
             inventory.select(app)
-            onOpen?(app)
+            acceptApplication(app)
         case .quick(let i):
-            if inventory.favorites.indices.contains(i){onOpen?(inventory.favorites[i])}
-            else if surface != .inventory{
-                enter(.inventory);say("右键点应用，放进这套主题的快捷栏。")
-            }
-            else if let app=inventory.selected{
-                if inventory.favoritesIDs.contains(app.id){say("已在快捷栏里。选中其他应用后，按空格也能加入。")}
-                else{star(app)}
-            }
+            guard (0..<WorldInventory.slots).contains(i) else{return}
+            if let app=inventory.app(at:i),!editingWheel{onOpen?(app)}
+            else {beginPicking(i)}
         case .group(let g):
+            if surface == .menu{enter(.inventory)}
             inventory.choose(g);window?.makeFirstResponder(self)
         case .phase(let phase):setLight(phase)
-        case .launch:if usesCollection,let app=inventory.selected{onOpen?(app)}
+        case .launch:if usesCollection,let app=inventory.selected{acceptApplication(app)}
         case .star:if surface == .inventory,let app=inventory.selected{star(app)}
         case .clear:clearSearch()
         case .previousPage:inventory.go(inventory.page-1)
@@ -206,10 +256,13 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         sync()
     }
     func alternate(_ key:WorldHit){
-        guard busy.isEmpty else{return}
+        guard busy.isEmpty,surface != .picker else{return}
+        if desktopLayer {if case .quick=key{onDesktopHit?(.editWheel)};return}
         switch key{
         case .app(let i):if inventory.visible.indices.contains(i){star(inventory.visible[i])}
-        case .quick(let i):if inventory.favorites.indices.contains(i){star(inventory.favorites[i])}
+        case .quick(let i):
+            if surface == .wheel{beginPicking(i)}
+            else if let app=inventory.app(at:i){star(app)}
         default:break
         }
     }
@@ -217,10 +270,12 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         if bounds.width<=0 || bounds.height<=0{return}
         var desired=[WorldHit:(NSRect,String)]()
         func set(_ key:WorldHit,_ rect:NSRect,_ title:String){desired[key]=(rect,title)}
-        if surface != .layout{inventory.setCapacity(WorldInventory.pageSize)}
+        if surface != .layout{inventory.setCapacity(surface == .picker ? WorldPicker.pageSize:showsAlbum ? WorldAlbum.pageSize:WorldInventory.pageSize)}
         if surface == .layout,let layout=theme.recipe?.layout {
             custom.prepare(layout,view:self)
             layoutControls(set)
+        }else if showsAlbum{
+            albumControls(set)
         }else if surface == .inventory {
             let custom=theme.recipe?.layout != nil
             set(custom ? .layout:.scene,.init(x:582,y:34,width:138,height:46),custom ? "专属布局":returnToScene ? "回到场景":"进入场景")
@@ -250,13 +305,11 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         }
         if inventory.page>0 { set(.previousPage,.init(x:269,y:590,width:40,height:40),"上一页") }
         if inventory.page+1<inventory.pages { set(.nextPage,.init(x:420,y:590,width:40,height:40),"下一页") }
-        for (i,a) in inventory.favorites.enumerated() {
-            set(.quick(i),quickRect(i),"打开"+a.title+"  ⌘\(i+1) · 右键移出")
+        for i in 0..<WorldInventory.slots {
+            let label=inventory.app(at:i).map{"打开"+$0.title+"  ⌘\(i+1) · 右键移出"} ?? "为第 \(i+1) 格选择应用"
+            set(.quick(i),quickRect(i),label)
         }
         if let selected=inventory.selected{
-            for i in inventory.favorites.count..<WorldInventory.slots {
-                set(.quick(i),quickRect(i),"把"+selected.title+"加入快捷栏")
-            }
             set(.launch,.init(x:835,y:592,width:283,height:52), "打开"+selected.title)
             let starred=inventory.favoritesIDs.contains(selected.id)
             set(.star,.init(x:1130,y:592,width:54,height:52),starred ? "从快捷栏移出":"加入快捷栏")
@@ -269,7 +322,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
             set(.undo,.init(x:916,y:701,width:177,height:46),"撤销刚才的切换")
         }
         if canReview {
-            set(.review,.init(x:1103,y:701,width:122,height:46),"在景匣中选择更多组件")
+            set(.scope,.init(x:1103,y:701,width:122,height:46),"查看主题包含的组件和切换范围")
         }
     }
     private func configure(_ layout:[WorldHit:(NSRect,String)]){
@@ -296,22 +349,24 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
                 addSubview(button)
             }
             button.setAccessibilityLabel(title)
-            if case .landmark=key,surface == .scene{button.toolTip=nil}
+            if case .landmark=key,surface == .scene{button.toolTip=nil;button.isHidden=desktopLayer}
             else{button.toolTip=title}
             button.frame=rect(r)
         }
         window?.invalidateCursorRects(for:self)
         air.refresh()
-        field.isHidden=surface != .inventory && !(surface == .layout && custom.search != nil)
+        field.isHidden=surface != .inventory && surface != .picker && !(surface == .layout && custom.search != nil)
         field.isEnabled=busy.isEmpty && !field.isHidden
         field.font = .systemFont(ofSize:max(12,15*scale))
         let style=WorldPaint(theme:theme,phase:phase)
         let layoutSearch=surface == .layout && custom.search != nil
         let lt=WorldPaint.LayoutTint(custom.style,style.skin)
-        field.textColor=layoutSearch ? lt.foreground:style.text
-        field.setAccessibilityLabel(layoutSearch ? custom.searchTitle:"搜索应用")
-        field.appearance=NSAppearance(named:style.isLight ? .aqua:.darkAqua)
-        field.placeholderAttributedString=NSAttributedString(string:layoutSearch ? custom.searchTitle:"搜索应用",attributes:[.foregroundColor:(layoutSearch ? lt.foreground:style.text).withAlphaComponent(0.74)])
+        let color=surface == .picker ? WorldPicker.ink:showsAlbum ? style.ivory:layoutSearch ? lt.foreground:style.text
+        let placeholder=surface == .picker ? "搜索本机应用":layoutSearch ? custom.searchTitle:"搜索应用"
+        field.textColor=color
+        field.setAccessibilityLabel(placeholder)
+        field.appearance=NSAppearance(named:!showsAlbum && (surface == .picker || style.isLight) ? .aqua:.darkAqua)
+        field.placeholderAttributedString=NSAttributedString(string:placeholder,attributes:[.foregroundColor:color.withAlphaComponent(0.70)])
         field.frame=rect(NSRect(x:searchRect.minX+33,y:searchRect.midY-12,width:searchRect.width-65,height:24))
         needsDisplay=true
     }
@@ -323,7 +378,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
     override func updateTrackingAreas(){
         super.updateTrackingAreas()
         if let tracking {removeTrackingArea(tracking)}
-        let area=NSTrackingArea(rect:.zero,options:[.inVisibleRect,.mouseMoved,.mouseEnteredAndExited,.activeInKeyWindow],owner:self,userInfo:nil)
+        let area=NSTrackingArea(rect:.zero,options:[.inVisibleRect,.mouseMoved,.mouseEnteredAndExited,desktopLayer ? .activeAlways:.activeInKeyWindow],owner:self,userInfo:nil)
         tracking=area;addTrackingArea(area)
     }
     override func resetCursorRects(){
@@ -335,7 +390,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
     }
     override func mouseMoved(with e:NSEvent){
         let p=convert(e.locationInWindow,from:nil)
-        let next=controls.first{$0.value.frame.contains(p)}?.key ?? hoveredScene(p)
+        let next=controls.first{!$0.value.isHidden && $0.value.frame.contains(p)}?.key ?? (desktopLayer ? nil:hoveredScene(p))
         if case .quick(let i)=next,surface == .wheel {wheelIndex=i}
         let changedFocus=markerIndex != nil
         if surface != .inventory {markerIndex=nil}
@@ -343,7 +398,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         highlighted=next
         if case .app(let i)=next,inventory.visible.indices.contains(i){
             inventory.select(inventory.visible[i])
-            controls[.launch]?.setAccessibilityLabel("打开"+inventory.visible[i].title)
+            controls[.launch]?.setAccessibilityLabel((surface == .picker ? "选择":"打开")+inventory.visible[i].title)
             let title=inventory.favoritesIDs.contains(inventory.visible[i].id) ? "从快捷栏移出":"加入快捷栏"
             controls[.star]?.setAccessibilityLabel(title)
             controls[.star]?.toolTip=title
@@ -352,7 +407,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
     }
     override func mouseExited(with event:NSEvent){highlighted=nil;markerIndex=nil;needsDisplay=true}
     private func droppedFile(_ sender:NSDraggingInfo)->URL? {
-        guard busy.isEmpty,onImport != nil,
+        guard busy.isEmpty,surface != .picker,onImport != nil,
               let urls=sender.draggingPasteboard.readObjects(forClasses:[NSURL.self],options:[.urlReadingFileURLsOnly:true]) as? [URL],
               urls.count==1,let file=urls.first,file.isFileURL,file.pathExtension.lowercased()=="scenepack" else{return nil}
         return file
@@ -368,7 +423,13 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
     override func mouseDown(with event:NSEvent){
         window?.makeFirstResponder(self)
         if let target=hoveredScene(convert(event.locationInWindow,from:nil)){ choose(target) }
-        else if surface.isOverlay{back()}
+        else if surface.isOverlay{
+            let p=convert(event.locationInWindow,from:nil)
+            if (surface == .menu || surface == .settings) && rect(menuRect).contains(p){return}
+            if surface == .scope && rect(WorldScope.panel).contains(p){return}
+            if surface == .picker && rect(WorldPicker.panel).contains(p){return}
+            back()
+        }
     }
     override func scrollWheel(with event:NSEvent){
         guard usesCollection,busy.isEmpty,inventory.pages>1,event.momentumPhase.isEmpty else{return}
@@ -380,7 +441,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         }
     }
     override func keyDown(with event:NSEvent){
-        if event.keyCode==53 {back();return}
+        if event.keyCode==53 {if !event.isARepeat{back()};return}
         guard busy.isEmpty else{return}
         if surface == .layout && custom.collection == nil {
             if (event.keyCode==36 || event.keyCode==76) && custom.opened==nil {choose(.layoutHome)}
@@ -402,7 +463,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         case 126:inventory.move(-step)
         case 116:choose(.previousPage)
         case 121:choose(.nextPage)
-        case 36,76:choose(.launch)
+        case 36,76:if !event.isARepeat{choose(.launch)}
         case 49:choose(.star)
         default:
             if event.modifierFlags.intersection([.command,.control,.option]).isEmpty,
@@ -423,7 +484,10 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
                 return true
             }
             if char=="w" {choose(.close);return true}
-            if let n=Int(char),n>0,n<=inventory.favorites.count {choose(.quick(n-1));return true}
+            if let n=Int(char),n>0,n<=WorldInventory.slots {
+                if !event.isARepeat,surface != .picker{choose(.quick(n-1))}
+                return true
+            }
             if char=="[" || char=="]" {choose(char=="[" ? .previousWorld:.nextWorld);return true}
             if field.currentEditor() != nil,let selector=["v":"paste:","x":"cut:","c":"copy:","a":"selectAll:"][char]{
                 return NSApp.sendAction(NSSelectorFromString(selector),to:field.currentEditor(),from:nil)
@@ -443,15 +507,19 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         if textView.hasMarkedText(){return false}
         switch selector{
         case #selector(NSResponder.insertNewline(_:)):choose(.launch)
-        case #selector(NSResponder.moveDown(_:)):inventory.move(1);sync()
-        case #selector(NSResponder.moveUp(_:)):inventory.move(-1);sync()
-        case #selector(NSResponder.cancelOperation(_:)):clearSearch()
+        case #selector(NSResponder.moveDown(_:)):inventory.move(surface == .picker ? step:1);sync()
+        case #selector(NSResponder.moveUp(_:)):inventory.move(surface == .picker ? -step:-1);sync()
+        case #selector(NSResponder.cancelOperation(_:)):
+            if surface == .picker || inventory.query.isEmpty {back()} else{clearSearch()}
+        case #selector(NSResponder.insertTab(_:)):
+            if surface == .picker {window?.makeFirstResponder(self)}else{return false}
         default:return false
         }
         return true
     }
     override func draw(_ dirtyRect:NSRect){
         guard scale>0 else{return}
+        if desktopLayer{NSColor.clear.setFill();dirtyRect.fill(using:.copy)}
         NSGraphicsContext.saveGraphicsState()
         let transform=NSAffineTransform()
         transform.translateX(by:offset.x,yBy:offset.y)

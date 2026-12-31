@@ -381,7 +381,7 @@ struct AutomationPanel:View {
                     VStack(alignment:.leading,spacing:3){
                         Text("自动展开应用图鉴").font(.system(size:13,weight:.semibold))
                         let wantsLogin=InventoryArrival(rawValue:inventoryMode)?.loginEnabled==true
-                        Text(wantsLogin && login != .enabled ? "登录时展开需要打开上面的自动启动。" : "验证成功后显示。按 Esc 回到原来的窗口。")
+                        Text(wantsLogin && login != .enabled ? "登录时展开需要打开上面的自动启动。" : "验证成功后显示。按 ⌘W 回到原来的窗口。")
                             .font(.system(size:12)).foregroundStyle(.secondary)
                     }
                     Spacer()

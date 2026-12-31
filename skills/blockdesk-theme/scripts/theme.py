@@ -12,7 +12,7 @@ import sys
 
 COLORS = ("base", "surface", "accent", "signal", "ink")
 DEFAULT = ["071421", "142B41", "52E9FF", "A397FF", "E3FAFF"]
-ACTIONS = set("compass mail folder book camera clock gear terminal chest desktop applications light downloads arcade phone radio assistant".split())
+ACTIONS = set("compass mail folder book camera clock gear terminal chest desktop applications menu light downloads arcade phone radio assistant".split())
 LIMIT = 16 * 1024 * 1024
 
 def require(ok, message):

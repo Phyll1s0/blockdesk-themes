@@ -29,7 +29,15 @@ final class WorldInventory {
     private let defaults: UserDefaults
     private(set) var capacity=WorldInventory.pageSize
     private(set) var apps=[LakeApp]()
-    private(set) var favoritesIDs=[String]()
+    // A hole belongs to its numbered slot. Legacy lists are valid prefixes.
+    private var slotIDs=Array(repeating:"",count:WorldInventory.slots)
+    var favoritesIDs:[String] {slotIDs.filter{!$0.isEmpty}}
+    var firstFour:[LakeApp] {(0..<4).compactMap{app(at:$0)}}
+    func slot(of id:String)->Int? {id.isEmpty ? nil:slotIDs.firstIndex(of:id)}
+    func app(at index:Int)->LakeApp? {
+        guard slotIDs.indices.contains(index),!slotIDs[index].isEmpty else{return nil}
+        return apps.first{$0.id==slotIDs[index]}
+    }
     private(set) var themeID=""
     private(set) var group: WorldGroup = .all
     private(set) var page=0
@@ -63,7 +71,7 @@ final class WorldInventory {
     // these flags from an imported theme, or store them in a shared pack.
     func rememberSideFavorites(){
         if !themeID.isEmpty,showsSideRail,!favoritesIDs.isEmpty,defaults.object(forKey:preferenceKey)==nil{
-            defaults.set(favoritesIDs,forKey:preferenceKey)
+            saveSlots()
         }
     }
     var showsSideRail:Bool {
@@ -78,6 +86,15 @@ final class WorldInventory {
         get {!themeID.isEmpty && defaults.bool(forKey:"Inventory.SideFolded."+themeID)}
         set {if !themeID.isEmpty{defaults.set(newValue,forKey:"Inventory.SideFolded."+themeID)}}
     }
+    // The desktop follows the user's chosen landing page until overridden.
+    var showsDesktopHUD:Bool {
+        get { !themeID.isEmpty && ((defaults.object(forKey:"Inventory.DesktopHUD."+themeID) as? Bool) ?? opensScene) }
+        set {if !themeID.isEmpty {defaults.set(newValue,forKey:"Inventory.DesktopHUD."+themeID)}}
+    }
+    var hudSize:WorldHUDSize {
+        get {WorldHUDSize(rawValue:defaults.string(forKey:"Inventory.HUDSize."+themeID) ?? "") ?? .compact}
+        set {if !themeID.isEmpty {defaults.set(newValue.rawValue,forKey:"Inventory.HUDSize."+themeID)}}
+    }
     private var search=[String:String]()
     private static let first=["com.openai.codex","com.google.chrome","com.microsoft.vscode","com.apple.terminal",
                               "com.apple.finder","com.apple.notes","com.apple.mail","com.apple.music","com.apple.photos",
@@ -91,7 +108,7 @@ final class WorldInventory {
     }
     func update(_ list:[LakeApp],theme:String) {
         var seen=Set<String>()
-        let unique = list.filter{seen.insert($0.id).inserted}
+        let unique = list.filter{!$0.id.isEmpty && seen.insert($0.id).inserted}
         let rank = Dictionary(uniqueKeysWithValues:unique.map { app in
             (app.id, Self.first.firstIndex(of:app.id.lowercased()) ?? (app.pinned ? 80 : app.isRunning ? 90:100))
         })
@@ -109,12 +126,13 @@ final class WorldInventory {
         })
         let changed = theme != themeID
         themeID=theme
-        if let stored=defaults.stringArray(forKey:preferenceKey) {
-            var used=Set<String>()
-            favoritesIDs=Array(stored.filter{seen.contains($0) && used.insert($0).inserted}.prefix(Self.slots))
-        } else {
-            favoritesIDs=Array(apps.filter{$0.pinned}.prefix(Self.slots-2).map(\.id))
-            if favoritesIDs.isEmpty { favoritesIDs=Array(apps.prefix(5).map(\.id)) }
+        slotIDs=Array(repeating:"",count:Self.slots)
+        let pinned=apps.filter{$0.pinned}.prefix(Self.slots-2).map(\.id)
+        let initial=pinned.isEmpty ? apps.prefix(5).map(\.id):pinned
+        let stored=defaults.stringArray(forKey:preferenceKey) ?? initial
+        var used=Set<String>()
+        for (i,id) in stored.prefix(Self.slots).enumerated() where seen.contains(id) && !id.isEmpty {
+            if used.insert(id).inserted {slotIDs[i]=id}
         }
         if changed { group = .all; query=""; selectedID=nil }
         filter(keeping:!changed)
@@ -163,15 +181,32 @@ final class WorldInventory {
         page=index
         selectedID=visible.first?.id
     }
-    func toggle(_ app:LakeApp) -> Bool {
-        guard apps.contains(where:{$0.id==app.id}) else { return false }
-        if favoritesIDs.contains(app.id) { favoritesIDs.removeAll{$0==app.id} }
-        else {
-            guard favoritesIDs.count < Self.slots else{return false}
-            favoritesIDs.append(app.id)
-        }
-        defaults.set(favoritesIDs,forKey:preferenceKey)
+    private func saveSlots(){
+        guard !themeID.isEmpty else{return}
+        var stored=slotIDs
+        while stored.last=="" {stored.removeLast()}
+        defaults.set(stored,forKey:preferenceKey)
+    }
+    @discardableResult func assign(_ app:LakeApp,to index:Int)->Bool{
+        guard !themeID.isEmpty,slotIDs.indices.contains(index),!app.id.isEmpty,
+              apps.contains(where:{$0.id==app.id}) else{return false}
+        if let other=slot(of:app.id) {
+            slotIDs.swapAt(index,other)
+        }else{slotIDs[index]=app.id}
+        saveSlots()
         filter(keeping:true)
         return true
+    }
+    @discardableResult func remove(at index:Int)->Bool{
+        guard !themeID.isEmpty,slotIDs.indices.contains(index),!slotIDs[index].isEmpty else{return false}
+        slotIDs[index]=""
+        saveSlots()
+        filter(keeping:true)
+        return true
+    }
+    func toggle(_ app:LakeApp) -> Bool {
+        if let index=slot(of:app.id){return remove(at:index)}
+        guard let index=slotIDs.firstIndex(of:"") else{return false}
+        return assign(app,to:index)
     }
 }

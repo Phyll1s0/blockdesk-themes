@@ -31,7 +31,7 @@ final class WorldAtmosphere:NSView {
         DispatchQueue.main.async{[weak self] in self?.refresh()}
     }
     func refresh(){
-        guard let host,let layer,let panel=host.window,panel.isVisible,panel.isKeyWindow,
+        guard let host,!host.desktopLayer,let layer,let panel=host.window,panel.isVisible,panel.isKeyWindow,
               panel.occlusionState.contains(.visible),host.busy.isEmpty,
               (host.surface == .scene || host.surface == .scenery),
               host.theme.skin.appearance.enabled,

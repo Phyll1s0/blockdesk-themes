@@ -26,7 +26,7 @@ import AppKit
         let catalog=LakeCatalog(defaults:defaults)
         let theme=try WorldTheme.read(root.appendingPathComponent("profile"))
         let prior=NSWorkspace.shared.frontmostApplication
-        let names=["Close","Minimize","Quit","Switch","Other"]
+        let names=["Close","Minimize","Quit","Quick","Switch","Other"]
         let testIDs=names.compactMap{Bundle(url:root.appendingPathComponent($0+".app"))?.bundleIdentifier}
         defer{
             for n in names {mark(n+".done")}
@@ -57,11 +57,13 @@ import AppKit
             c.enter(.inventory)
             c.inventory.select(offered)
             c.choose(.launch)
-            try await until(name+" 两个窗口"){exists(name+".one")}
-            try await Task.sleep(nanoseconds:810_000_000)
-            let observed=NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
-            guard controller.isAway,controller.isVisible,observed==offered.id else{
-                throw Skin.Invalid(name+" 还有窗口，过早返回或取消。away=\(controller.isAway),visible=\(controller.isVisible),active=\(NSApp.isActive)")
+            if name != "Quick" {
+                try await until(name+" 两个窗口"){exists(name+".one")}
+                try await Task.sleep(nanoseconds:810_000_000)
+                let observed=NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
+                guard controller.isAway,controller.isVisible,observed==offered.id else{
+                    throw Skin.Invalid(name+" 还有窗口，过早返回或取消。away=\(controller.isAway),visible=\(controller.isVisible),active=\(NSApp.isActive)")
+                }
             }
             try await until(name+" 最后窗口"){exists(name+".last")}
             if name=="Switch" {
@@ -77,7 +79,7 @@ import AppKit
                 guard c.surface == .scene,win.firstResponder===c,(name=="Quit" || alive) else{
                     throw Skin.Invalid("场景没有恢复键盘操作")
                 }
-                print("PASS ·",name,"2 → 1 → 0 visible windows, process alive",alive,"scene key")
+                print("PASS ·",name,name=="Quick" ? "short visit":"2 → 1 → 0 visible windows","process alive",alive,"scene key")
                 controller.close()
                 if let prior,prior.activationPolicy == .regular{try await until("恢复原应用"){prior.isActive}}
             }

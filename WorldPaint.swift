@@ -112,7 +112,7 @@ struct WorldPaint {
     }
     func draw(_ view:WorldCanvas) {
         let rect=view.visibleBoard
-        if view.surface == .inventory {drawBook(view)}else{drawJourney(view)}
+        if view.showsAlbum {drawAlbum(view)}else if view.surface == .inventory {drawBook(view)}else{drawJourney(view)}
         drawNotices(view,rect:rect)
     }
     private func drawBook(_ view:WorldCanvas) {
@@ -138,7 +138,7 @@ struct WorldPaint {
     }
     private func drawNotices(_ view:WorldCanvas,rect:NSRect) {
         if !view.notice.isEmpty {
-            let notice=NSRect(x:306,y:110,width:668,height:46)
+            let notice=view.surface == .wheel ? NSRect(x:400,y:33,width:480,height:40):NSRect(x:306,y:110,width:668,height:46)
             box(notice,glass,edge.withAlphaComponent(0.64),round:22)
             label(view.notice,notice.insetBy(dx:16,dy:0),16,text)
         }
@@ -350,14 +350,12 @@ extension WorldPaint {
         if let drawing=skin.layer("dock"){
             image(drawing,toolbar,body.shape=="pixel" ? 0.55:0.48,stretch:true)
         }
-        let prepared=view.inventory.favorites
         for i in 0..<WorldInventory.slots {
             let r=view.quickRect(i)
-            let hasApp=prepared.indices.contains(i)
             let hot=view.highlighted == .quick(i)
             box(r,hot ? gem.withAlphaComponent(0.28):glass.withAlphaComponent(0.80),
                 hot ? gem:faint,width:hot ? 2:1,round:min(10,radius))
-            if hasApp {item(prepared[i],in:r.insetBy(dx:6,dy:6),view:view)}
+            if let app=view.inventory.app(at:i) {item(app,in:r.insetBy(dx:6,dy:6),view:view)}
             else{symbol("plus",r,14,muted)}
             let chip=NSRect(x:r.minX-3,y:r.maxY-15,width:20,height:20)
             box(chip,glass,edge.withAlphaComponent(0.71),round:6)
@@ -381,9 +379,9 @@ extension WorldPaint {
             label(title,.init(x:916,y:701,width:177,height:46),16,muted)
         }
         if view.canReview {
-            let r=view.position(.review)
-            box(r,view.highlighted == .review ? text.withAlphaComponent(0.16):.clear,faint,round:22)
-            label("更多设置",r,15.5,text)
+            let r=view.position(.scope)
+            box(r,view.highlighted == .scope ? text.withAlphaComponent(0.16):.clear,faint,round:22)
+            label("主题组件",r,15.5,text)
         }else{
             label("Esc  返回",.init(x:1103,y:701,width:122,height:46),15.5,text)
         }
