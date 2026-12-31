@@ -18,7 +18,7 @@ import play_model,play_schema
 
 def rgb(h):return tuple(int(h[i:i+2],16)/255 for i in (1,3,5))
 def rect(cr,x,y,w,h,color,r=0):
-    cr.set_source_rgb(*rgb(color))
+    cr.new_path();cr.set_source_rgb(*rgb(color))
     if not r:cr.rectangle(x,y,w,h)
     else:
         for a,b,start in ((x+w-r,y+r,-90),(x+w-r,y+h-r,0),(x+r,y+h-r,90),(x+r,y+r,180)):
@@ -26,7 +26,7 @@ def rect(cr,x,y,w,h,color,r=0):
         cr.close_path()
     cr.fill()
 def label(cr,x,y,text,size=18,color="#F5EACF",weight=0):
-    cr.set_source_rgb(*rgb(color));cr.select_font_face("DejaVu Sans",0,weight);cr.set_font_size(size)
+    cr.new_path();cr.set_source_rgb(*rgb(color));cr.select_font_face("DejaVu Sans",0,weight);cr.set_font_size(size)
     cr.move_to(x,y);cr.show_text(text)
 
 class Garden:
@@ -49,7 +49,23 @@ class Garden:
         self.win.show_all();GLib.timeout_add(750,self.tick)
     def geometry(self):
         w=self.area.get_allocated_width();h=self.area.get_allocated_height()
-        scale=min(w/1100,h/660);return w,h,scale,(w-1100*scale)/2,(h-660*scale)/2
+        # Background covers the output; playable hit zones fit the actual
+        # usable space, not under the native bar or an authored v5 edge.
+        reserves={"top":30,"bottom":128,"left":0,"right":0}
+        try:
+            edge=self.path/"layout-edge.json"
+            if edge.is_file():
+                e=session.read_json(edge);side=e["side"]
+                if side in reserves:
+                    reserves["bottom"]=0
+                    reserves[side]=max(reserves[side],min(300,e["width" if side in ("left","right") else "height"]))
+            elif (self.path/"hotbar.json").is_file():
+                reserves["bottom"]=min(240,session.read_json(self.path/"hotbar.json")["height"])
+        except (OSError,ValueError,KeyError,TypeError):pass
+        aw=max(100,w-reserves["left"]-reserves["right"])
+        ah=max(100,h-reserves["top"]-reserves["bottom"])
+        scale=min(aw/1100,ah/660)
+        return w,h,scale,reserves["left"]+(aw-1100*scale)/2,reserves["top"]+(ah-660*scale)/2
     def draw(self,area,cr):
         self.draw_count+=1
         w,h,scale,ox,oy=self.geometry();cr.set_source_rgb(.12,.19,.18);cr.paint()
@@ -71,7 +87,7 @@ class Garden:
         label(cr,970,76,"FISH",12,"#E9D8A5",1);label(cr,970,111,str(self.state["fish"]),27)
         # Raised vegetable bed integrated with the existing paper landscape.
         def ellipse(x,y,w,h,color):
-            cr.save();cr.translate(x+w/2,y+h/2);cr.scale(w/2,h/2)
+            cr.new_path();cr.save();cr.translate(x+w/2,y+h/2);cr.scale(w/2,h/2)
             cr.set_source_rgb(*rgb(color));cr.arc(0,0,1,0,2*math.pi);cr.fill();cr.restore()
         ellipse(377,377,455,205,"#304B40")
         ellipse(390,359,432,209,p["grass"])

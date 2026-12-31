@@ -51,5 +51,5 @@ uses platform-native desktop/window placement and lifecycle, and obtains explici
 consent. Platform-specific runtime API and wallpaper surface policy are separate
 from this portable data format. XDG isolation is not a general security sandbox.
 
-Linux CI tests use a disposable Sway compositor and real compositor cursor input,
+Linux CI tests use a disposable Sway compositor and real Wayland virtual pointer input,
 not click callbacks mocked in Python.

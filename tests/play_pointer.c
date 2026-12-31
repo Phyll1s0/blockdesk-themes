@@ -22,7 +22,7 @@ static const struct wl_message pointer_methods[] = {
 static const struct wl_interface pointer_interface = {
     "zwlr_virtual_pointer_v1",1,9,pointer_methods,0,NULL
 };
-static const struct wl_interface *const create_types[] = {
+static const struct wl_interface *create_types[] = {
     &wl_seat_interface, &pointer_interface
 };
 static const struct wl_message manager_methods[] = {
