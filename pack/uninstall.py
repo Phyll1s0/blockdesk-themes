@@ -15,6 +15,7 @@ import re
 import secrets
 import stat
 import subprocess
+import time
 
 import engine
 from archive import NAMES, digest, dump, need, parse
@@ -404,6 +405,7 @@ def _auxiliary(report, preview=False):
     identifier = BUNDLES['app'][0]
     prefs = library / 'Preferences' / (identifier + '.plist')
     cache = library / 'Caches' / identifier
+    inventory = library / 'Preferences/studio.scenepack.inventory.plist'
     desktop = library / 'Preferences' / (BUNDLES['workshop'][0] + '.plist')
     merged = EXISTS(TARGETS['app'] / NESTED_HOST) and not EXISTS(TARGETS['workshop'])
     # Remove only our exact code files. Keep later edits, user-owned palettes
@@ -447,14 +449,24 @@ def _auxiliary(report, preview=False):
             message = f'{clips}（{exc}）'
             if message not in report['preserved']:
                 report['preserved'].append(message)
-    for path in ((prefs, cache, desktop) if merged else (prefs, cache)):
+    for path in ((prefs, cache, desktop, inventory) if merged else (prefs, cache)):
         if not EXISTS(path):
             continue
         try:
             _no_links(path)
             entries = [(path, path == cache)]
-            if path in (prefs, desktop):
+            if path in (prefs, desktop, inventory):
                 data = plistlib.loads(_regular_plist(path))
+                if path == desktop and not preview:
+                    # The helper verifies Dock via CFPreferences. The backing
+                    # plist may still show its previous value until cfprefsd
+                    # flushes it. Never delete a marker which is still there.
+                    for _ in range(12):
+                        if not isinstance(data, dict) or 'WorkshopDockRestoreV2' not in data:
+                            break
+                        time.sleep(0.1)
+                        _no_links(path)
+                        data = plistlib.loads(_regular_plist(path))
                 allowed = {'autoHideChromeNewTabFooter', 'UnlockGateEnabled', 'SceneAppDefaultsV1', 'SceneAppLookV1', 'GoogleLinkedV1','GoogleVerifiedVersionV2','SceneCodexFollowV1'}
                 if path == desktop:
                     allowed = {'ConfirmedSystemAppearance', 'DisableDesktopMotion', 'DesktopMotionTuning'}
@@ -463,6 +475,32 @@ def _auxiliary(report, preview=False):
                     if preview:
                         allowed.add('WorkshopDockRestoreV2')
                 def known_setting(key, value):
+                    if path == inventory:
+                        field = re.fullmatch(r'Inventory\.([A-Za-z]+)\.[a-f0-9]{64}', key)
+                        if not field:
+                            return False
+                        kind = field.group(1)
+                        if kind == 'Favorites':
+                            return (isinstance(value, list) and len(value) <= 8
+                                    and all(isinstance(v, str) and len(v) <= 255 and '/' not in v for v in value))
+                        if kind == 'Order':
+                            return value in ('wheel', 'running', 'category', 'name')
+                        if kind == 'HUDSize':
+                            return value in ('small', 'compact', 'original')
+                        return (kind in ('OpenScene','ReturnToScene','SideRail','SideFolded','DesktopHUD')
+                                and isinstance(value, bool))
+                    if path == prefs:
+                        if key == 'InventoryArrivalV1':
+                            return value in ('off', 'login', 'unlock', 'both')
+                        if key == 'SceneCodexVerifiedColorsV1':
+                            return isinstance(value, bytes) and len(value) == 32
+                        # Only the installed helper may clear a pending restore.
+                        # In preview list the file conditionally, never delete
+                        # a still-present backup from the final cleanup pass.
+                        if key == 'SceneCodexRestoreV1':
+                            return preview and isinstance(value, bytes) and 0 < len(value) < 65536
+                    if path == desktop and key == 'MirrorDockApplications':
+                        return isinstance(value, bool)
                     if key in allowed or key.startswith(('NS', 'Apple', 'com.apple.')):
                         return True
                     if path != desktop or not re.fullmatch(r'SceneDesignV1\.[a-f0-9]{64}', key):
@@ -489,7 +527,7 @@ def _auxiliary(report, preview=False):
                 report['preserved'].append(message)
 
 
-def _recover(records, report):
+def _recover(records, report, *, retiring_desktop=False):
     blocked = set()
     for folder, data in records:
         if not any(map(_active, data['steps'])):
@@ -500,7 +538,7 @@ def _recover(records, report):
             if s.get('undone') and _active(s):
                 s['undone'] = False
         try:
-            engine.reverse(folder, data, blocked=blocked, check=_before_undo)
+            engine.reverse(folder, data, blocked=blocked, check=_before_undo, retiring_desktop=retiring_desktop)
             report['pending'] -= 1
             report['restored'].append(folder.name)
         except ValueError as exc:
@@ -552,9 +590,13 @@ def _cleanup(records, items, report):
     if 'app' in items:
         from adapters import google
         base=google.folder()
-        if str(base/'manifest.json') in report['planned']:
-            for directory in (base,base.parent):
-                if directory.is_dir() and not directory.is_symlink() and not any(directory.iterdir()):
+        if base.parent == engine.STATE.parent/'AppColors' and not base.parent.is_symlink():
+            directories=[base.parent/'Obsidian', base.parent]
+            if str(base/'manifest.json') in report['planned']:
+                directories.insert(0,base)
+            for directory in directories:
+                if (not directory.is_symlink() and directory.is_dir() and directory.stat().st_uid==os.getuid()
+                        and not any(directory.iterdir())):
                     directory.rmdir()
     for k, path in TARGETS.items():
         if k not in items or not EXISTS(path):
@@ -588,7 +630,7 @@ def _run(dry_run, themes_only):
         try:
             if report['admin']:
                 need(sys.stdin.isatty(), '需在本机终端运行，才能授权恢复共享航拍缓存。')
-            _recover(records, report)
+            _recover(records, report, retiring_desktop=not themes_only and _host(items) is not None)
             if not problems:
                 _cleanup(records, items, report)
                 if not themes_only:
@@ -600,7 +642,12 @@ def _run(dry_run, themes_only):
     if dry_run:
         lines.append(f"待撤销 {report['pending']} 批导入。确认恢复后，将把 {len(records)} 份记录和备份移至废纸篓。")
         if report['planned']:
-            lines.append('将移至废纸篓的安装项包括 ' + '、'.join(Path(p).name for p in report['planned']) + '。')
+            tools=[path.name for path in TARGETS.values() if str(path) in report['planned']]
+            if tools:
+                lines.append('将移到废纸篓的安装项有 ' + '、'.join(tools) + '。')
+            other=len(report['planned'])-len(tools)
+            if other:
+                lines.append(f'另有 {other} 项已核对的本机设置、缓存或配套文件会移到废纸篓。')
             if not problems and _managed_login(_host(items)):
                 lines.append('如已开启，将关闭景匣桌面的登录后自动启动。')
             if _host(items):
@@ -621,7 +668,7 @@ def _run(dry_run, themes_only):
     if EXISTS(engine.STATE.parent/'Themes'):
         lines.append('保留「我的主题」中的本地副本，可在封面菜单里单独移除。')
     if report['chrome']:
-        lines.append('Chrome 需手动移除景匣扩展，在「设置 → 外观」恢复主题，并按需重新显示页脚。')
+        lines.append('如果 Chrome 仍加载景匣扩展，请在浏览器中手动移除，再按需恢复标签栏主题。')
     if report['saver']:
         lines.append('如曾选择景匣屏保，请在系统设置中另选屏保。')
     report['preserved'].extend(problems)

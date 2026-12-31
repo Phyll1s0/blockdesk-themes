@@ -218,7 +218,7 @@ def history():
     return items
 def undo_conflict(note):
     return str(note).startswith(('已跳过访达','保留已编辑'))
-def reverse(directory,record,*,blocked=None,check=None):
+def reverse(directory,record,*,blocked=None,check=None,retiring_desktop=False):
     errors=[];notes=[]
     for step in reversed(record['steps']):
         if step.get('undone') or step.get('changed') is False:continue
@@ -234,7 +234,8 @@ def reverse(directory,record,*,blocked=None,check=None):
                 if step.get('adapter')=='aerial':adapter=aerial
                 elif step.get('adapter')=='saver':adapter=saver
                 elif adapter is saver:adapter=lock
-            note=adapter.undo(step.get('receipt',{}),directory/k)
+            extra={'retiring':True} if retiring_desktop and adapter is desktop else {}
+            note=adapter.undo(step.get('receipt',{}),directory/k,**extra)
             # Keep journals (including the Terminal background) for a user-edited
             # item. Do not replay an older undo over a newer conflict.
             if blocked is not None and undo_conflict(note):

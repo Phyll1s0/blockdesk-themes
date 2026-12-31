@@ -33,6 +33,7 @@ private final class InventoryPanel:NSWindow {
 /// operation with a bound digest. No host action is triggered by a pack.
 @MainActor final class WorldWindow:NSObject, NSWindowDelegate {
     nonisolated static let request=Notification.Name("studio.scenepack.importer.showInventory")
+    nonisolated static let removalReview=Notification.Name("studio.scenepack.importer.reviewRemoval")
     nonisolated static let visibility=Notification.Name("studio.scenepack.importer.inventoryVisibility")
     private func announceVisibility(_ shown:Bool){
         guard Bundle.main.bundleIdentifier=="studio.scenepack.importer" else{return}

@@ -31,6 +31,11 @@ MainActor.assumeIsolated {
     app.finishLaunching()
     let model=Model()
     do{
+        let review=try JSONDecoder().decode(ResultInfo.self,from:Data(#"{"complete":true,"pending":25,"planned":["/Applications/景匣.app","/a/b/scene-pack","/other/target/wall-abc.png"],"chrome":true}"#.utf8))
+        let copy=review.removalReview(themesOnly:false)
+        precondition(review.removalIncludesApp && !review.removedApp && copy.contains("25 批") && copy.contains("创作 Skill") && !copy.contains("wall-abc") && copy.contains("保留"))
+        let failed=try JSONDecoder().decode(ResultInfo.self,from:Data(#"{"complete":false,"problems":["20261230-120000-0000000000 桌面已编辑"]}"#.utf8))
+        precondition(failed.removalIssues.contains("桌面已编辑") && !failed.removalIssues.contains("20261230"))
         let home=FileManager.default.homeDirectoryForCurrentUser
         let expected=URL(fileURLWithPath:CommandLine.arguments[2],isDirectory:true)
         guard realpathMatches(home.path,expected.path) else{

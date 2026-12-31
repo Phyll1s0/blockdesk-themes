@@ -116,7 +116,14 @@ struct Landing:View {
                 Label("恢复原貌",systemImage:"power")
                     .font(.system(size:13,weight:.semibold)).padding(.horizontal,17).frame(height:34)
                     .background(Color.white.opacity(0.95),in:Capsule()).foregroundStyle(ink)
-            }.help("一键关闭景匣效果和登录自启动。保留主题、编辑和视频，Chrome 请单独确认。")
+            }.help("关闭景匣效果和登录自启动，保留应用、主题和编辑。")
+            Button{m.uninstall()}label:{
+                Label("卸载景匣",systemImage:"trash")
+                    .font(.system(size:13,weight:.semibold)).fixedSize().padding(.horizontal,13).frame(height:34)
+                    .background(.black.opacity(0.44),in:Capsule())
+                    .overlay(Capsule().stroke(.white.opacity(0.28)))
+            }.help("先查看还原范围。保留主题包和原始素材。")
+             .accessibilityIdentifier("SceneReviewRemoval")
         }
     }
     private func actions(_ art:DesktopArt)->some View{

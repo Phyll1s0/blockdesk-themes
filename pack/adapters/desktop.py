@@ -171,7 +171,7 @@ def apply(path,backup,*,world=None):
             os.replace(tmp,backup/'desktop.json')
     return state
 
-def undo(receipt,backup):
+def undo(receipt,backup,*,retiring=False):
     if not receipt:
         if not (backup/'desktop.json').exists():return '桌面未写入。'
         receipt=json.loads((backup/'desktop.json').read_text())
@@ -179,6 +179,16 @@ def undo(receipt,backup):
     before={WORLD:None,**receipt['before']}
     after={WORLD:None,**receipt['after']} if receipt.get('after') else None
     now=snapshot()
+    # Toggling to a built-in skin and back may change only the previous
+    # slot. On full removal this fixed token is disposable. A changed active
+    # skin, custom file, world, or arbitrary previous file is still a conflict.
+    if retiring and after and now!=after:
+        previous='Previous.blockskin'
+        path=SKINS/previous
+        if (dict(after,**{previous:now[previous]})==now and now[previous]
+                and path.stat().st_size in (4,5) and path.read_bytes() in (b'lake',b'orbit',b'tape')
+                and snapshot()==now):
+            after=now
     launched=receipt.get('launched')
     if launched and now==after:
         need(isinstance(launched,str) and re.fullmatch(r'[0-9]+-[0-9]+',launched),'桌面启动记录无效。')

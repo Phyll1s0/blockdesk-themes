@@ -62,6 +62,37 @@ struct ResultInfo:Decodable{
     var workspace:Bool?=nil
     let checks:[OffStep]?
     let problems:[String]?
+    var pending,backups:Int?
+    var planned,removed,restored:[String]?
+    var aerial,saver:Bool?
+    var removalIncludesApp:Bool{(planned ?? []).contains("/Applications/景匣.app")}
+    var removedApp:Bool{(removed ?? []).contains("/Applications/景匣.app")}
+    func removalReview(themesOnly:Bool)->String{
+        if complete != true {return removalIssues}
+        var lines=[String]()
+        if let count=pending,count>0{lines.append("还原 \(count) 批主题改动。手动改过的内容会保留。")}
+        if !themesOnly && removalIncludesApp {
+            lines.append("退出桌面，恢复系统 Dock，关闭景匣登录项。")
+            let files=Set(planned ?? [])
+            let names=[("景匣.app","景匣"),("scenepack","命令行"),("scene-pack","创作 Skill")]
+                .filter{pair in files.contains{URL(fileURLWithPath:$0).lastPathComponent==pair.0}}.map{$0.1}
+            lines.append("把"+(names+["本机设置"]).joined(separator:"、")+"移到废纸篓。")
+        }else if themesOnly{lines.append("保留景匣和工具。")}
+        if aerial==true{lines.append("还原景匣接管的系统墙纸和锁屏。")}
+        if admin==true{lines.append("更改共享航拍时系统会要求管理员验证。")}
+        if chrome==true{lines.append("如果 Chrome 已加载景匣扩展，请在浏览器里移除。")}
+        if !(preserved ?? []).isEmpty{lines.append("另有 \(preserved?.count ?? 0) 项会保留。")}
+        lines.append("\n保留「我的主题」、原始主题包和录屏。")
+        return lines.joined(separator:"\n")
+    }
+    var removalIssues:String{
+        let issues=(problems ?? []).prefix(3).map{row -> String in
+            let words=row.split(separator:" ",maxSplits:1)
+            return words.count==2 && words[0].first?.isNumber==true ? String(words[1]):row
+        }
+        if issues.isEmpty{return message ?? error ?? "请检查安装记录。"}
+        return issues.joined(separator:"\n")+"\n\n恢复记录还在，可以从这里重试。"
+    }
 }
 struct Failure:LocalizedError{let reason:String;init(_ s:String){reason=s};var errorDescription:String?{reason}}
 func run(_ args:[String]) throws -> Data{
@@ -315,7 +346,7 @@ func fresh() throws ->URL{
         load(pack,initial:initial,showStyle:initial=="apps")
     }
     func uninstall(themesOnly:Bool=false){
-        guard busy.isEmpty,assistant==nil,editor==nil,NSApp.mainWindow?.attachedSheet==nil else{return}
+        guard available,worldWindow?.writing != true else{return}
         let flags=themesOnly ? ["--themes-only"]:[]
         busy="正在核对安装记录"
         Task{
@@ -326,8 +357,15 @@ func fresh() throws ->URL{
                 busy=""
                 let alert=NSAlert()
                 alert.alertStyle = .warning
-                alert.messageText=themesOnly ? "还原并清理导入记录？":"还原主题并卸载景匣？"
-                alert.informativeText=report.message ?? ""
+                alert.messageText=themesOnly ? "还原并清理导入记录？":"卸载景匣，保留主题包？"
+                alert.informativeText=report.removalReview(themesOnly:themesOnly)
+                if !themesOnly && report.complete==true && !report.removalIncludesApp{
+                    alert.messageText="未找到已登记的景匣安装"
+                    alert.informativeText="请从安装到「应用程序」的景匣卸载。没有改动你的文件。"
+                    alert.addButton(withTitle:"好")
+                    alert.runModal()
+                    return
+                }
                 guard report.complete==true else{
                     alert.messageText="有项目需要先处理"
                     alert.addButton(withTitle:"好")
@@ -335,7 +373,7 @@ func fresh() throws ->URL{
                     return
                 }
                 alert.addButton(withTitle:"取消")
-                let yes=alert.addButton(withTitle:themesOnly ? "还原主题":"还原并卸载")
+                let yes=alert.addButton(withTitle:themesOnly ? "还原主题":"卸载景匣")
                 yes.hasDestructiveAction=true
                 if alert.runModal() == .alertSecondButtonReturn {
                     execute(["uninstall","--yes"]+flags,admin:report.admin == true)
@@ -584,12 +622,24 @@ func fresh() throws ->URL{
                 if removing {
                     busy=""
                     let done=NSAlert()
-                    let quit=status.complete==true && !args.contains("--themes-only")
-                    done.messageText=status.complete==true ? (quit ? "卸载完成":"已还原主题"):"有项目需要检查"
-                    done.informativeText=note
+                    let whole = !args.contains("--themes-only")
+                    let quit=status.complete==true && whole && status.removedApp
+                    if quit && (status.preserved ?? []).isEmpty{
+                        busy="景匣已移到废纸篓，主题包已保留"
+                        try? await Task.sleep(nanoseconds:1_650_000_000)
+                        busy="";NSApp.terminate(nil);return
+                    }
+                    let pending=status.complete != true || (whole && !quit)
+                    done.messageText=pending ? "还有项目未还原":(quit ? "已卸载景匣，保留了以下项目":"已还原主题")
+                    done.informativeText=pending ? status.removalIssues:
+                        (quit ? (status.preserved ?? []).prefix(5).joined(separator:"\n"):note)
                     done.addButton(withTitle:quit ? "退出":"好")
-                    done.runModal()
+                    if pending && status.admin != true{done.addButton(withTitle:"重试未完成的项目")}
+                    if done.runModal() == .alertSecondButtonReturn{
+                        execute(args,admin:admin);return
+                    }
                     if quit{NSApp.terminate(nil);return}
+                    refresh();return
                 }
                 if stopping || applying || shelving {
                     clearCache();discardDraft();current=nil;plan=nil;selected=[]
@@ -874,7 +924,10 @@ struct Content:View{
         window.center();window.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)
         m.refresh()
         DistributedNotificationCenter.default().addObserver(self,selector:#selector(showInventoryRequest(_:)),name:WorldWindow.request,object:nil)
-        if CommandLine.arguments.contains("--worlds"){
+        DistributedNotificationCenter.default().addObserver(self,selector:#selector(showRemovalReview(_:)),name:WorldWindow.removalReview,object:nil)
+        if CommandLine.arguments.dropFirst().elementsEqual(["--review-removal"]){
+            DispatchQueue.main.async{self.reviewRemoval()}
+        }else if CommandLine.arguments.contains("--worlds"){
             DispatchQueue.main.async{self.openWorld()}
         }
     }
@@ -883,6 +936,22 @@ struct Content:View{
             guard let self, GateSession.current == .desktop,self.m.busy.isEmpty else{return}
             self.openWorld()
         }
+    }
+    @objc private func showRemovalReview(_ note:Notification){
+        guard let id=note.object as? String,let pid=pid_t(id),pid>0 else{return}
+        DispatchQueue.main.async{ [weak self] in
+            let helper=Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/SceneDesktop.app").standardizedFileURL
+            guard let app=NSRunningApplication(processIdentifier:pid),!app.isTerminated,
+                  app.bundleIdentifier=="studio.blockdesk.workshop",app.bundleURL?.standardizedFileURL==helper else{return}
+            self?.reviewRemoval()
+        }
+    }
+    private func reviewRemoval(){
+        guard GateSession.current == .desktop else{return}
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps:true)
+        guard m.available,m.worldWindow?.writing != true else{NSSound.beep();return}
+        m.uninstall()
     }
     @objc func openWorld(){m.showWorld(file:m.plan?.rows.contains(where:{$0.key=="desktop"})==true ? m.current:nil,expected:m.plan?.digest)}
     @objc func openStation(){

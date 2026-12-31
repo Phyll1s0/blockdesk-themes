@@ -11,6 +11,7 @@ struct ThemeCode:Equatable{
     let text:String
     let phase:String
     private let payload:NSDictionary
+    private let comparable:NSDictionary
     private static func color(_ v:Any?)->Bool{
         guard let s=v as? String else{return false}
         return s.count==7 && s.first=="#" && SceneColors.parse(s) != nil
@@ -42,8 +43,16 @@ struct ThemeCode:Equatable{
         palette["semanticColors"]=colors.mapValues{($0 as! String).lowercased()}
         normalized["theme"]=palette
         text=raw;self.phase=phase;payload=normalized as NSDictionary
+        // Codex resolves a linked accent again at import time. Its RGB can
+        // change while the selected source stays the same. Keep the full code
+        // for painting and restoration. Only compare this field for fixed colors.
+        if let source=theme["accentSource"] as? String,["chatgpt","system"].contains(source) {
+            palette.removeValue(forKey:"accent")
+            normalized["theme"]=palette
+        }
+        comparable=normalized as NSDictionary
     }
-    static func ==(_ lhs:Self,_ rhs:Self)->Bool{lhs.payload==rhs.payload}
+    static func ==(_ lhs:Self,_ rhs:Self)->Bool{lhs.comparable==rhs.comparable}
     func painting(_ other:Self)throws->Self{
         guard phase==other.phase,var object=payload as? [String:Any],
               var theme=object["theme"] as? [String:Any],let colors=other.payload["theme"] as? [String:Any]

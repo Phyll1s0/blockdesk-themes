@@ -1423,6 +1423,28 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.addItem(.separator())
         if !paused{pick("暂停景匣桌面并还原系统 Dock",in:m){[weak self] in self?.pause()}}
         pick("退出景匣桌面并还原系统 Dock",in:m){NSApp.terminate(nil)}
+        if let app=Self.importerURL,canUpdateBackdrop {
+            m.addItem(.separator())
+            pick("卸载景匣…",in:m){[weak self] in self?.reviewRemoval(in:app)}
+        }
+    }
+    // The helper can request the review. Only the manager's explicit
+    // confirmation can start an uninstall, even when it is already open.
+    private func reviewRemoval(in app:URL){
+        guard GateSession.current == .desktop else{return}
+        if present{lower()}
+        if let manager=NSRunningApplication.runningApplications(withBundleIdentifier:"studio.scenepack.importer")
+            .first(where:{$0.bundleURL?.standardizedFileURL==app && !$0.isTerminated}){
+            manager.activate()
+            DistributedNotificationCenter.default().postNotificationName(WorldWindow.removalReview,
+                object:String(ProcessInfo.processInfo.processIdentifier),userInfo:nil,deliverImmediately:true)
+        }else{
+            let config=NSWorkspace.OpenConfiguration()
+            config.arguments=["--review-removal"]
+            NSWorkspace.shared.openApplication(at:app,configuration:config){[weak self] _,error in
+                if let error{self?.warn(error.localizedDescription)}
+            }
+        }
     }
     private func setThemeDockSize(_ size:Int){
         do{try LiveDesign.update{$0.appearance.dockSize=size};refresh(true)}
