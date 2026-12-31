@@ -49,6 +49,16 @@ final class WorldInventory {
             defaults.set(newValue,forKey:sceneKey)
         }
     }
+    // Separate per-theme preference. Follow the chosen landing page until
+    // the user explicitly overrides automatic return for this theme.
+    private var returnKey:String { "Inventory.ReturnToScene."+themeID }
+    var returnsToScene:Bool {
+        get { (defaults.object(forKey:returnKey) as? Bool) ?? opensScene }
+        set {
+            guard !themeID.isEmpty else{return}
+            defaults.set(newValue,forKey:returnKey)
+        }
+    }
     private var search=[String:String]()
     private static let first=["com.openai.codex","com.google.chrome","com.microsoft.vscode","com.apple.terminal",
                               "com.apple.finder","com.apple.notes","com.apple.mail","com.apple.music","com.apple.photos",

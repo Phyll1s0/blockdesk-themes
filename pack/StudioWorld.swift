@@ -62,6 +62,7 @@ extension Model {
                 }else if let live{theme=live}
                 else{throw Failure("请先打开一个带桌面的主题。")}
                 let window=WorldWindow(theme:theme,engine:engine,active:live)
+                window.allowReturn={GateSession.current == .desktop}
                 window.review={ [weak self] source in
                     if let source {self?.load(source)}
                     else if let self,let active=live?.desktopID,

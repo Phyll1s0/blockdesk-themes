@@ -74,6 +74,8 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var wallCache:[String:Data]=[:]
     private var cabinet:LakeCabinet?
     private var inventoryWindow:WorldWindow?
+    private var inventoryAway=false
+    private var viewingInventory:Bool{inventoryWindow != nil && !inventoryAway}
     private var recipe:WorldRecipe?
     private var currentMoment:WorldPhase?
     private var worldTheme:WorldTheme?
@@ -140,7 +142,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         DistributedNotificationCenter.default().addObserver(self,selector:#selector(reportMotion(_:)),name:DesktopMotion.request,object:nil)
         DistributedNotificationCenter.default().addObserver(self,selector:#selector(syncMotion(_:)),name:DesktopMotion.changed,object:nil)
         let pointer=Timer(timeInterval:1.0/30.0,repeats:true){[weak self] _ in
-            guard let s=self,!s.paused,s.inventoryWindow==nil else{return}
+            guard let s=self,!s.paused,!s.viewingInventory else{return}
             let pt=NSEvent.mouseLocation,time=ProcessInfo.processInfo.systemUptime
             s.rails.forEach{$0.poll(pt,time)}
             s.focusTrim.update(time,allowed:s.sleepReasons.isEmpty && !s.loggingOut && !s.present)
@@ -195,6 +197,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         do{
             let scene=try new.picture()
             cabinet?.close();cabinet=nil
+            if inventoryAway{MainActor.assumeIsolated{inventoryWindow?.close(restore:false)}}
             rails.forEach{$0.hide()};rails.removeAll()
             wallCache.removeAll()
             LiveDesign.select(new);wallpaper=scene
@@ -381,7 +384,10 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
     @MainActor private func presentInventory(on screen:NSScreen?,arrival:String?=nil,behindGate:Bool=false){
         guard !paused,let theme=worldTheme else{return}
         if let opened=inventoryWindow,opened.isVisible {
-            if arrival==nil{opened.close()}
+            if opened.isAway {
+                opened.show(on:screen,behindGate:behindGate)
+                inventoryEvent=arrival ?? "manual"
+            }else if arrival==nil{opened.close()}
             return
         }
         cabinet?.close()
@@ -390,11 +396,25 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         let url=Self.importerURL
         let engine=url.flatMap{Bundle(url:$0)}.flatMap{WorldEngine.bundled($0)}
         let controller=WorldWindow(theme:theme,engine:engine,catalog:catalog,allowSwitch:canUpdateBackdrop,prepared:arrival==nil ? nil:preparedApps)
+        controller.allowReturn={ [weak self] in
+            guard let self else{return false}
+            return !self.paused && !self.loggingOut && self.sleepReasons.isEmpty && GateSession.current == .desktop
+        }
+        controller.onAwayChanged={ [weak self] away in
+            guard let self else{return}
+            self.inventoryAway=away
+            if away{self.refresh(true)}
+            else{
+                self.focusTrim.hide()
+                self.rails.forEach{$0.dismiss()}
+            }
+        }
         controller.onClose={ [weak self] in
             guard let self else{return}
             self.inventoryWindow=nil
+            self.inventoryAway=false
             self.refresh(true)
-            if self.present{self.mainWindow.makeKeyAndOrderFront(nil)}
+            if self.present && NSApp.isActive{self.mainWindow.makeKeyAndOrderFront(nil)}
         }
         if let url {
             controller.review={ file in
@@ -430,6 +450,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         view.showsTrim=showsTrim
         view.previewOnly = !canUpdateBackdrop
         view.localLight=LiveDesign.value.localLight
+        view.hasSchedule=recipe != nil
         view.timedPicture=recipe?.image("desktop","background",moment)
         view.tune(LiveDesign.value.appearance.tuning,systemDark:recipe==nil ? dark:moment.dark)
         view.hit={ [weak self] in self?.use($0) }
@@ -602,6 +623,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         if canUpdateBackdrop && Thread.isMainThread {
             report.inventoryMode=InventoryArrival.current.rawValue
             report.inventoryVisible=MainActor.assumeIsolated{inventoryWindow?.isVisible ?? false}
+            report.inventoryAway=inventoryAway
             report.inventoryEvent=inventoryEvent
             report.inventoryPage=MainActor.assumeIsolated{inventoryWindow?.canvas.surface.rawValue}
             report.worldPhase=recipe==nil ? nil:currentMoment?.rawValue
@@ -633,7 +655,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         world?.localLight=design.localLight
         if let view=world, view.tuning != value {
             let previous=view.night
-            view.tune(value,systemDark:canUpdateBackdrop ? SystemAppearance.isDark:view.night)
+            view.tune(value,systemDark:recipe != nil ? (currentMoment?.dark ?? view.night):(canUpdateBackdrop ? SystemAppearance.isDark:view.night))
             if previous != view.night {updateBarLight()}
         }
         if design.appearance.dockSize != previousDesign.appearance.dockSize{refresh(true)}
@@ -651,7 +673,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.toolTip="点空白处可荡起涟漪。桌面不可见、低电量或开启「减少动态效果」时自动暂停。"
     }
     private func refresh(_ force:Bool=false){
-        guard !paused,inventoryWindow==nil else{return}
+        guard !paused,!viewingInventory else{return}
         let displays=screens
         let scale=DockScale.current()
         let list=catalog.list()
@@ -776,6 +798,15 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         if matchMenu && view.skin.nightImage != nil{updateBackdrop()}
     }
     private var requestingAppearance=false
+    private func restoreSchedule(){
+        guard canUpdateBackdrop,recipe != nil,world.tuning.look != .auto else{return}
+        do{
+            try LiveDesign.update{$0.appearance.tuning.look = .auto}
+            rails.forEach{$0.hide()};rails.removeAll()
+            wallCache.removeAll()
+            configure()
+        }catch{warn(error.localizedDescription)}
+    }
     private func toggleAppearance(){
         guard world.hasNightLight,!requestingAppearance else{return}
         if !canUpdateBackdrop {
@@ -1040,6 +1071,11 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             if a.runModal() == .alertFirstButtonReturn{self?.catalog.reset();self?.refresh(true)}
         }
         settings.submenu=sub;m.addItem(settings)
+        if canUpdateBackdrop,recipe != nil {
+            let schedule=pick("按主题时间自动换景",in:m){[weak self] in self?.restoreSchedule()}
+            schedule.state = world.tuning.look == .auto ? .on:.off
+            schedule.isEnabled = world.tuning.look != .auto
+        }
         if world.hasNightLight && (canUpdateBackdrop || world.skin.nightImage != nil) {
             pick(world.lightActionTitle,in:m){[weak self] in self?.use(.light)}
         }

@@ -8,6 +8,7 @@ final class LakeWorld:NSView{
     var hasNightLight:Bool { lakeTargets.contains { $0.item == .light } }
     let picture:NSImage
     var timedPicture:NSImage?
+    var hasSchedule=false {didSet{if oldValue != hasSchedule {refreshLightLabel()}}}
     var menuHeight:CGFloat=25{didSet{if oldValue != menuHeight{needsDisplay=true}}}
     var showsTrim=true{didSet{if oldValue != showsTrim{needsDisplay=true}}}
     var backgroundOnly=false
@@ -48,6 +49,7 @@ final class LakeWorld:NSView{
     var localLight=false {didSet{if oldValue != localLight {refreshLightLabel()}}}
     var previewOnly=false
     var lightActionTitle:String{
+        if hasSchedule && !previewOnly{return night ? "桌面固定为白天":"桌面固定为夜晚"}
         if previewOnly && skin.nightImage == nil{return "系统外观（预览中停用）"}
         if !previewOnly && (localLight || tuning.look != .auto) {
             if skin.nightImage == nil {return night ? "切换为日间浮光":"切换为夜间浮光"}

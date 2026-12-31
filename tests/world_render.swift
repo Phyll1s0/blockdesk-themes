@@ -3,7 +3,42 @@ import AppKit
 // Offscreen native UI tests. The inventory launch callback is a recorder.
 // All preferences and rendered output are kept in an isolated test folder.
 @main struct WorldRender {
+    static func checkReturn(){
+        func row(_ owner:Int,layer:Int=0,alpha:Double=1,w:CGFloat=280)->[String:Any]{
+            [kCGWindowOwnerPID as String:owner,kCGWindowLayer as String:layer,kCGWindowAlpha as String:alpha,
+             kCGWindowBounds as String:CGRect(x:-200,y:0,width:w,height:220).dictionaryRepresentation]
+        }
+        let target=row(4)
+        let backdrop=[row(7),row(4,layer:6),row(4,alpha:0),row(4,w:1)]
+        precondition(WorldReturn.hasWindow(nil,pid:4)==nil)
+        precondition(WorldReturn.hasWindow([],pid:4)==nil)
+        precondition(WorldReturn.hasWindow(backdrop,pid:4)==false)
+        precondition(WorldReturn.hasWindow(backdrop+[target,target],pid:4)==true)
+        precondition(WorldReturn.hasWindow(backdrop+[target],pid:4)==true)
+        precondition(WorldReturn.hasWindow([[kCGWindowOwnerPID as String:4,kCGWindowLayer as String:0]],pid:4)==nil)
+        var trip=WorldReturn("studio.App",now:0)
+        func take(_ live:Bool?,_ time:Double)->WorldReturn.Decision{
+            trip.sample(pid:4,id:"studio.app",hasWindow:live,now:time)
+        }
+        precondition(take(false,0) == .wait && take(false,3) == .wait)
+        precondition(take(true,4) == .wait && take(false,4.1) == .wait)
+        precondition(take(true,4.2) == .wait && take(false,6) == .wait)
+        precondition(take(nil,7) == .wait && take(false,8) == .wait)
+        precondition(take(false,8.1) == .wait && take(false,8.5) == .resume)
+        precondition(trip.sample(pid:8,id:"studio.app",hasWindow:false,now:10) == .cancel)
+        precondition(trip.sample(pid:4,id:"studio.other",hasWindow:false,now:10) == .cancel)
+        var slow=WorldReturn("studio.app",now:0)
+        precondition(slow.sample(pid:4,id:"studio.app",hasWindow:false,now:21) == .cancel)
+        let zone=NSRect(x:34,y:80,width:80,height:160)
+        let blocked=NSRect(x:0,y:20,width:160,height:120)
+        let icon=NSRect(x:50,y:70,width:46,height:46)
+        let slot=WorldJourney.marker(icon,inside:zone,avoiding:[blocked])!
+        precondition(!slot.intersects(blocked) && zone.contains(NSPoint(x:slot.midX,y:slot.midY)))
+        precondition(WorldJourney.marker(icon,inside:icon,avoiding:[blocked])==nil)
+        print("PASS · window lifecycle, foreground change, unknown samples, blocked markers")
+    }
     @MainActor static func main() throws {
+        checkReturn()
         let arguments=CommandLine.arguments
         let root=URL(fileURLWithPath:arguments[1])
         let out=URL(fileURLWithPath:arguments[2])
@@ -182,12 +217,16 @@ import AppKit
             key(53)
             precondition(canvas.surface == .scene)
             inventory.opensScene=true
+            precondition(inventory.returnsToScene)
+            inventory.returnsToScene=false
+            precondition(!inventory.returnsToScene)
             let second=WorldCanvas(theme:theme,inventory:inventory,systemDark:true)
             precondition(second.surface == .scene)
             inventory.update(list,theme:"other")
-            precondition(!inventory.opensScene)
+            precondition(!inventory.opensScene && !inventory.returnsToScene)
+            inventory.returnsToScene=true
             inventory.update(list,theme:theme.id)
-            precondition(inventory.opensScene)
+            precondition(inventory.opensScene && !inventory.returnsToScene)
             inventory.opensScene=false
             canvas.choose(.book)
             canvas.applied=false

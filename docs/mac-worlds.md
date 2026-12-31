@@ -1,6 +1,6 @@
 # 在 Mac 上进入一套主题
 
-从[这个分支的源码安装](../README.md#安装景匣)景匣 1.8。在首页点「应用图鉴」，或在景匣桌面按 ⌃⌥A。先试试内置的[方块原野](../examples/skinpack-v4/Blockwild-Wayfarer-v4.scenepack)。点应用可以直接打开，右键能把它放进下方的快捷栏。换到[纸间花园](../examples/original-worlds/garden/garden-v4.scenepack)，再切回来，原来的八个位置会记住。
+从[这个分支的源码安装](../README.md#安装景匣)景匣 1.8.2。在首页点「应用图鉴」，或在景匣桌面按 ⌃⌥A。先试试内置的[方块原野](../examples/skinpack-v4/Blockwild-Wayfarer-v4.scenepack)。点应用可以直接打开，右键能把它放进下方的快捷栏。换到[纸间花园](../examples/original-worlds/garden/garden-v4.scenepack)，再切回来，原来的八个位置会记住。
 
 图鉴上方还可以点「进入场景」。[查看物件、地图和快捷轮盘的操作](mac-game-ui.md)。
 
@@ -15,6 +15,14 @@
 | 在景匣首页点「恢复原貌」 | 停用景匣效果，关闭登录自启和自动展开，保留主题库和编辑 |
 
 自动进入的设置在「自动化与锁屏」。打开「登录后自动启动」，将「自动展开应用图鉴」选为「登录和解锁后」。登录是开始新的用户会话，解锁是回到现有会话。可以分别开启。已有开门短片会先播放，图鉴在下面准备。想停用自动展开，选「仅手动打开」。主题文件不能开启这些开关。
+
+### 从应用回到场景
+
+点主题名，勾选「这套主题先进入场景」。景匣默认也会勾选「关闭或最小化最后一个窗口后回到场景」。两个选项都能单独改。下次从物件、图鉴或快捷位启动应用，场景会留在它后面。只关掉两个窗口中的一个时，继续使用剩下的窗口即可。按 ⌃⌥A 可以提前回来。
+
+景匣只在这次启动期间检查目标应用有没有普通窗口。它根据[前台应用变更](https://developer.apple.com/documentation/appkit/nsworkspace/didactivateapplicationnotification)和[窗口信息](https://developer.apple.com/documentation/coregraphics/cgwindowlistcopywindowinfo%28_%3A_%3A%29)判断，不取窗口标题、截图或文档内容。切换应用、切换桌面空间、睡眠或锁屏会取消这次返回。菜单栏工具、全屏独占窗口、把窗口交给另一进程的软件可能需要手动回来。主题文件不能开启这个偏好。
+
+右键景匣桌面可选「按主题时间自动换景」。在场景里点路灯或在地图中选时段只会临时预览。按 M 打开地图，点时钟回到桌面正在使用的时段。
 
 ## 两个平台共享什么
 
@@ -42,7 +50,7 @@
 
 ## 作者能自己摆放工具栏和应用吗
 
-景匣 1.8.1 还可以读取 Linux 分支的 [v5 布局](https://github.com/Phyll1s0/scene-pack/blob/db1435e43bc83326da17af512bf148b7831a914e/docs/skinpack-v5.md)。把带桌面的 v5 文件拖到图鉴，就能在同一个 Mac 窗口里操作作者设计的工具栏、窗口、搜索和应用集合。按 Esc 清空搜索，再按一次收起窗口。左上角「应用图鉴」能回到标准入口。
+景匣 1.8.2 还可以读取 Linux 分支的 [v5 布局](https://github.com/Phyll1s0/scene-pack/blob/db1435e43bc83326da17af512bf148b7831a914e/docs/skinpack-v5.md)。把带桌面的 v5 文件拖到图鉴，就能在同一个 Mac 窗口里操作作者设计的工具栏、窗口、搜索和应用集合。按 Esc 清空搜索，再按一次收起窗口。左上角「应用图鉴」能回到标准入口。
 
 可以将 Mac 预览和 [Linux 实机截图与原包](https://github.com/Phyll1s0/scene-pack/tree/e9efb20705d2f33cd43d52344042e46ad6488179/docs/native-layout-v5) 对照。实测的 [Wildcamp](https://github.com/Phyll1s0/scene-pack/blob/db1435e43bc83326da17af512bf148b7831a914e/examples/skinpack-v5/wildcamp.json) 使用底栏和四列背包，[Starbridge](https://github.com/Phyll1s0/scene-pack/blob/db1435e43bc83326da17af512bf148b7831a914e/examples/skinpack-v5/starbridge.json) 使用右侧控制台和列表搜索。两套布局都由同一个 [Mac 布局渲染器](../WorldLayout.swift) 读取。内容太密时禁用该布局的控件，保留返回图鉴的入口。
 
@@ -69,4 +77,10 @@ bash tests/worlds.sh "$out/景匣.app"
 python3 -IB tests/world_native.py "$out/景匣.app"
 python3 -B -m unittest discover -s tests -p 'test_skinpack_v4.py'
 python3 -B -m unittest discover -s tests -p 'scene_world.py'
+```
+
+另有一项需要在空闲、已解锁的 Mac 上手动启动的测试。它会短暂打开临时应用，验证关闭、最小化、随窗口退出和主动切到第三个应用这四种情况。测试只操作它自己创建的窗口。
+
+```sh
+bash tests/world_return.sh examples/original-worlds/orbit/orbit-v4.scenepack
 ```

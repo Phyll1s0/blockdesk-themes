@@ -55,6 +55,29 @@ struct WorldJourney {
         return NSRect(x:rect.midX-image.width*k/2,y:rect.midY-image.height*k/2,
                       width:image.width*k,height:image.height*k)
     }
+    static func marker(_ preferred:NSRect,inside target:NSRect,avoiding reserved:[NSRect],bounds:NSRect?=nil)->NSRect?{
+        func clear(_ box:NSRect)->Bool{!reserved.contains(where:{$0.intersects(box)})}
+        if clear(preferred){return preferred}
+        var best:NSRect?
+        var distance=CGFloat.infinity
+        for obstruction in reserved {
+            let options=[
+                (obstruction.minX-preferred.maxX-4,CGFloat(0)),
+                (obstruction.maxX-preferred.minX+4,CGFloat(0)),
+                (CGFloat(0),obstruction.minY-preferred.maxY-4),
+                (CGFloat(0),obstruction.maxY-preferred.minY+4)
+            ]
+            for (dx,dy) in options where abs(dx)+abs(dy)<distance{
+                let r=preferred.offsetBy(dx:dx,dy:dy)
+                if target.contains(NSPoint(x:r.midX,y:r.midY)),bounds?.contains(r) != false,clear(r) {
+                    best=r
+                    distance=abs(dx)+abs(dy)
+                }
+            }
+        }
+        // Tiny overlapping objects remain reachable from the atlas list.
+        return best
+    }
     mutating func prepare(_ view:WorldCanvas){
         let map=view.surface == .atlas
         imageFrame=Self.fit(view.theme.picture(view.phase).size,in:map ? Self.chart:view.visibleBoard,cover:!map)
@@ -106,7 +129,7 @@ extension WorldCanvas {
                 fixed(.themes,.init(x:200,y:41,width:400,height:48),"切换主题")
                 let phases:[WorldPhase?] = [nil]+theme.phases
                 for (i,p) in phases.enumerated(){
-                    fixed(.phase(p),.init(x:1140-CGFloat(phases.count-i)*58,y:40,width:52,height:48),p?.title ?? "恢复自动时段")
+                    fixed(.phase(p),.init(x:1140-CGFloat(phases.count-i)*58,y:40,width:52,height:48),p?.title ?? "跟随桌面时段")
                 }
                 fixed(.book,.init(x:898,y:695,width:322,height:52),"应用图鉴  B")
                 let h=min(68,481/CGFloat(max(1,journey.landmarks.count)))
@@ -139,10 +162,13 @@ extension WorldCanvas {
                 let d:CGFloat=atlas ? 39:46
                 let x=max(area.minX+d/2,min(area.maxX-d/2,visible.midX))
                 let y=max(area.minY+d/2,min(area.maxY-d/2,visible.minY+min(visible.height*0.25,26)))
-                let r=NSRect(x:x-d/2,y:y-d/2,width:d,height:d)
-                // Tiny targets can share a point. Give the first marker
-                // priority, and keep every action available in the atlas.
-                if !reserved.contains(where:{$0.intersects(r)}) {fixed(.landmark(i),r,point.label)}
+                let preferred=NSRect(x:x-d/2,y:y-d/2,width:d,height:d)
+                // A tall lamp or a doorway may partly sit behind the minimap
+                // or a favorite on a narrow display. Keep its marker on the
+                // pictured object and move it just clear of the obstruction.
+                if let slot=WorldJourney.marker(preferred,inside:visible,avoiding:reserved,bounds:area) {
+                    fixed(.landmark(i),slot,point.label)
+                }
             }
         case .inventory,.layout:break
         }
@@ -162,7 +188,7 @@ extension WorldCanvas {
             let phases=theme.phases
             let next=((phases.firstIndex(of:phase) ?? 0)+1)%phases.count
             setLight(phases[next])
-            say("正在预览"+phase.title+"。在地图里点时钟可以回到自动时段。")
+            say("正在预览"+phase.title+"。在地图里点时钟即可跟随桌面时段。")
         case .applications:enter(.inventory)
         case .desktop:choose(.close)
         case .downloads:onChoose?(.landmark(index))

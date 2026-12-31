@@ -35,6 +35,10 @@ private final class InventoryPanel:NSWindow {
     private var activeID:String?
     private var refreshTimer:Timer?
     private var prior:NSRunningApplication?
+    private var returnWatch:WorldReturnWatch?
+    var isAway:Bool{returnWatch != nil}
+    var allowReturn:()->Bool = {true}
+    var onAwayChanged:((Bool)->Void)?
     private let allowSwitch:Bool
     let canvas:WorldCanvas
     var review:((URL?)->Void)?
@@ -74,6 +78,7 @@ private final class InventoryPanel:NSWindow {
         panel.title="景匣 · 应用图鉴"
         panel.contentView=canvas
         panel.isReleasedWhenClosed=false
+        panel.hidesOnDeactivate=false
         panel.isOpaque=true
         panel.acceptsMouseMovedEvents=true
         panel.backgroundColor=lakeColor(theme.skin.base)
@@ -125,6 +130,7 @@ private final class InventoryPanel:NSWindow {
     private var live:WorldTheme?
     func gateFinished(){panel.waitingForGate=false}
     func show(on screen:NSScreen?=nil,behindGate:Bool=false) {
+        stopReturn()
         panel.waitingForGate=behindGate
         if let app=NSWorkspace.shared.frontmostApplication,app.activationPolicy == .regular,app.processIdentifier != getpid(){prior=app}
         let chosen=screen ?? NSScreen.screens.first(where:{$0.frame.contains(NSEvent.mouseLocation)}) ?? NSScreen.main
@@ -150,6 +156,7 @@ private final class InventoryPanel:NSWindow {
     }
     func close(restore:Bool=true){
         guard !writing else{return}
+        stopReturn()
         let wasActive=NSApp.isActive
         loading+=1
         refreshTimer?.invalidate();refreshTimer=nil
@@ -161,10 +168,13 @@ private final class InventoryPanel:NSWindow {
     }
     func windowShouldClose(_ sender:NSWindow)->Bool{close();return false}
     func windowDidChangeOcclusionState(_ notification:Notification){canvas.air.refresh()}
-    func windowDidBecomeKey(_ notification:Notification){canvas.air.refresh()}
+    func windowDidBecomeKey(_ notification:Notification){
+        if isAway {stopReturn();panel.makeFirstResponder(canvas)}
+        canvas.air.refresh()
+    }
     func windowDidResignKey(_ notification:Notification){
         canvas.air.stop()
-        guard !writing,panel.attachedSheet==nil,panel.isVisible else{return}
+        guard !isAway,!writing,panel.attachedSheet==nil,panel.isVisible else{return}
         if !NSApp.isActive{close(restore:false)}
     }
     @objc private func screensChanged(){
@@ -184,13 +194,52 @@ private final class InventoryPanel:NSWindow {
         canvas.sync()
     }
     private var appliedDigest:String?
+    private func stopReturn(){
+        guard let watch=returnWatch else{return}
+        watch.stop()
+        returnWatch=nil
+        onAwayChanged?(false)
+    }
+    // Keep the theme, chosen phase and original pre-scene application.
+    // Switching to an unrelated application abandons this trip entirely.
+    private func leave(for id:String){
+        guard panel.isVisible,!panel.waitingForGate,inventory.returnsToScene,
+              id != Bundle.main.bundleIdentifier,allowReturn() else{close(restore:false);return}
+        stopReturn()
+        canvas.enter(.scene)
+        canvas.air.stop()
+        let watch=WorldReturnWatch(id,previous:prior,allowed:{ [weak self] in
+            guard let self else{return false}
+            return self.panel.isVisible && self.panel.isOnActiveSpace && self.allowReturn()
+        }){ [weak self] decision in
+            guard let self,self.isAway else{return}
+            self.stopReturn()
+            if decision == .resume {
+                self.panel.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps:true)
+                self.panel.makeFirstResponder(self.canvas)
+                self.canvas.air.refresh()
+            }else if !self.panel.isKeyWindow || !NSApp.isActive{
+                self.close(restore:false)
+            }else{self.canvas.air.refresh()}
+        }
+        returnWatch=watch
+        watch.start()
+        onAwayChanged?(true)
+    }
     private func open(_ app:LakeApp){
         guard !writing,canvas.busy.isEmpty else{return}
         // Dispatch only the item looked up locally. No external ID or URL
         // from a theme reaches NSWorkspace.
         let local=catalog
-        close(restore:false)
-        local.launch(app){ reason in
+        leave(for:app.id)
+        local.launch(app){ [weak self] reason in
+            if let self,self.isAway{
+                self.stopReturn()
+                self.canvas.air.refresh()
+                self.canvas.say(reason)
+                return
+            }
             let alert=NSAlert()
             alert.messageText="无法打开应用"
             alert.informativeText=reason
@@ -254,8 +303,14 @@ private final class InventoryPanel:NSWindow {
         case .landmark(let i):
             guard canvas.journey.landmarks.indices.contains(i),canvas.journey.landmarks[i].item == .downloads,
                   let directory=FileManager.default.urls(for:.downloadsDirectory,in:.userDomainMask).first else{return}
-            if NSWorkspace.shared.open(directory) {close(restore:false)}
-            else{canvas.say("无法打开下载文件夹。")}
+            let returning=panel.isVisible && inventory.returnsToScene
+            if returning{leave(for:"com.apple.finder")}
+            if NSWorkspace.shared.open(directory) {
+                if !returning{close(restore:false)}
+            }else{
+                stopReturn();canvas.air.refresh()
+                canvas.say("无法打开下载文件夹。")
+            }
         case .themes:menu()
         case .apply:confirm()
         case .undo:apply(undo:true)
@@ -281,6 +336,10 @@ private final class InventoryPanel:NSWindow {
         first.state=inventory.opensScene ? .on:.off
         first.target=self
         menu.addItem(first)
+        let back=NSMenuItem(title:"关闭或最小化最后一个窗口后回到场景",action:#selector(toggleReturn),keyEquivalent:"")
+        back.state=inventory.returnsToScene ? .on:.off
+        back.target=self
+        menu.addItem(back)
         if engine != nil {
             menu.addItem(.separator())
             let item=NSMenuItem(title:"打开其他 .scenepack…",action:#selector(pickFile),keyEquivalent:"")
@@ -300,6 +359,10 @@ private final class InventoryPanel:NSWindow {
         canvas.enter(inventory.opensScene ? .scene:.inventory)
         canvas.returnToScene=false
         canvas.say(inventory.opensScene ? "下次打开这套图鉴，先进入场景。":"下次打开这套图鉴，先显示应用列表。")
+    }
+    @objc private func toggleReturn(){
+        inventory.returnsToScene.toggle()
+        canvas.say(inventory.returnsToScene ? "从这里打开应用，关闭或最小化最后一个窗口就会回到场景。":"已关闭自动返回。仍可从 Dock 打开图鉴。")
     }
     @objc private func restoreConfirm(){
         defaults.removeObject(forKey:"World.QuickDesktop.1")
