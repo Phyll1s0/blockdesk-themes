@@ -1,6 +1,6 @@
 """Use ScenePack's own helper, then a fixed installed host. Never resolve a pack-supplied path."""
 from pathlib import Path
-import os, shutil, subprocess, json, plistlib, re, tempfile
+import os, shutil, subprocess, json, plistlib, re, sys, tempfile
 from archive import need, digest, dump
 HELPER=Path('Contents/Helpers/SceneDesktop.app/Contents/MacOS/Workshop')
 ADAPTER=Path('Contents/Resources/Engine/adapters/desktop.py')
@@ -74,6 +74,22 @@ def _world_file():
          '景匣图鉴文件异常，已保留。')
     return digest(target) if target.exists() else None
 
+def _private_copy(source,dest):
+    """A private snapshot, never a hard link. APFS can share unchanged blocks."""
+    need(not source.is_symlink() and source.is_file() and not os.path.lexists(dest),'桌面备份路径异常。')
+    if sys.platform=='darwin':
+        import ctypes
+        clone=getattr(ctypes.CDLL(None),'clonefile',None)
+        # CLONE_NOFOLLOW | CLONE_NOOWNERCOPY. Either file may later be edited.
+        if clone is not None and clone(os.fsencode(source),os.fsencode(dest),3)==0:
+            need(not dest.is_symlink() and dest.is_file(),'桌面备份路径异常。')
+            dest.chmod(0o600)
+            return
+    with source.open('rb') as src,dest.open('xb') as out:
+        os.fchmod(out.fileno(),0o600)
+        shutil.copyfileobj(src,out,1024*1024)
+
+
 def _write_world(source,expected):
     target=SKINS/WORLD
     _world_file()
@@ -83,8 +99,7 @@ def _write_world(source,expected):
     SKINS.mkdir(mode=0o700,parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=SKINS) as tmp:
         file=Path(tmp)/WORLD
-        shutil.copyfile(source,file)
-        file.chmod(0o600)
+        _private_copy(source,file)
         need(digest(file)==expected,'图鉴素材已变化，请重新预览。')
         os.replace(file,target)
 
@@ -125,7 +140,9 @@ def apply(path,backup,*,world=None):
     need(info['status']=='ready',info['detail'])
     before=snapshot()
     for k,v in before.items():
-        if v:shutil.copyfile(SKINS/k,backup/k)
+        if v:
+            _private_copy(SKINS/k,backup/k)
+            need(digest(backup/k)==v,'桌面备份与原文件不一致，请重新切换。')
     state=dict(changed=True,before=before,detail='已选择桌面和 Dock，运行中的桌面会即时刷新。')
     import hashlib
     state['target']=hashlib.sha256(token(path)).hexdigest()

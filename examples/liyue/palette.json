@@ -1,0 +1,25 @@
+{
+  "format": "scene.colors/1",
+  "light": {
+    "base":"#FFF8E9", "surface":"#F3E8D5", "accent":"#A03A23",
+    "signal":"#006459", "ink":"#33271E"
+  },
+  "dark": {
+    "base":"#162226", "surface":"#263639", "accent":"#F4C174",
+    "signal":"#83DBBB", "ink":"#FFF4D9"
+  },
+  "overrides": {
+    "editor": {
+      "light":{"base":"#FFFAF0","surface":"#F4EBDD","accent":"#006057"},
+      "dark":{"base":"#142124","surface":"#1D3033","accent":"#FBC26B"}
+    },
+    "terminal": {
+      "light":{"base":"#FFF6E6","ink":"#3B2822"},
+      "dark":{"base":"#081315","surface":"#172527","ink":"#FAEDD3","accent":"#F2B55F"}
+    },
+    "reading": {
+      "light":{"base":"#FFFAED","surface":"#F5EADA","ink":"#3E3127"},
+      "dark":{"base":"#231E1C","surface":"#322B28","ink":"#F8E8D1"}
+    }
+  }
+}

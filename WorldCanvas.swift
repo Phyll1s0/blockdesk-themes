@@ -54,6 +54,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
     var scopeOrigin:WorldSurface = .inventory
     var availableComponents:[String]=[]
     var remembered:WorldRecall?
+    var switchTitle:String {remembered?.workspace==true ? "联动换装":"仅换桌面"}
     var packageAvailable:Bool{!availableComponents.isEmpty || !theme.components.isEmpty}
     var packageComponents:[String]{availableComponents.isEmpty ? theme.components:availableComponents}
     var editingWheel=false
@@ -129,7 +130,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         highlighted=nil
         phaseOverride=nil
         automatic=theme.automaticPhase(systemDark:systemDark)
-        inventory.update(inventory.apps,theme:next.id)
+        inventory.update(inventory.apps,theme:next.id,start:next.recipe?.start)
         if let layout=theme.recipe?.layout,!inventory.opensScene {
             surface = .layout;custom.opened=layout.entry
         }else if surface == .inventory || surface == .layout{
@@ -343,7 +344,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         set(.previousWorld,.init(x:808,y:703,width:42,height:42),"上一个主题")
         set(.nextWorld,.init(x:858,y:703,width:42,height:42),"下一个主题")
         if canApply && !applied && theme.file != nil && theme.supported {
-            set(.apply,.init(x:916,y:701,width:177,height:46),"应用到桌面和 Dock")
+            set(.apply,.init(x:916,y:701,width:177,height:46),switchTitle)
         } else if canUndo {
             set(.undo,.init(x:916,y:701,width:177,height:46),"撤销刚才的切换")
         }

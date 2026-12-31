@@ -41,6 +41,55 @@ class MacWorld(unittest.TestCase):
         target.mkdir()
         return worldpack.read(path,target)
 
+    def test_restore_images_are_independent_even_when_cloned(self):
+        a,b=self.tmp/'a',self.tmp/'b'
+        a.write_bytes(b'original')
+        engine.desktop._private_copy(a,b)
+        self.assertFalse(a.samefile(b))
+        self.assertEqual(b.stat().st_mode & 0o777,0o600)
+        a.write_bytes(b'personal edit')
+        self.assertEqual(b.read_bytes(),b'original')
+        with self.assertRaises(ValueError):engine.desktop._private_copy(a,b)
+        link=self.tmp/'link'
+        link.symlink_to(a)
+        with self.assertRaises(ValueError):engine.desktop._private_copy(link,self.tmp/'bad')
+
+    def test_new_workspace_request_is_declarative_and_stages_base_once(self):
+        current=self.tmp/'scoped.scenepack'
+        def preset(m):
+            m['setup']=dict(mode='workspace',start='scene')
+            pic=next(n for n in m['files'] if n.startswith('assets/'))
+            m['components'].setdefault('launcher',{}).setdefault('assets',{})['map']=pic
+        self.edit_outer(BLOCK,current,preset)
+        with patch.object(archive,'read',wraps=archive.read) as read_base:
+            m=self.load(current,'scoped')
+            self.assertEqual(read_base.call_count,1)
+        recipe=worldpack.recipe(m,self.tmp/'scoped')
+        self.assertEqual(recipe['start'],'scene')
+        for part in recipe['phases'].values():
+            self.assertIn(part['parts']['launcher']['assets']['map'],recipe['images'])
+        opts=engine.workspace_options(m)
+        self.assertTrue(opts['recommended'])
+        self.assertEqual(opts['targets'],[])
+        self.assertNotIn('apps',opts['selected'])
+        self.assertFalse(library.root().exists())
+        self.assertFalse(engine.STATE.exists())
+        original=self.load(BLOCK,'legacy')
+        self.assertNotIn('start',worldpack.recipe(original,self.tmp/'legacy'))
+        self.assertFalse(engine.workspace_options(original)['recommended'])
+
+    def test_no_remote_setup_privileges_or_non_launcher_chart(self):
+        original=json.loads(zipfile.ZipFile(BLOCK).read('manifest.json'))
+        base=dict(mode='workspace',start='scene')
+        for extra in [None,True,{},dict(base,mode='replace'),dict(base,start='login'),
+                      dict(base,targets=['vscode']),dict(base,login=True),dict(base,command='echo'),
+                      dict(base,sideRail=True),dict(base,lock=True)]:
+            with self.assertRaisesRegex(ValueError,'setup'):
+                v4.inventory(dict(original,setup=extra),with_files=True)
+        original['components']['desktop'].setdefault('assets',{})['map']='assets/map.png'
+        with self.assertRaisesRegex(ValueError,'slots'):
+            v4.inventory(original)
+
     def edit_outer(self,src,output,mutate):
         with zipfile.ZipFile(src) as z,zipfile.ZipFile(output,'x') as out:
             for item in z.namelist():

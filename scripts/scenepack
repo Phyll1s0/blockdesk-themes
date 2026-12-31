@@ -28,6 +28,8 @@ case "${1:-help}" in
   scenepack google --prepare                    准备 Google 配色扩展，需在 Chrome 加载一次
   scenepack world 文件.scenepack 空目录       只提取已验证的桌面图鉴，返回 digest
   scenepack use-world 文件.scenepack --expect 摘要  只换景匣的桌面、应用图鉴和主题栏
+  scenepack wear 文件.scenepack --dry-run     查看会应用和还原的工作区外观
+  scenepack wear 文件.scenepack               导入并联动换装，保留锁屏、登录和开门
   scenepack plan 文件.scenepack               查看在这台 Mac 上会改什么
   scenepack apply 文件.scenepack --only apps --targets vscode --look dark
   scenepack apply 文件.scenepack --only finder terminal
@@ -35,6 +37,7 @@ case "${1:-help}" in
   scenepack inventory                        打开应用图鉴
   scenepack arrival [off|login|unlock|both]  查看或设置登录、解锁展开图鉴
   scenepack status                           查看桌面动画状态
+  scenepack off --workspace                  暂停桌面、访达背景、终端和应用配色
   scenepack off                              恢复 Mac 原貌，保留主题和所有安装记录
   scenepack off --dry-run                    只检查要停止的效果
   scenepack library add 文件.scenepack       保存本地副本，不启用

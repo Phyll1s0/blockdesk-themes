@@ -58,7 +58,7 @@ extension WorldCanvas {
         set(.scope,.init(x:861,y:647,width:345,height:44),"查看主题包含的组件和切换范围")
         let action=NSRect(x:640,y:716,width:171,height:44)
         if canApply && !applied && theme.file != nil && theme.supported {
-            set(.apply,action,"仅应用桌面和包内主题栏")
+            set(.apply,action,switchTitle)
         }else if canUndo{set(.undo,action,"撤销切换")}
         else if canReview && packageAvailable{set(.review,action,"选择主题组件")}
     }

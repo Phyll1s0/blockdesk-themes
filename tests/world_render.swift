@@ -78,7 +78,16 @@ import AppKit
         precondition(model.assign(list[2],to:1) && model.app(at:2)==nil)
         precondition(!model.assign(list[2],to:8) && !model.remove(at:-1) && !model.remove(at:5))
         let saved=model.favoritesIDs
+        model.seedWheel(from:"slots",to:"daybreak")
+        model.update(list,theme:"daybreak",start:"scene")
+        precondition(model.opensScene && model.favoritesIDs==saved)
+        model.opensScene=false
+        precondition(model.remove(at:7))
+        model.seedWheel(from:"slots",to:"daybreak")
+        model.update(list,theme:"daybreak",start:"scene")
+        precondition(!model.opensScene && model.app(at:7)==nil)
         model.update(list,theme:"unrelated")
+        precondition(!model.opensScene)
         precondition(model.favoritesIDs != saved && model.app(at:7)==nil)
         let copy=WorldInventory(defaults:defaults)
         copy.update(list+[list[0]],theme:"slots")
@@ -211,12 +220,24 @@ import AppKit
         precondition(selection([])==nil && selection(["desktop","bars"])==nil)
         precondition(selection(["items"])==nil && selection(["desktop","lock"])==nil)
         precondition(selection(["terminal"],true)==nil && selection(["terminal","terminal"])==nil)
+        func link(_ ids:[String],native:Bool=false,whole:Bool=false)->WorldRecall?{
+            WorldRecall(key:digest,revision:18,components:keys+["lock","entry","items","chrome"],selected:ids,
+                        targets:[],replace:whole,native:native,look:"dark",workspace:true)
+        }
+        precondition(link(["desktop"]) != nil && link(["terminal"])==nil)
+        precondition(link(keys,native:true)==nil && link(keys,whole:true)==nil)
+        for key in ["lock","entry","items","chrome"] {precondition(link(keys+[key])==nil)}
         let saved=selection(keys)!
         precondition(saved.arguments==["switch",digest,"--revision","18"])
         func review(_ state:String,_ selected:[String]=[],_ replace:Bool=false)->WorldRecall.Review {
             let rows=keys.map{WorldRecall.Review.Row(key:$0,name:$0,status:$0=="terminal" ? state:"same",detail:"fixture")}
             return .init(digest:digest,rows:rows,selected:selected.isEmpty ? keys:selected,replace:replace,roles:nil)
         }
+        var linked=review("ready")
+        linked.workspace=true
+        let check=try link(keys)!.confirmation(linked)
+        precondition(check.contains("保留锁屏") && (try? saved.confirmation(linked))==nil)
+        precondition((try? link(keys)!.confirmation(review("ready")))==nil)
         let note=try saved.confirmation(review("ready"))
         precondition(note.contains("terminal") && note.contains("已就位") && note.contains("保留其他设置"))
         precondition((try? saved.confirmation(review("blocked")))==nil)

@@ -6,7 +6,27 @@ struct Landing:View {
     @ObservedObject var m:Model
     @ViewState private var art = DesktopArt.sample
     @ViewState private var status = DesktopStatus.empty
-    @ViewState private var night = true
+    @ViewState private var moment = WorldPhase.day
+    @ViewState private var recipe:WorldRecipe?
+    private var moments:[WorldPhase] { recipe == nil ? (art?.night==nil ? [.day]:[.day,.night]):WorldPhase.allCases }
+    private var currentCard:ThemeCard? {
+        guard let art,art.installed else{return nil}
+        let id=recipe?.id ?? art.id
+        return m.themes.first{$0.worldID==id && $0.desktopID==art.id}
+    }
+    private var cover:NSImage? {
+        recipe?.image("desktop","background",moment) ?? (moment.dark ? art?.night:nil) ?? art?.day
+    }
+    private func followClock(_ state:DesktopStatus){
+        guard !modified else{return}
+        switch state.tuning.look {
+        case .day:moment = .day
+        case .night:moment = .night
+        case .auto:
+            let isDark=NSApp.effectiveAppearance.bestMatch(from:[.darkAqua,.aqua]) == .darkAqua
+            moment=recipe?.phase() ?? (isDark && art?.night != nil ? .night:.day)
+        }
+    }
     @ViewState private var probe:Task<Void,Never>?
     @ViewState private var modified=false
     @ViewState private var details=false
@@ -28,13 +48,14 @@ struct Landing:View {
                 let next=try await Task.detached{try DesktopStatus.command(action,themeID:previousID)}.value
                 guard !Task.isCancelled else{return}
                 if action==nil {
-                    let latest=try await Task.detached{try DesktopArt.read()}.value
+                    let (latest,world)=try await Task.detached{
+                        let cover=try DesktopArt.read()
+                        return (cover,cover.installed ? WorldRecipe.active(for:cover.skin):nil)
+                    }.value
                     guard !Task.isCancelled else{return}
-                    if art?.id != latest.id {modified=false}
-                    art=latest
-                    if !modified && latest.installed {
-                        night=next.tuning.look == .auto ? NSApp.effectiveAppearance.bestMatch(from:[.darkAqua,.aqua]) == .darkAqua : next.tuning.look == .night
-                    }
+                    if art?.id != latest.id || recipe?.id != world?.id {modified=false}
+                    art=latest;recipe=world
+                    followClock(next)
                 }
                 // Never enable the sample's controls with the active desktop's status.
                 status=next
@@ -46,16 +67,22 @@ struct Landing:View {
     }
     private var phase:some View {
         HStack(spacing:2){
-            ForEach([false,true],id:\.self){isNight in
+            if recipe != nil {
+                Button("自动"){modified=false;followClock(status)}
+                    .font(.system(size:11,weight:.medium)).padding(.horizontal,8).frame(height:27)
+                    .foregroundStyle(modified ? .white:ink)
+                    .background(modified ? Color.clear:.white,in:Capsule())
+            }
+            ForEach(moments,id:\.self){point in
                 Button{
                     modified=true
-                    withAnimation(.easeInOut(duration:0.24)){night=isNight}
+                    moment=point
                 }label:{
-                    Image(systemName:isNight ? "moon.stars.fill":"sun.max.fill")
+                    Image(systemName:point.icon)
                         .font(.system(size:14)).frame(width:35,height:27)
-                        .foregroundStyle(night==isNight ? ink:.white)
-                        .background(night==isNight ? Color.white:.clear,in:Capsule())
-                }.accessibilityLabel(isNight ? "预览夜景":"预览日景")
+                        .foregroundStyle(moment==point && (recipe==nil || modified) ? ink:.white)
+                        .background(moment==point && (recipe==nil || modified) ? Color.white:.clear,in:Capsule())
+                }.accessibilityLabel("预览"+point.title).help(point.title)
             }
         }.padding(3).background(.black.opacity(0.46),in:Capsule())
             .overlay(Capsule().stroke(.white.opacity(0.22))).help("只切换预览，不改变系统外观")
@@ -79,6 +106,12 @@ struct Landing:View {
                     .background(.ultraThinMaterial,in:Capsule())
                     .overlay(Capsule().stroke(.white.opacity(0.25)))
             }.help("也可以将 .scenepack 文件拖进窗口")
+            Button{m.off(workspace:true)}label:{
+                Label("暂停外观",systemImage:"pause.circle")
+                    .font(.system(size:13,weight:.semibold)).padding(.horizontal,14).frame(height:34)
+                    .background(.black.opacity(0.36),in:Capsule())
+                    .overlay(Capsule().stroke(.white.opacity(0.22)))
+            }.help("暂停桌面、Dock、访达背景、终端和应用配色。保留锁屏、登录项和开门设置。")
             Button{m.off()}label:{
                 Label("恢复原貌",systemImage:"power")
                     .font(.system(size:13,weight:.semibold)).padding(.horizontal,17).frame(height:34)
@@ -114,12 +147,16 @@ struct Landing:View {
                     Toggle("动态效果",isOn:Binding(get:{status.enabled},set:{update($0 ? "--motion-on":"--motion-off")}))
                         .toggleStyle(.switch).controlSize(.small).fixedSize()
                 }
-                if !status.running {Button{update("--ensure-desktop")}label:{
-                    Label("启动桌面",systemImage:"play.fill")
-                        .font(.system(size:14,weight:.medium)).padding(.horizontal,18).frame(height:38)
-                        .background(status.running ? Color.white.opacity(0.15):accent,in:Capsule())
-                        .foregroundStyle(status.running ? .white:ink)
-                }.help("只开启已保存的桌面和 Dock，不切换其他组件")}
+                if !status.running {
+                    let linked=currentCard.flatMap{$0.workspace==true && $0.canActivate ? $0:nil}
+                    Button{
+                        if let linked{m.activate(linked)}else{update("--ensure-desktop")}
+                    }label:{
+                        Label(linked==nil ? "启动桌面":"恢复联动",systemImage:"play.fill")
+                            .font(.system(size:14,weight:.medium)).padding(.horizontal,18).frame(height:38)
+                            .background(accent,in:Capsule()).foregroundStyle(ink)
+                    }.help(linked?.switchHint ?? "只开启已保存的桌面和 Dock，不切换其他组件")
+                }
             }else{
                 Button{m.sample()}label:{
                     Label("试试这套主题",systemImage:"eye").fontWeight(.semibold)
@@ -130,15 +167,12 @@ struct Landing:View {
     }
     private var hero:some View {
         ZStack{
-            if let art{Image(nsImage:art.day).resizable().scaledToFill().frame(width:920,height:342).clipped()}
-            if let picture=art?.night{
-                Image(nsImage:picture).resizable().scaledToFill().frame(width:920,height:342).clipped().opacity(night ? 1:0)
-            }
+            if let cover{Image(nsImage:cover).resizable().scaledToFill().frame(width:920,height:342).clipped()}
             LinearGradient(stops:[.init(color:.black.opacity(0.52),location:0),.init(color:.clear,location:0.36),
                                   .init(color:.clear,location:0.48),.init(color:ink,location:1)],startPoint:.top,endPoint:.bottom)
             VStack(alignment:.trailing,spacing:16){
                 header
-                if art?.night != nil{phase}
+                if moments.count>1{phase}
                 Spacer()
                 if let art{actions(art)}
                 else{Text("打开主题包来预览自己的桌面。")}
@@ -182,7 +216,7 @@ struct Landing:View {
                 }else if m.skipped>0 {
                     Text("有 "+String(m.skipped)+" 份副本无法核对，已保留。").foregroundStyle(Color.orange)
                 }else{
-                    Text("点封面选组件，点启用沿用上次的选择").foregroundStyle(.secondary)
+                    Text("点封面选组件，点切换沿用本机选择").foregroundStyle(.secondary)
                 }
                 if let url=m.exported{Button("显示文件"){NSWorkspace.shared.open(url)}.foregroundStyle(accent).fixedSize()}
                 Spacer(minLength:4)
@@ -197,7 +231,7 @@ struct Landing:View {
             HStack(spacing:15){
                 ForEach(first..<min(cards.count,first+3),id:\.self){ index in
                     let card=cards[index]
-                    ThemeTile(m:m,entry:card,active:status.running && status.themeID==(card?.desktopID ?? (card==nil ? DesktopArt.sample?.id:nil)))
+                    ThemeTile(m:m,entry:card,active:status.running && (status.worldID ?? status.themeID)==(card?.worldID ?? card?.desktopID ?? (card==nil ? DesktopArt.sample?.id:nil)))
                         .id(card?.key ?? "built-in")
                 }
                 if cards.count-first<3{addTile}
@@ -217,7 +251,7 @@ struct Landing:View {
     private var footer:some View{
         HStack(spacing:16){
             Button{
-                if let card=m.themes.first(where:{$0.desktopID==art?.id && $0.desktopID != nil}) ?? m.themes.first{
+                if let card=currentCard ?? m.themes.first{
                     if let url=card.source{m.load(url,card:card,showStyle:true)}
                 }else{m.sample("apps")}
             }label:{Label("应用配色",systemImage:"paintpalette")}
@@ -266,6 +300,7 @@ struct Landing:View {
             .sheet(isPresented:$movie){
                 if let recent=saver,let key=recent.saverKey{MoviePreview(name:recent.name,key:key)}
             }
+            .onReceive(Timer.publish(every:30,on:.main,in:.common).autoconnect()){_ in followClock(status)}
             .onAppear{update()}
             .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)){_ in update();if m.available{m.refresh()}}
             .onReceive(DistributedNotificationCenter.default().publisher(for:Notification.Name("studio.blockdesk.workshop.motion-changed"))

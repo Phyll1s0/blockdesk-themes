@@ -90,8 +90,11 @@ def write_copy(src,dest,mode='full',colors=None,expected=None,*,upgrade=False,ba
         need(m['components'],'当前选择会移除包内的全部素材，请保留至少一项。')
         if mode=='colors' or m['format']!=FMT3:m['format']=version(m['components'])
         target=root/FILES['apps']
-        target.parent.mkdir(exist_ok=True)
-        target.write_bytes(dump(data))
+        # The original JSON bytes participate in the nested package's
+        # identity. Changing whitespace alone would create a new shelf card.
+        if 'apps' in c and (not target.is_file() or palette.load(target)!=data):
+            target.parent.mkdir(exist_ok=True)
+            target.write_bytes(dump(data))
         sources={name:paths.get(name,root/name) for name in inventory(m)}
         if worldpack.WORLD in original and mode!='colors':
             rebuilt = root/'edited.scenepack'

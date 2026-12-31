@@ -1,0 +1,29 @@
+{
+  "format": "scene.pack/4",
+  "id": "liyue-harbor",
+  "name": "璃月 · 千帆归港",
+  "version": "1.9.0",
+  "license": "local-only",
+  "base": "base.scenepack",
+  "setup": {"mode":"workspace","start":"scene"},
+  "phases": {"dawn":"05:30","day":"08:00","dusk":"17:00","night":"20:00"},
+  "components": {
+    "desktop": {
+      "variants": {
+        "dawn":{"assets":{"background":"assets/dawn.png"}},
+        "dusk":{"assets":{"background":"assets/dusk.png"}},
+        "night":{"assets":{"background":"assets/night.png"}}
+      }
+    },
+    "launcher": {
+      "assets":{"icon":"assets/traveler.png","map":"assets/harbor.png"},
+      "style":{"font":"serif","layout":"grid","motion":"subtle","spacing":12},
+      "variants": {
+        "dawn":{"assets":{"background":"assets/menu-dawn.png"}},
+        "day":{"assets":{"background":"assets/menu-day.png"}},
+        "dusk":{"assets":{"background":"assets/menu-dusk.png","map":"assets/harbor-night.png"}},
+        "night":{"assets":{"background":"assets/menu-night.png","map":"assets/harbor-night.png"}}
+      }
+    }
+  }
+}

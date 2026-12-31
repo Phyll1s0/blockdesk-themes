@@ -88,7 +88,7 @@ def bar_colors(c):
         f"urgent_workspace {c['signal']} {c['signal']} {c['base']}",
     ]
 
-def config(path,phase,c,size):
+def config(path,phase,c,size,explore=False):
     terminal=call_script("terminal",path)
     menu=call_script("menu",path)
     lines=[
@@ -106,6 +106,13 @@ def config(path,phase,c,size):
         "bindsym $mod+Shift+Left move left","bindsym $mod+Shift+Right move right",
         "bindsym $mod+Shift+e exit",
     ]
+    if explore:
+        # Keyboard shortcuts are compositor-scoped only with Super. Ordinary
+        # B/Tab/Esc/M/H belong to the focused Explorer client, not other apps.
+        lines.extend(['for_window [title="^ScenePack Explorer$"] border none',
+                      'for_window [app_id="^scenepack.explorer$"] border none'])
+        for name,key in (("scene","e"),("inventory","b"),("wheel","Tab"),("map","m")):
+            lines.append(f"bindsym $mod+{key} exec {call_script('explore',path,name)}")
     if (path/"assets/layout.json").is_file():
         # Trusted fixed app id/title prefix, not a regular expression from the pack.
         lines.extend(['for_window [app_id="^scenepack.layout-window$"] floating enable',
@@ -189,6 +196,9 @@ def activate_private_gtk(path,doc,phase,report):
 
 def run_session(args):
     ecosystem_mode=getattr(args,"ecosystem",False)
+    explore=bool(getattr(args,"explore",False));initial_view="scene"
+    preference_dir=getattr(args,"preferences_dir",None)
+    need(not explore or ecosystem_mode,"Exploration needs a validated ecosystem package.")
     need(os.geteuid()!=0,"run the nested desktop as a regular user, never root")
     tools()
     if ecosystem_mode:
@@ -216,6 +226,17 @@ def run_session(args):
                 snap=scene.snapshot(req,schedule=schedule)
             reviewed,_=ecosystem.plan(*inputs,snap["phase"])
             need(not reviewed.get("required_unsupported"),"Required component unsupported.")
+            if advanced and advanced.get("setup") and not reviewed.get("native_layout") and not advanced["components"].get("dock",{}).get("required"):
+                explore=True;initial_view=advanced["setup"]["start"]
+            need(not explore or not reviewed.get("native_layout"),
+                 "A v5 authored layout owns its native shell; launch it without --explore.")
+            need(not explore or not (advanced and advanced["components"].get("dock",{}).get("required")),
+                 "This theme requires the dock; use its standard native shell.")
+            if preference_dir:
+                need(explore,"Shortcut preferences require Explorer mode, not a v5 or standard shell.")
+                import explore_model
+                preference_dir=private_dir(preference_dir)
+                explore_model.prefs_file(preference_dir,reviewed["package"]["id"])
             path.mkdir(mode=0o700)
             identity=path.stat()
             try:report=ecosystem.prepare_into(path,*inputs,snap["phase"])
@@ -229,7 +250,10 @@ def run_session(args):
         doc=scene.materialize(path/"assets",args.pack)
     scene.atomic_json(path/"clock.json",req)
     scene.atomic_json(path/"phase.json",snap)
-    file=path/"sway.conf"; file.write_text(config(path,snap["phase"],doc["phases"][snap["phase"]],args.size))
+    file=path/"sway.conf"; file.write_text(config(path,snap["phase"],doc["phases"][snap["phase"]],args.size,explore))
+    if explore:
+        scene.atomic_json(path/"explore-request.json",dict(view=initial_view,id="initial"))
+        if preference_dir:scene.atomic_json(path/"explore-preferences.json",dict(directory=str(preference_dir)))
     env=boot_env(path,args.headless)
     if ecosystem_mode:
         icon_dir=path/"data"/"icons"; icon_dir.mkdir()
@@ -262,12 +286,13 @@ def run_session(args):
             if ecosystem_mode:
                 data=read_json(path/"session.json")
                 native_layout=(path/"assets/layout.json").is_file()
-                shell_script="layout_shell.py" if native_layout else "native_shell.py"
+                shell_script="explore_shell.py" if explore else "layout_shell.py" if native_layout else "native_shell.py"
                 shell_mode="edge" if native_layout else "hotbar"
-                evidence=path/("layout-edge.json" if native_layout else "hotbar.json")
+                evidence=path/("explore-evidence.json" if explore else "layout-edge.json" if native_layout else "hotbar.json")
                 shell_log=(path/"hotbar.log").open("w")
                 try:
-                    shell=subprocess.Popen([sys.executable,"-I","-B",str(ROOT/"linux"/shell_script),shell_mode,str(path)],
+                    shell_args=[sys.executable,"-I","-B",str(ROOT/"linux"/shell_script)] + ([str(path)] if explore else [shell_mode,str(path)])
+                    shell=subprocess.Popen(shell_args,
                                            env=child_env(path,data),stdout=shell_log,stderr=shell_log)
                 finally: shell_log.close()
                 deadline=time.monotonic()+12
@@ -326,6 +351,9 @@ def open_terminal(path,data):
 
 def open_catalog(path,data,surface=None):
     need((path/"ecosystem.json").is_file(),"Inventory requires ecosystem launch.")
+    if (path/"explore-request.json").is_file():
+        need(surface is None,"Explorer uses its trusted album rather than named v5 layout surfaces.")
+        explore_request(path,"inventory");return
     if (path/"assets/layout.json").is_file():
         import layout_schema
         ui=read_json(path/"assets/layout.json")
@@ -343,11 +371,18 @@ def open_catalog(path,data,surface=None):
         env=child_env(path,data),start_new_session=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 
 
+def explore_request(path,view):
+    import secrets
+    from explore_model import VIEWS
+    need((path/"explore-request.json").is_file() and view in VIEWS,"No native Explorer is running.")
+    scene.atomic_json(path/"explore-request.json",dict(view=view,id=secrets.token_hex(12)))
+
 def clock_set(path,when):
     req={"mode":"auto"} if when=="auto" else {"mode":"preview","time":when}
     scene.snapshot(req); scene.atomic_json(path/"clock.json",req)
 
 def menu(path,data):
+    if (path/"explore-request.json").is_file():return explore_request(path,"menu")
     if (path/"assets/layout.json").is_file():return open_catalog(path,data)
     choices=["Terminal","Follow local time","Preview dawn","Preview day","Preview dusk","Preview night",
              "Workspace 1","Workspace 2","Workspace 3"]
@@ -413,9 +448,10 @@ def main(argv=None):
     run=sub.add_parser("run",help="start an opt-in nested Sway session; foreground process")
     run.add_argument("session",type=Path); run.add_argument("--pack",type=Path); run.add_argument("--headless",action="store_true")
     run.add_argument("--size",default="1280x720"); run.add_argument("--time")
-    for mode in ("status","terminal","catalog","menu","exit","bar","set","workspace","screenshot"):
+    for mode in ("status","terminal","catalog","menu","exit","bar","set","workspace","screenshot","explore"):
         p=sub.add_parser(mode); p.add_argument("session",type=Path)
         if mode=="set": p.add_argument("time",help="HH:MM preview or auto")
+        if mode=="explore":p.add_argument("view",choices=["scene","inventory","wheel","map","menu"])
         if mode=="workspace": p.add_argument("number",type=int,choices=range(1,10))
         if mode=="screenshot": p.add_argument("out",type=Path)
     args=parser.parse_args(argv)
@@ -434,6 +470,7 @@ def main(argv=None):
     elif args.command=="set": clock_set(path,args.time)
     elif args.command=="terminal": open_terminal(path,data)
     elif args.command=="catalog": open_catalog(path,data)
+    elif args.command=="explore":explore_request(path,args.view)
     elif args.command=="menu": menu(path,data)
     elif args.command=="exit":
         # Sway may close its IPC connection before replying to its exit request.

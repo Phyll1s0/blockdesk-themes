@@ -14,7 +14,7 @@ From this repository, with dependencies listed in [ECOSYSTEM.md](ECOSYSTEM.md):
 
 The default opens a nested, isolated Sway session with a temporary private XDG
 profile. Closing that session returns to your normal desktop; a disposable
-world is cleaned up. Use `--session /tmp/new-world` if you want to retain
+world is cleaned up. A v4 theme may suggest a private exploration landing page via Mac 1.9 setup data; this does not authorize host edits. For explicit opt-in with earlier packs, use `import world.scenepack --explore`, see [Explorer](EXPLORER.md). Use `--session /tmp/new-world` if you want to retain
 diagnostics and inspect the generated assets. It is not a process/security
 sandbox: manually launched local applications can still use the permissions of
 your account. It does not modify your installed compositor, login manager,

@@ -71,6 +71,7 @@ struct DesktopStatus:Decodable {
     let state:String
     let tuning:DesktopMotion.Tuning
     let themeID:String
+    var worldID:String?
     let revision:String
     var barLayers,expectedBarLayers:Int?
     var headerMode:String?

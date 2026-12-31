@@ -1,7 +1,7 @@
 name: Native declarative v5 layout acceptance
 on:
   push:
-    branches: [linux-layout-v5]
+    branches: [linux-layout-v5, linux-unified-world]
     paths:
       - 'linux/**'
       - 'pack/**'
@@ -27,14 +27,16 @@ jobs:
       - name: Create unprivileged test user and private output paths
         run: |
           useradd -m -s /bin/bash scene
-          mkdir -p /tmp/layout-shots /tmp/layout-packs /tmp/legacy-shots /tmp/legacy-shots-v3
-          chown scene:scene /tmp/layout-shots /tmp/layout-packs /tmp/legacy-shots /tmp/legacy-shots-v3
+          mkdir -p /tmp/layout-shots /tmp/layout-packs /tmp/legacy-shots /tmp/legacy-shots-v3 /tmp/explore-shots
+          chown scene:scene /tmp/layout-shots /tmp/layout-packs /tmp/legacy-shots /tmp/legacy-shots-v3 /tmp/explore-shots
       - name: Retain v4 and v5 package and one-click import regression checks
         run: |
           runuser -u scene -- python3 -B -m unittest discover -s tests -p 'test_skinpack_v4.py' -v
           runuser -u scene -- python3 -B -m unittest discover -s tests -p 'test_importer.py' -v
           runuser -u scene -- python3 -B -m unittest discover -s tests -p 'test_ecosystem.py' -v
           runuser -u scene -- python3 -B -m unittest discover -s tests -p 'test_layout_schema.py' -v
+          runuser -u scene -- python3 -B -m unittest discover -s tests -p 'test_explore_model.py' -v
+          runuser -u scene -- python3 -B tests/scene_world.py
       - name: Build two original worlds from editable declarative sources
         run: |
           runuser -u scene -- python3 -I -B examples/skinpack-v5/build_examples.py /tmp/layout-packs
@@ -45,6 +47,10 @@ jobs:
         run: |
           runuser -u scene -- python3 -B tests/ecosystem_native_smoke.py --entry import --shots /tmp/legacy-shots-v3
           runuser -u scene -- python3 -B tests/ecosystem_native_smoke.py --entry import --v4 --shots /tmp/legacy-shots
+      - name: Native exploration album, wheel, real app, phase and return
+        run: |
+          runuser -u scene -- python3 -B examples/explorer/build_example.py /tmp/layout-packs/paper-garden-explorer.scenepack
+          runuser -u scene -- python3 -B tests/explore_native_smoke.py --pack /tmp/layout-packs/paper-garden-explorer.scenepack --shots /tmp/explore-shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -53,4 +59,6 @@ jobs:
             /tmp/layout-shots/*.png
             /tmp/layout-shots/native-evidence.json
             /tmp/layout-packs/*.scenepack
+            /tmp/explore-shots/*.png
+            /tmp/explore-shots/explore-evidence.json
           retention-days: 7

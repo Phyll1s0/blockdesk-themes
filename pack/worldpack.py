@@ -20,12 +20,12 @@ RECIPE = 'World.json'
 # into either of the two public manifests or handed to archive.build().
 WORLD = '_world'
 DRAW = {
-    'desktop': {'background'}, 'launcher': {'icon', 'frame', 'background'},
+    'desktop': {'background'}, 'launcher': {'icon', 'frame', 'background', 'map'},
     'dock': {'frame', 'background'}, 'app-icons': {'frame'}, 'panel': {'icon'}
 }
 DETAILS = {
     'desktop': '按本地时间切换景匣桌面和图鉴的背景。',
-    'launcher': '主菜单可换头像和分时背景。应用图鉴使用主题图标、边框、形状、间距和配色。',
+    'launcher': '场景小地图、主菜单头像和分时背景可由主题提供。应用图鉴使用主题图标、边框、形状、间距和配色。',
     'app-icons': '在景匣里给本机应用套用图案和物品格，保留原应用。',
     'dock': '景匣 Dock 使用底包的布局和图案，可随时段切换底图。',
     'panel': '保留 Mac 菜单，使用景匣的上沿装饰和徽记。',
@@ -50,8 +50,11 @@ def read(path, root):
         return archive.read(path, root)
     with tempfile.TemporaryDirectory(dir=root.parent) as tmp:
         outer = Path(tmp)
-        world = v4.read(path, outer)
-        base = archive.read(outer / v4.BASE, root)
+        world, base = v4._read(path, outer, project_base=True)
+        inner = outer / ".base"
+        for part in inner.iterdir():
+            part.rename(root / part.name)
+        inner.rmdir()
         # Retain the exact base and original metadata for unpack and export.
         dest = root / OUTER
         dest.mkdir()
@@ -157,6 +160,8 @@ def recipe(m, root):
               for key in sorted(assets)}
     result = dict(format='scene.world/1', name=world['name'], phases=phases, images=images,
                   desktopID=m['files'][FILES['desktop']]['sha256'], id=identity(m))
+    if 'setup' in world:
+        result['start'] = world['setup']['start']
     if 'apps' in m['components']:
         # Resolve semantic colors for the scene, without configuring any
         # external application or exporting its overrides to the renderer.

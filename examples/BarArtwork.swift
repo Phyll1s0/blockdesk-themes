@@ -1,11 +1,12 @@
 // Original artwork for the example packs. This is an offline illustration
 // tool, not code shipped in (or run by) a theme. The importer only sees PNGs.
-// swift examples/BarArtwork.swift harbor|fontaine|travel <new artwork directory>
+// swift examples/BarArtwork.swift harbor|fontaine|travel|liyue <new artwork directory>
 import AppKit
 
 let args=CommandLine.arguments
-guard args.count==3,["harbor","fontaine","travel"].contains(args[1]) else{exit(2)}
-let travel=args[1]=="travel"
+guard args.count==3,["harbor","fontaine","travel","liyue"].contains(args[1]) else{exit(2)}
+let liyue=args[1]=="liyue"
+let travel=args[1]=="travel" || liyue
 let water=args[1] != "harbor",out=URL(fileURLWithPath:args[2],isDirectory:true)
 try FileManager.default.createDirectory(at:out,withIntermediateDirectories:false)
 var night=false
@@ -408,6 +409,67 @@ func mount(_ key:String){
 
 // Low-contrast edge shading and two independent utility actions. The app
 // silhouettes are supplied by macOS, so they don't need a second frame.
+// Ginkgo fan leaves. The top strip decorates the two corners only. The
+// system menu must continue to read as part of the underlying wallpaper.
+func ginkgo(_ x:F,_ y:F,_ r:F,_ tilt:F){
+    turn(x,y,tilt){
+        let g=NSGraphicsContext.current!.cgContext
+        g.scaleBy(x:r,y:r)
+        let p=P()
+        p.move(to:.zero)
+        p.curve(to:.init(x:-0.87,y:0.58),controlPoint1:.init(x:-0.24,y:0.38),controlPoint2:.init(x:-0.52,y:0.25))
+        p.curve(to:.init(x:-0.13,y:1.1),controlPoint1:.init(x:-0.72,y:0.99),controlPoint2:.init(x:-0.36,y:1))
+        p.line(to:.init(x:0,y:0.78))
+        p.line(to:.init(x:0.1,y:1.05))
+        p.curve(to:.init(x:0.89,y:0.63),controlPoint1:.init(x:0.38,y:1.14),controlPoint2:.init(x:0.63,y:0.9))
+        p.curve(to:.zero,controlPoint1:.init(x:0.6,y:0.2),controlPoint2:.init(x:0.2,y:0.37))
+        p.close()
+        draw(p,[0xFFF3B9,0xEDAF3A,0xAF6025])
+        for d:F in [-0.53,-0.3,0.27,0.54] {
+            line(path([0,0,d,0.83],false),0xFFE795,0.036,0.82)
+        }
+        line(path([0,0,0.04,-0.45],false),0xF6CA6A,0.065)
+    }
+}
+func harborTrim(_ w:F,_ h:F){
+    ends(w){
+        line(path([0,36,37,31,59,23,99,22,119,19,213,19],false),0xFFDB83,0.9,0.6)
+        line(path([0,20,24,21,68,30,108,30,122,26,172,26],false),0xFFE0A1,0.6,0.4)
+        ginkgo(24,28,13,3.5)
+        ginkgo(54,25,9,2.35)
+        ginkgo(88,22,7,-2.46)
+        for x:F in [130,140,180,201]{fill(disk(x,19,0.95),0xFFEAC8,0.82)}
+    }
+}
+func lacquer(_ w:F,_ h:F){
+    let tone=night ? 0x0D1C20:0x2D1F1C
+    let field=box(4,4,w-8,h-8,24)
+    NSGradient(colors:[rgb(tone,0.82),rgb(tone,0.5),rgb(tone,0.06)])?.draw(in:field,angle:90)
+    let rail=NSRect(x:28,y:5,width:w-56,height:1.4)
+    NSGradient(colors:[rgb(0xF1B761,0),rgb(0xFFDC95,0.82),rgb(0xF5BE62,0.50),rgb(0xF1B761,0)])?.draw(in:rail,angle:0)
+    ends(w){
+        line(path([6,42,6,26,14,18,14,12,21,12,28,5,70,5],false),0xFFDC95,1.1,0.8)
+        ginkgo(17,17,8,-0.48)
+        ginkgo(28,11,4.5,-0.81)
+    }
+}
+func lantern(_ w:F,_ h:F){
+    light(32,32,31,0xFBA03E,night ? 0.5:0.22)
+    line(box(27,50,10,10,5),0x542020,3)
+    line(path([32,17,32,9],false),0xFFDC75,2)
+    draw(path([30,10,34,10,36,2,28,2]),[0xFF9D39,0xBA361D])
+    let shade=path([11,44,23,53,41,53,53,44,51,24,40,16,24,16,13,24])
+    draw(shade,[0xA52D1E,0xEC6932,0xA02812]);line(shade,0x38161A,2.4)
+    draw(box(22,20,20,29,3),[0xE9903E,0xFFF4B5,0xF19A35])
+    ends(w){
+        line(path([13,42,22,47,22,22,14,26],false),0xFFD067,1.3)
+        line(path([6,48,10,47,25,55,32,55],false),0x5B231B,4)
+        line(path([6,48,10,47,25,55,32,55],false),0xFFCD67,1.6)
+    }
+    for y:F in [16,51]{draw(box(21,y,22,4,1.2),[0x58281A,0xF2BA67,0x7F471D])}
+    ginkgo(31,31,8,-0.4)
+    fill(disk(32,13,2.6),0x87D6AD)
+}
 func travelStrip(_ w:F,_ h:F){
     let field=box(3,3,w-6,h-6,(h-6)/2)
     let opacity:F=night ? 0.59:0.68
@@ -419,9 +481,9 @@ func travelStrip(_ w:F,_ h:F){
 }
 func travelAction(_ key:String)throws{
     try image(key,64,64,4){_,_ in
-        let ink=0xF7F4E6
+        let ink=liyue ? 0xFFEBBE:0xF7F4E6
         let r:F=key=="fold" || key=="unfold" ? 18:27
-        fill(disk(32,32,r),0x17243A,0.62)
+        fill(disk(32,32,r),liyue ? 0x34201D:0x17243A,0.62)
         line(disk(32,32,r),ink,1.25,0.83)
         if key=="grid" {
             line(box(26,38,12,10,4),ink,2.9)
@@ -452,7 +514,7 @@ func travelAction(_ key:String)throws{
 func travelState()throws{
     for key in ["selected","hover"]{
         try image(key,72,72,3){_,_ in
-            let shade=key=="selected" ? 0xA6F6E7:silk
+            let shade=key=="selected" ? (liyue ? 0xFFD37A:0xA6F6E7):silk
             light(36,35,35,shade,key=="selected" ? 0.40:0.33)
             if key=="hover" {
                 line(disk(36,36,33),silk,1.6,0.92)
@@ -467,17 +529,17 @@ func travelState()throws{
         try image(key,48,12,4){_,_ in
             let w:F=key=="running" ? 12:27
             fill(box(23-w/2,3,w+2,5,2.5),0x142439,0.65)
-            fill(box(24-w/2,4,w,3,1.5),key=="running" ? silk:0x92F6C6)
+            fill(box(24-w/2,4,w,3,1.5),key=="running" ? silk:(liyue ? 0xFFC15C:0x92F6C6))
         }
     }
 }
 for darkVariant in [false,true]{
     night=darkVariant
-    try image("top",960,36,2,banner)
+    try image("top",960,36,2,liyue ? harborTrim:banner)
     if travel{
-        try image("dock",480,80,3,travelStrip)
-        try image("mark",64,64,3,lamp)
-        try travelAction("home")
+        try image("dock",480,80,3,liyue ? lacquer:travelStrip)
+        try image("mark",64,64,3,liyue ? lantern:lamp)
+        if liyue{try image("home",64,64,4,lantern)}else{try travelAction("home")}
         if !night{
             for key in ["grid","folder","fold","unfold"]{try travelAction(key)}
             try travelState()

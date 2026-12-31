@@ -9,7 +9,8 @@ struct ThemeCard:Decodable,Identifiable {
     let updated:Int64
     let size:Int
     let hasCover,replace,native:Bool
-    let desktopID:String?
+    let desktopID,worldID:String?
+    let workspace:Bool?
     let videoSeconds:Double?
     var id:String { key }
     var folder:URL? {
@@ -36,6 +37,7 @@ struct ThemeCard:Decodable,Identifiable {
         return selected.compactMap{labels[$0]}.joined(separator:" · ")
     }
     var edition:String {
+        if workspace==true{return "联动换装 · v"+version}
         var kind = components == ["apps"] ? "仅配色":"无视频"
         if components.contains("lock"){
             kind="锁屏"+(videoSeconds.map{String(format:" %.0f 秒",$0)} ?? "")
@@ -44,7 +46,7 @@ struct ThemeCard:Decodable,Identifiable {
         return kind+" · "+ByteCountFormatter.string(fromByteCount:Int64(size),countStyle:.file)
     }
     var switchHint:String {
-        (replace ? "整套切换，收起未选择的访达、终端、应用配色和系统墙纸。" : "只更新所选组件。") +
+        (workspace==true ? "联动换装，保留锁屏、屏保和开门。":replace ? "整套切换，收起未选择的访达、终端、应用配色和系统墙纸。" : "只更新所选组件。") +
         (selected.contains("desktop") ? "将启动桌面并隐藏系统 Dock。":"") +
         (selected.contains("bars") ? "应用主题上下栏。":"") +
         (selected.contains("lock") ? "同步更换系统墙纸。":"") +
@@ -72,11 +74,11 @@ struct OffDetails:View {
         VStack(alignment:.leading,spacing:16){
             HStack {
                 Image(systemName:"desktopcomputer").foregroundStyle(accent)
-                Text(report.complete==true ? "Mac 外观已恢复":"部分设置需要检查").font(.title2.bold())
+                Text(report.complete==true ? (report.workspace==true ? "工作区外观已暂停":"Mac 外观已恢复"):"部分设置需要检查").font(.title2.bold())
                 Spacer()
                 Button("完成"){dismiss()}.keyboardShortcut(.defaultAction)
             }
-            Text("应用、主题和视频都还在。锁屏姓名、密码和计时保持原样。")
+            Text(report.workspace==true ? "锁屏、登录和开门设置已保留。在主题库点「切换」即可恢复，桌面暂停期间不会播放开门动画。":"应用、主题和视频都还在。锁屏姓名、密码和计时保持原样。")
                 .foregroundStyle(.secondary).font(.callout)
             ScrollView{
                 VStack(alignment:.leading,spacing:9){
@@ -188,7 +190,7 @@ struct ThemeTile:View {
                     Spacer()
                     if card.canActivate {
                         Button{m.activate(card)}label:{
-                            Text(active ? "应用":"启用").font(.system(size:12,weight:.semibold))
+                            Text(entry?.workspace==true ? (active ? "再应用":"切换"):(active ? "应用":"启用")).font(.system(size:12,weight:.semibold))
                                 .padding(.horizontal,13).frame(height:28)
                                 .background(accent,in:Capsule()).foregroundStyle(ink)
                         }.help(card.switchHint).accessibilityLabel("启用"+name)

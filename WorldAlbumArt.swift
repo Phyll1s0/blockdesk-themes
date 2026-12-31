@@ -211,7 +211,7 @@ extension WorldPaint {
         label("排序",.init(x:107,y:718,width:41,height:40),14,ivory,.semibold,.left)
         drawOrder(view)
         albumAction(view,.review,"选择组件","square.stack.3d.up.fill")
-        albumAction(view,.apply,"仅换桌面","desktopcomputer")
+        albumAction(view,.apply,view.switchTitle,"desktopcomputer")
         albumAction(view,.undo,"撤销切换","arrow.uturn.backward")
         if let app=inv.selected{
             let starred=inv.slot(of:app.id) != nil

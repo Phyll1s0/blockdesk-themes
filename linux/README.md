@@ -4,12 +4,13 @@
 
 # ScenePack for Linux · 景匣 Linux 预览版
 
-本实验分支同步 macOS 1.7 源码，保留既有 Linux 适配；新增按本地时钟驱动的四阶段原生场景、可选原生 Qt 工作室以及独立 Sway/Wayland 桌面原型。沿用现有主题包、校验与事务格式；没有改变 macOS 的运行逻辑。
+本统一分支合并 macOS 1.9 开发源码与此前所有 Linux 实验，保留既有 Linux 适配；新增按本地时钟驱动的四阶段原生场景、可选原生 Qt 工作室以及独立 Sway/Wayland 桌面原型。沿用现有主题包、校验与事务格式；Mac 原有运行逻辑与新 v5 布局引擎均保留。
 
 | 组件 | 现阶段支持 |
 | --- | --- |
 | 世界时钟与原生预览 | 本地时间/手动预览、四阶段共享角色色板；真实 Qt 渲染与跨相位渐变验证 |
 | 独立 Wayland 桌面 | 以真实 Sway 运行独立嵌套会话、窗口边框、工作区、原生 panel 及菜单；GitHub Actions 真 Sway headless 通过；本地嵌套图形会话待验证 |
+| 原生探索 | [场景、应用图鉴、8 位轮盘、地图与菜单](EXPLORER.md)；桌面图像和 launcher 的分时素材复用 Mac 1.9 数据 |
 | 桌面 | GNOME 浅/深色静态墙纸、自动随系统设置或按包中的 `look` 固定昼夜、保留原配置并撤销 |
 | Chrome | 原有三个本地组件导出，可在 Chrome 手动加载、检查与撤销导出 |
 | 热点/昼夜 | 本地独立 HTML 预览，只模拟动作，不启动任何应用 |
@@ -28,7 +29,7 @@
 从本分支源码运行，无需编译：
 
 ```sh
-git clone --branch linux-world-session --single-branch https://github.com/Phyll1s0/scene-pack.git
+git clone --branch linux-unified-world --single-branch https://github.com/Phyll1s0/scene-pack.git
 cd scene-pack
 ./linux/scenepack --help
 ./linux/scenepack demo Tidal-Radio.scenepack

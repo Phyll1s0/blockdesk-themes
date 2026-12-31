@@ -159,6 +159,8 @@ def plan(package,raw,manifest,source_digest,phase,apps=(),targets=None,descripto
         report["native_dock"]=dock
         report["native_wallpapers"]=wallpapers
         report["schedule"]=skinpack_v4.phase_schedule(advanced)
+        if advanced.get("setup"):
+            report["setup"]=advanced["setup"]
         if advanced["format"]==skinpack_v4.FMT5:
             import layout_schema
             ui=advanced["ui"]
@@ -305,6 +307,37 @@ def prepare_into(path,package,raw,manifest,original_digest,phase,full_export=Tru
             shutil.copyfile(manifest["_v4_assets"]/name,dst)
             require(dst.stat().st_size==expected["bytes"] and archive.digest(dst)==expected["sha256"],
                     "Imported layout asset failed verified digest.")
+    # The opt-in Explorer consumes the same validated outer role assets and
+    # legacy hotspot data; local application discovery is never part of a theme.
+    from PIL import Image
+    import explore_model
+    import skinpack_v4 as v4
+    base_skin=archive.skin(raw/archive.FILES["desktop"])
+    import io
+    day=base64.b64decode(base_skin["png"],validate=True) if "png" in base_skin else (Path(__file__).resolve().parents[1]/"Orbit.png").read_bytes()
+    source_material={"light":day,"dark":base64.b64decode(base_skin["nightPng"],validate=True) if "nightPng" in base_skin else day}
+    source_sizes={}
+    for name in ("light","dark"):
+        with Image.open(io.BytesIO(source_material[name]),formats=["PNG"]) as img:source_sizes[name]=img.size
+    explore_art=path/"assets"/"explore-art";explore_art.mkdir()
+    phase_data={}
+    for phase_name in PHASES:
+        authored=phase_name in report.get("native_wallpapers",{})
+        with Image.open(path/"assets"/(phase_name+".png"),formats=["PNG"]) as img:phase_size=img.size
+        rows=explore_model.staged_hotspots(base_skin.get("hotspots",[]),source_sizes["light" if phase_name in ("day","dawn") else "dark"],phase_size,authored)
+        launcher={}
+        if manifest.get("_v4") and "launcher" in manifest["_v4"]["components"]:
+            role=v4.resolve_component(manifest["_v4"],"launcher",phase_name)
+            assets={k:v for k,v in role["assets"].items() if k in ("background","icon","map")}
+            launcher=dict(style=role["style"],assets=assets)
+            for relative in assets.values():
+                out=explore_art/Path(relative).name
+                if not out.exists():shutil.copyfile(manifest["_v4_assets"]/Path(relative).name,out)
+                record=manifest["_v4"]["files"][relative]
+                require(out.stat().st_size==record["bytes"] and archive.digest(out)==record["sha256"],
+                        "Explorer launcher asset digest mismatch.")
+        phase_data[phase_name]=dict(hotspots=rows,launcher=launcher)
+    world_scene.atomic_json(path/"assets"/"explore.json",dict(format="scene.explorer/1",theme_id=report["package"]["id"],phases=phase_data))
     art=path/"assets"/"bar-art"; art.mkdir()
     import barart
     if "bars" in manifest["components"]:
@@ -371,7 +404,7 @@ def main(argv):
     cmd.add_argument("file",type=Path); cmd.add_argument("output",type=Path); cmd.add_argument("--phase",choices=PHASES,default="day")
     run=sub.add_parser("launch",help="Import and start genuine isolated Wayland desktop, hotbar and catalog")
     run.add_argument("file",type=Path); run.add_argument("session",type=Path)
-    run.add_argument("--headless",action="store_true"); run.add_argument("--size",default="1280x720"); run.add_argument("--time")
+    run.add_argument("--headless",action="store_true"); run.add_argument("--size",default="1280x720"); run.add_argument("--time"); run.add_argument("--explore",action="store_true",help="Opt in to native scene exploration (v1–v4; v5 layouts use their authored shell)"); run.add_argument("--preferences-dir",type=Path,help="Explicit existing private directory for per-theme local shortcuts")
     args=p.parse_args(argv)
     if args.command=="demo": return {"path":str(args.output),"manifest":pack_demo(args.output)}
     if args.command=="prepare": return prepare(args.file,args.output,args.phase)

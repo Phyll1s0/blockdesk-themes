@@ -48,9 +48,34 @@ def _check(patch):
     if native:validate_bars(native)
 
 
-def _patch(path,state,backup=None):
-    settings,slots=barart.load(path)
+def _unclaimed(state,old,declared,exclude):
+    """Walk intact local receipts only as far back as the last personal edit."""
+    import lifecycle
+    remaining={k:v for k,v in old.items() if k not in declared}
+    if not remaining:return {}
+    for folder,step in lifecycle._journals(exclude):
+        if step['key']!='bars':continue
+        receipt=step.get('receipt',{})
+        if receipt.get('id')!=state['id']:continue
+        owned=record(folder/'bars',receipt)
+        for key in list(remaining.keys() & owned['after'].keys()):
+            if remaining[key]!=owned['after'][key]:
+                # Never cross an out-of-band edit to the same setting.
+                del remaining[key]
+            else:
+                remaining[key]=owned['before'][key]
+        if not remaining:break
+    # A non-empty restored artwork reference belongs to another import.
+    # Do not revive older layers or change a manually attached reference.
+    return {k:v for k,v in remaining.items() if old[k]!=v and (v is None or not k.startswith('art.'))}
+
+
+def _patch(path,state,backup=None,*,workspace=False):
+    settings,slots=barart.load(path) if path is not None else ({},[])
     old=_flatten(state['design']['appearance'].get('bars',{}))
+    if workspace:
+        owned=set(settings)|{'art.'+slot for slot in slots}
+        settings.update(_unclaimed(state,old,owned,backup.parent if backup else None))
     for slot in slots:
         key='art.'+slot
         image=layer(path,slot)
@@ -60,7 +85,7 @@ def _patch(path,state,backup=None):
             file=engine.HISTORY/old[key].split(':')[0]/'bars'/(sha+'.png')
             if file.is_file() and file.resolve()==file and digest(file)==sha:continue
         settings[key]=(backup.parent.name if backup else 'preview')+':'+sha
-    total=set(k[4:] for k in {**old,**settings} if k.startswith('art.'))
+    total={k[4:] for k,v in {**old,**settings}.items() if k.startswith('art.') and v is not None}
     barart.validate_slots(sorted(total))
     return settings
 
@@ -103,33 +128,36 @@ def _set(state,values):
     need(saved['id']==state['id'] and _values(saved,values)==values,'未能确认桌面上沿和 Dock 的外观。')
 
 
-def plan(path,*,desktop_file=None):
+def plan(path,*,desktop_file=None,workspace=False):
     # A and B have independent per-app artwork budgets. Test a combined
     # import against B, then bind the write to B even if A was active.
     state=_call(source=desktop_file)
-    patch=_patch(path,state)
+    patch=_patch(path,state,workspace=workspace)
     if desktop_file:
         need(state['id']==digest(desktop_file),'这套桌面已变化，请重新打开主题。')
         try:active=_call()['id']
         except (OSError,ValueError):active=None
     else:active=state['id']
-    if not desktop_file and _values(state,patch)==patch:
-        return dict(status='same',activeDesktop=active,barTarget=state['id'],detail='当前景匣桌面的这些外观设置已就位。')
+    if _values(state,patch)==patch:
+        return dict(status='same',activeDesktop=active,barTarget=state['id'],detail='这套桌面的外观设置已就位。')
+    if workspace:
+        return dict(status='ready',activeDesktop=active,barTarget=state['id'],
+                    detail='联动本主题上下栏，收起有导入记录的旧图案，保留手动编辑。')
     return dict(status='ready',activeDesktop=active,barTarget=state['id'],
                 detail='只修改所选景匣桌面的对应样式。单独应用时保存到当前桌面，下次启动景匣桌面后也会保留。')
 
 
-def apply(path,backup,*,target=None):
+def apply(path,backup,*,target=None,workspace=False):
     state=_call()
     need(not target or state['id']==target,'桌面已切换，未把图案写入其他主题。请重新预览。')
-    patch=_patch(path,state,backup)
+    patch=_patch(path,state,backup,workspace=workspace)
     before=_values(state,patch)
     changed={k:v for k,v in patch.items() if before[k]!=v}
     if not changed:return dict(changed=False,detail='桌面上沿和 Dock 已就位。')
     data=dict(id=state['id'],before={k:before[k] for k in changed},after=changed)
     with (backup/JOURNAL).open('xb') as f:f.write(dump(data))
     for k,v in changed.items():
-        if k.startswith('art.'):
+        if k.startswith('art.') and v is not None:
             sha=v.split(':')[1]
             dest=backup/(sha+'.png')
             if not dest.exists():
@@ -147,8 +175,10 @@ def record(backup,receipt):
          re.fullmatch('[a-f0-9]{64}',str(data['id'])) and isinstance(data['before'],dict) and
          isinstance(data['after'],dict) and data['before'].keys()==data['after'].keys()
          and (not receipt or all(receipt.get(k)==v for k,v in data.items())),ERROR)
-    _check(data['after'])
-    need(all(v.split(':')[0]==backup.parent.name for k,v in data['after'].items() if k.startswith('art.')),ERROR)
+    written={k:v for k,v in data['after'].items() if v is not None}
+    _check(written)
+    need(all(v.split(':')[0]==backup.parent.name for k,v in written.items() if k.startswith('art.')),ERROR)
+    need(all(v is not None or data['before'][k] is not None for k,v in data['after'].items()),ERROR)
     original={k:v for k,v in data['before'].items() if v is not None}
     if original:_check(original)
     return data

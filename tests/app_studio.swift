@@ -44,7 +44,8 @@ MainActor.assumeIsolated {
         let temp=try fresh()
         defer{try? FileManager.default.removeItem(at:temp)}
         let file=Bundle.main.url(forResource:"Tidal-Radio",withExtension:"scenepack")!
-        let plan=try JSONDecoder().decode(Plan.self,from:run(["plan",file.path,"--thumbs",temp.path]+LockGallery.flags))
+        let planData=try run(["plan",file.path,"--thumbs",temp.path]+LockGallery.flags)
+        let plan=try JSONDecoder().decode(Plan.self,from:planData)
         let styles=plan.style!
         precondition(plan.rows.count==9 && plan.format=="scene.pack/3")
         var color=styles.colors
@@ -78,6 +79,46 @@ MainActor.assumeIsolated {
         }
         try capture(Content(m:model),920,600,"home")
         model.current=file;model.plan=plan;model.active="desktop";model.selected=["desktop","finder","terminal","bars"];model.replace=false
+        precondition(plan.preset?.recommended==false && plan.preset?.targets.isEmpty==true)
+        // A disposable host may not have a Finder session or an active
+        // desktop. Exercise both preflight outcomes without touching either.
+        var fixture=try JSONSerialization.jsonObject(with:planData) as! [String:Any]
+        let rows=fixture["rows"] as! [[String:Any]]
+        @MainActor func preview(_ blocked:Bool)throws -> Plan{
+            fixture["rows"]=rows.map{ row in
+                var entry=row
+                if let key=row["key"] as? String,Model.linkable.contains(key){
+                    entry["status"]=blocked && key=="terminal" ? "manual":"ready"
+                }
+                return entry
+            }
+            return try JSONDecoder().decode(Plan.self,from:JSONSerialization.data(withJSONObject:fixture))
+        }
+        model.plan=try preview(true)
+        model.selectMode(.workspace)
+        precondition(!model.linking && model.mode == .selected && model.note.contains("不可用"))
+        model.note=""
+        model.plan=try preview(false)
+        model.selectMode(.workspace)
+        precondition(model.linking && model.selected==["desktop","bars","finder","terminal"])
+        precondition(model.followsManaged && model.missing.isEmpty && model.accessNote.contains("不改锁屏"))
+        precondition(!model.linkSummary.contains("应用配色"))
+        model.plan?.preset?.restoring=["apps"]
+        precondition(!model.followsManaged && model.missing=="应用配色")
+        model.plan?.preset=WorkspacePreset(selected:["desktop","bars","finder","terminal","apps"],
+                                           targets:["vscode"],recommended:true,look:"light",start:"scene",restoring:[])
+        model.selectMode(.workspace)
+        precondition(model.followsManaged && model.appLook=="light")
+        model.appLook="dark"
+        precondition(model.linking && !model.followsManaged)
+        model.plan=try preview(false)
+        model.selectMode(.workspace)
+        model.selected.insert("entry")
+        precondition(!model.linking && !model.replace && model.mode == .selected)
+        model.selectMode(.workspace)
+        model.choose("desktop",false)
+        precondition(!model.linking && model.mode == .selected && !model.selected.contains("bars"))
+        model.plan=plan;model.selected=["desktop","finder","terminal","bars"]
         try capture(Content(m:model),920,600,"choose")
         let row=plan.rows.first{$0.key=="bars"}!
         precondition(row.barImages?.count==38 && row.bars?.valid==true)

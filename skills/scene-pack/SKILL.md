@@ -1,6 +1,6 @@
 ---
 name: scene-pack
-description: "为 macOS 和 Linux 景匣创作、导入、切换和恢复 .scenepack 主题，包括游戏风应用图鉴、Linux v4 主题、v5 布局预览和四时段外观。用户提到景匣、ScenePack、主题包、用作品或图片定制桌面和 Dock、访达文件图标、应用配色、锁屏和解锁视频，或要求给旧包加内容、减小体积、做可分享的主题时使用。"
+description: "为 macOS 和 Linux 景匣创作、导入、切换和恢复 .scenepack 主题，包括联动换装、暂停外观、游戏风应用图鉴、Linux v4 主题、v5 布局预览和四时段外观。用户提到景匣、ScenePack、主题包、用作品或图片定制桌面和 Dock、访达文件图标、应用配色、锁屏和解锁视频，或要求给旧包加内容、减小体积、做可分享的主题时使用。"
 ---
 
 # 景匣 ScenePack
@@ -12,7 +12,7 @@ description: "为 macOS 和 Linux 景匣创作、导入、切换和恢复 .scene
 - 先看能用的原图和视频。只有作品名时按[静态主视觉](references/casting.md)确认辨识度。选出画面里两三个具体物件，给每个需要设计的部位找到对应物。例如石桥的拱线可以变成桌面上沿的淡纹，提灯可以变成 Mac 菜单栏里的景匣徽记。保留原生菜单，别画第二排菜单或按钮。换到海港电台，就从灯塔、调谐盘和波形出发。看不出主题区别时，重新设计轮廓和材质。
 - 整套主题优先做好日夜画面、通用色板和用户点名的部分。按[画面和热点](references/visual.md)与[上下栏图案](references/artwork.md)绘制可替换的透明图层。菜单栏、Dock、访达和终端分别检查文字与原生控件。图标缩到实际大小再看一遍，避免所有软件只剩同一个徽章。
 - 用户未指定软件，且希望覆盖常用应用时，只问一次「通用外观之外，哪些软件值得单独做？比如 VS Code、Codex 或聊天软件。」继续做通用部分。已有选择或只改一个组件时跳过。先用一份日夜色板映射到多款应用，再为指定对象定制。[应用适配](references/applications.md)区分应用内部配色、窗口描边和 Dock 图标。
-- 只加要求的组件。缺项就保留现状。一个图标、一张背景、一组文件标签或一段解锁视频都能独立成包。制作时不要套用上次作品的全部素材，应用时不要默认选择「切换整套」。
+- 只加要求的组件。缺项就保留现状。一个图标、一张背景、一组文件标签或一段解锁视频都能独立成包。制作时不要套用上次作品的全部素材，局部更新选「只改所选」。
 - 对锁屏、登录和开门的要求，读[两段视频与验证](references/login.md)。锁屏循环一段，解锁后播另一段。登录后可以复用解锁片段。只有背景时如实说明。保留用户计时、验证和隐私设置。
 
 ## 做一套能用的游戏风桌面
@@ -37,7 +37,7 @@ description: "为 macOS 和 Linux 景匣创作、导入、切换和恢复 .scene
 
 ## 制作和检查
 
-从 Skill 所在目录运行以下命令。需要 Python 3.9 以上。装过命令行工具也可用 `~/.local/bin/scenepack` 代替 `python3 scripts/scene.py`。景匣 1.8.5 能打开 v1 至 v5，完整布局支持范围见 `references/worlds.md`。输出到新文件，保留原件。
+从 Skill 所在目录运行以下命令。需要 Python 3.9 以上。装过命令行工具也可用 `~/.local/bin/scenepack` 代替 `python3 scripts/scene.py`。景匣 1.9.0 能打开 v1 至 v5，完整布局支持范围见 `references/worlds.md`。输出到新文件，保留原件。
 
 **从文件夹制作**时按[素材清单](references/guide.md)命名。已有素材就从 `make` 开始。新建目录可用 `init`，它提供一份会打包的色板和三份需改名才会生效的示例。无需应用配色时移走 `palette.json`。只放一张 `bar-home.png` 或 `icon-pdf.png` 就能单独做桌面按钮或 PDF 图标。按 `included` 和 `notes` 核对已打包和遗漏的素材。
 
@@ -62,6 +62,10 @@ python3 scripts/scene.py colors 分享.scenepack
 
 ## 在 Mac 上应用
 
+- 要把桌面和已接入的应用一起换掉，保留锁屏、开门和计时，用「联动换装」。需要把这项建议写进包，按[联动入口和地图](references/worlds.md#联动入口和地图)加 `setup`。主题包不得决定本机应用名单。单个组件默认不联动。
+- 先用 `wear 文件.scenepack --dry-run` 核对 `rows`、`targets` 和 `restore`。用户已要求生效，再用本次的 `--expect` 应用。已收藏且选项符合要求的包用 `switch`。遇到手动改动或旧设置无法恢复，先指出受影响的项目。别把重置所有外观当成切换的第一步。
+- 做两套主题时，按 A → B → A → B → B 读回检查。核对场景、物件、菜单、地图、上下栏、访达、终端、应用配色和原有开门。最后一次重复启用应没有新增变更。临时收起用 `off --workspace`，全关用 `off`，都先加 `--dry-run`。只有在隔离环境或用户明确要求关闭时实测全关。
+
 - 看 `plan` 的组件清单。先核对范围、所需权限、版本和手动步骤。只收藏用 `library add`。启用时传入本次预览的摘要和明确选中的组件，参见[切换和关闭](references/applications.md#切换和关闭)。只改桌面上沿和 Dock 时可单选 `bars`，它会保存到当前景匣桌面。先检查当前桌面是否就是用户想改的那一套，传入这次计划给出的 `--bar-target`。结合已启动的 `scenepack status` 检查图案是否读出。
 - 涉及真实文档时，按[文件图标与标签](references/items.md)只处理用户选的文件夹。预览文件明细和变更种类，沿用核对结果。换目录或文件发生变化时重新预览。不要把目录、授权、备份、命令或密码写进包里。
 - 分别报告文件通过检查、预览结果、组件应用状态、用户还需确认的系统动作。能看到预览并不能证明已切换、已在浏览器启用或已锁屏播放。缺权限时让用户在系统窗口完成，保留能独立完成的工作。
@@ -69,4 +73,4 @@ python3 scripts/scene.py colors 分享.scenepack
 
 ## 在 Linux 上应用
 
-在包含生态适配器的源码根目录，运行 `./linux/scenepack ecosystem plan 包.scenepack` 核对组件、权限、必需项及确定性导入摘要；`./linux/scenepack ecosystem launch 包.scenepack 新会话目录` 启动独立原生体验。 `ecosystem prepare` 只生成文件；`ecosystem apply-apps` 只给明确选择的应用配置实施可回退事务。Mac 的登录、解锁、Dock 同步与 Linux 的原生 Shell 是不同能力，不把预览说成真实启用。参见[世界创作与 Linux 路径](references/world-creation.md)、[统一 Linux 指南](../../linux/README.md)。
+在包含生态适配器的源码根目录，运行 `./linux/scenepack ecosystem plan 包.scenepack` 核对组件、权限、必需项及确定性导入摘要；`./linux/scenepack import 包.scenepack --explore` 体验独立原生探索模式。v4 `setup.workspace` 推荐首屏时，独立导入默认采用原生探索，绝不会按包建议修改本机系统外观。摆放、替换和选择本机八个快捷位不写入分享包；要在新会话保留，显式选择本机私有 `--preferences-dir`。四时段菜单原图及地图使用经验证的 launcher 资产；v5 自定义布局仍走独立声明式引擎。 `ecosystem prepare` 只生成文件；`ecosystem apply-apps` 只给明确选择的应用配置实施可回退事务。参见[世界创作与 Linux 路径](references/world-creation.md)、[原生探索](../../linux/EXPLORER.md)。

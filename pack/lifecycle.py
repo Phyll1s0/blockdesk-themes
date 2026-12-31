@@ -232,9 +232,17 @@ def suspend(*,preview=False,limit=None,keep_apps=()):
                 message=summary,problems=issues)
 
 
-def off(preview=False):
+def off(preview=False,*,workspace=False):
     uninstall._safe_state()
+    limit={'desktop','finder','terminal','apps'} if workspace else None
     if preview:
-        return suspend(preview=True)
-    with engine.exclusive():
-        return suspend()
+        report=suspend(preview=True,limit=limit)
+    else:
+        with engine.exclusive():
+            report=suspend(limit=limit)
+    if workspace:
+        report.update(workspace=True,chrome=False)
+        if not report['problems'] and all(c['state']=='clear' for c in report['checks']):
+            report['message']='工作区外观已暂停。'
+        report['message']+='保留锁屏、屏保、登录项和开门设置。重新启用桌面后，开门动画才会播放。'
+    return report

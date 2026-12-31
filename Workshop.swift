@@ -238,7 +238,9 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         do{
             let scene=try new.picture()
             cabinet?.close();cabinet=nil
-            if inventoryAway{MainActor.assumeIsolated{inventoryWindow?.close(restore:false)}}
+            // External switches must also dismiss a foreground view of the
+            // previous scene. A switch started in that view owns its refresh.
+            MainActor.assumeIsolated{inventoryWindow?.close(restore:false)}
             rails.forEach{$0.hide()};rails.removeAll()
             wallCache.removeAll()
             LiveDesign.select(new);wallpaper=scene
@@ -482,7 +484,10 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         if worldTheme?.id != visual.id {
             stopSideTrip()
             sideRail.hide()
-            sideInventory.update([],theme:visual.id)
+            if let previous=worldTheme,visual.recipe?.start != nil {
+                sideInventory.seedWheel(from:previous.id,to:visual.id)
+            }
+            sideInventory.update([],theme:visual.id,start:visual.recipe?.start)
             sideDirty=true
         }
         worldTheme=visual
@@ -666,6 +671,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         // A status probe may arrive before the cross-process change notification.
         syncMotion(note)
         guard var report=world?.motionReport else{return}
+        report.worldID=worldTheme?.id
         report.barLayers=Skin.current.barImages.count
         report.expectedBarLayers=LiveDesign.value.appearance.bars?.art?.count ?? 0
         report.barNight=Skin.current.barNight
@@ -751,7 +757,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         if sideDirty {
-            sideInventory.update(catalog.inventory(),theme:theme.id)
+            sideInventory.update(catalog.inventory(),theme:theme.id,start:theme.recipe?.start)
             sideInventory.rememberSideFavorites()
             sideDirty=false
         }

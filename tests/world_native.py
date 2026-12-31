@@ -16,7 +16,7 @@ from unittest.mock import patch
 ROOT=Path(__file__).resolve().parents[1]
 
 
-def exercise(app, root, code, domain):
+def exercise(app, root, code, domain, workspaces=None):
     home=root/'home'
     (home/'Library/Preferences').mkdir(parents=True)
     os.environ.update(HOME=str(home),CFFIXED_USER_HOME=str(home))
@@ -62,6 +62,10 @@ def exercise(app, root, code, domain):
     c=app/'Contents/Resources/Tidal-Radio.scenepack'
     sys.path.append(str(ROOT/'tests'))
     import layout_fixture
+    if workspaces is not None:
+        import workspace_native
+        workspace_native.exercise(root,home,run,*workspaces)
+        return
     v5=root/'optional.scenepack'
     layout_fixture.build(v5,required=False,base=a)
     targets=[a,v5,b,c,a]
@@ -107,6 +111,8 @@ if __name__=='__main__':
     domain='studio.test.scenepack.worlds.'+uuid.uuid4().hex
     with tempfile.TemporaryDirectory() as tmp:
         try:
-            exercise(app,Path(tmp).resolve(),app/'Contents/Resources/Engine',domain)
+            assert len(sys.argv) in (2,4)
+            pair=[Path(s).resolve(strict=True) for s in sys.argv[2:]] if len(sys.argv)==4 else None
+            exercise(app,Path(tmp).resolve(),app/'Contents/Resources/Engine',domain,pair)
         finally:
             subprocess.run(['/usr/bin/defaults','delete',domain],capture_output=True)

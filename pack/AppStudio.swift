@@ -73,7 +73,7 @@ func paletteTint(_ hex:String?)->Color{
 
 struct PaletteCanvas:View {
     let colors:AppPalette
-    let look,role:String
+    let look,role,name:String
     var border=true
     var picture:NSImage?=nil
     private var values:StyleValues{colors.values(look,role)}
@@ -83,7 +83,7 @@ struct PaletteCanvas:View {
     private var glow:Color{paletteTint(values["accent"])}
     private var mark:Color{paletteTint(values["signal"])}
     private var coding:Bool{role=="editor" || role=="terminal"}
-    private var title:String{["editor":"航线.swift","terminal":"终端","reading":"沿岸手记"][role] ?? "海岸电台"}
+    private var title:String{["editor":"Theme.swift","terminal":"终端","reading":"旅行手记"][role] ?? name}
     private var sidebar:some View{
         VStack(alignment:.leading,spacing:12){
             HStack(spacing:5){
@@ -103,10 +103,10 @@ struct PaletteCanvas:View {
         VStack(alignment:.leading,spacing:8){
             HStack{
                 Image(systemName:"waveform").foregroundStyle(glow)
-                Text("晚上看得到灯塔吗？").fontWeight(.medium)
+                Text("刚才那张照片可以发我吗？").fontWeight(.medium)
                 Spacer()
             }
-            Text("沿海岸一直走，过了栈桥，\n就能看见暖橙色的灯光。")
+            Text("发过去了。还有一张是\n傍晚拍的，你看看。")
                 .lineSpacing(3).padding(9).background(surface,in:RoundedRectangle(cornerRadius:9))
             Spacer(minLength:0)
             HStack{Text("写下回复…").opacity(0.67);Spacer();Image(systemName:"arrow.up.circle.fill").font(.system(size:15)).foregroundStyle(glow)}
@@ -116,15 +116,15 @@ struct PaletteCanvas:View {
     private var code:some View{
         VStack(alignment:.leading,spacing:8){
             if role=="editor"{
-                Text("// 日落前的最后一班船").foregroundStyle(fg.opacity(0.65))
-                Text("let ").foregroundColor(mark)+Text("light = ")+Text("\"灯塔\"").foregroundColor(glow)
-                Text("sail(to: light)").padding(.vertical,4).frame(maxWidth:.infinity,alignment:.leading).background(surface)
+                Text("// 主题强调色").foregroundStyle(fg.opacity(0.65))
+                Text("let ").foregroundColor(mark)+Text("tint = ")+Text("\"\(values["accent"] ?? "")\"").foregroundColor(glow)
+                Text("preview(tint)").padding(.vertical,4).frame(maxWidth:.infinity,alignment:.leading).background(surface)
                 Spacer()
                 Text("✓  已保存").foregroundStyle(glow)
             }else{
                 Text("~  %  ").foregroundColor(mark)+Text("scenepack status")
-                Text("夜间  ·  潮汐电台").foregroundStyle(glow)
-                Text("正在播放    24 fps")
+                Text(name).foregroundStyle(glow).lineLimit(1)
+                Text(look=="light" ? "浅色预览":"深色预览")
                 HStack(spacing:5){Text("~  %").foregroundStyle(mark);Rectangle().fill(glow).frame(width:6,height:13)}
                 Spacer()
             }
@@ -132,9 +132,9 @@ struct PaletteCanvas:View {
     }
     private var article:some View{
         VStack(alignment:.leading,spacing:9){
-            Text("海风从码头吹来").font(.system(size:15,weight:.semibold,design:.serif))
+            Text(name).lineLimit(1).font(.system(size:15,weight:.semibold,design:.serif))
             Rectangle().fill(mark).frame(width:26,height:2)
-            Text("潮水越过石阶，慢慢淹没倒影。\n远处亮起一盏灯。").lineSpacing(5)
+            Text("黄昏时，影子被拉得很长。\n街角那家小店亮起了灯。").lineSpacing(5)
             Spacer()
             Text("继续阅读  →").foregroundStyle(glow)
         }.font(.system(size:11))
@@ -150,7 +150,7 @@ struct PaletteCanvas:View {
             HStack(spacing:0){
                 sidebar
                 VStack(alignment:.leading,spacing:10){
-                    HStack{Text(title).fontWeight(.semibold);Spacer();Image(systemName:"ellipsis")}
+                    HStack{Text(title).fontWeight(.semibold).lineLimit(1);Spacer();Image(systemName:"ellipsis")}
                     Rectangle().fill(fg.opacity(0.12)).frame(height:1)
                     if coding{code}else if role=="reading"{article}else{conversation}
                 }.font(.system(size:11)).padding(13).frame(maxWidth:.infinity,alignment:.leading)
@@ -252,7 +252,7 @@ struct AppStudio:View {
                     Text("深色").tag("dark")
                 }.labelsHidden().pickerStyle(.segmented).frame(width:132)
             }
-            PaletteCanvas(colors:draft,look:look,role:role,border:choices.contains("focus"),picture:picturePath.flatMap{NSImage(contentsOfFile:$0)}).frame(height:238)
+            PaletteCanvas(colors:draft,look:look,role:role,name:plan.name,border:choices.contains("focus"),picture:picturePath.flatMap{NSImage(contentsOfFile:$0)}).frame(height:238)
             HStack(spacing:2){
                 ForEach(roles.indices,id:\.self){i in
                     Button{role=roles[i]}label:{
