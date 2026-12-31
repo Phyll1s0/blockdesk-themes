@@ -92,6 +92,13 @@ def test(pack,shots,pointer,theme="living-garden",anchored=False):
             click(2)
             final=wait_for(evidence,lambda e:e["state"]["plants"][2]>0,"second planting failed")
             cap("garden-harvest")
+            if anchored:
+                for i in (0,1,3,4,5):
+                    click(i);wait_for(evidence,lambda e,i=i:e["state"]["plants"][i]>0,"Additional planted crop missing")
+                all_plants=evidence()["state"]["plants"]
+                time.sleep(max(0,max(all_plants)+12-time.time())+1)
+                cap("garden-ripe")
+                final=evidence()
             state=final["state"]
             assert read(saves/("play-"+theme+".json"))==state
         except BaseException:

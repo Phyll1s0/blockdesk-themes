@@ -48,13 +48,14 @@ def image_icon(app,size):
 def css(colors,part):
     t=world_visual.tokens(colors,part.get("style",{}))
     panel,surface,ink,accent,line,muted,signal,onaccent,radius,font=(t[k] for k in ("panel","surface","ink","accent","line","muted","signal","onaccent","radius","font"))
+    ui_font="monospace" if font=="monospace" else "sans-serif"
     return f"""
-    window.scene-explorer {{ background:{panel}; color:{ink}; font-family:{font}; font-size:13px; }}
+    window.scene-explorer {{ background:{panel}; color:{ink}; font-family:{ui_font}; font-size:13px; }}
     .scene-explorer box, .scene-explorer viewport, .scene-explorer grid, .scene-explorer scrolledwindow {{ background:transparent; }}
     .scene-explorer label {{color:{ink};}}
     .scene-explorer .sheet {{background:alpha({panel},.91); border:1px solid alpha({line},.85); border-radius:{radius}px; padding:18px;}}
     .scene-explorer .hud {{background:alpha({panel},.89); border:1px solid alpha({line},.65); border-radius:{radius}px; padding:8px 12px;}}
-    .scene-explorer .header {{font-size:30px; font-family:serif; font-weight:600;}}
+    .scene-explorer .header {{font-size:30px; font-family:serif; font-weight:600; color:#FFF8E9; text-shadow:0 1px 3px #0A1519;}}
     .scene-explorer .eyebrow {{font-size:10px; font-weight:700; color:{accent}; letter-spacing:1.6px;}}
     .scene-explorer .muted {{font-size:12px; font-weight:400; color:{muted};}}
     .scene-explorer .title {{font-size:21px; font-family:serif; font-weight:600;}}
@@ -99,7 +100,7 @@ class Art(Gtk.DrawingArea):
                 color=palette.rgb(self.tokens["panel"]) if self.tokens else (15,24,30)
                 r,g,b=(v/255 for v in color)
                 grad=cairo.LinearGradient(0,0,w,h*.6)
-                for stop,alpha in ((0,self.shade),(.52,self.shade*.65),(1,self.shade*.23)):
+                for stop,alpha in ((0,min(.92,self.shade+.09)),(.52,self.shade*.72),(1,self.shade*.29)):
                     grad.add_color_stop_rgba(stop,r,g,b,alpha)
                 cr.set_source(grad);cr.paint()
             if self.wheel:
@@ -170,8 +171,8 @@ class Explorer:
         box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=14);self.margins(box,30)
         header=Gtk.Box(spacing=12)
         header.pack_start(self.heading("W O R L D   /   "+mode.upper(),title),True,True,0)
-        self.phase_labels.append(label("","eyebrow"));header.pack_start(self.phase_labels[-1],False,False,0)
-        header.pack_end(button("Esc   Return",lambda:self.show("scene")),False,False,0)
+        self.phase_labels.append(label("","eyebrow"));phase_badge=self.panel("hud",0);phase_badge.pack_start(self.phase_labels[-1],False,False,0);header.pack_start(phase_badge,False,False,0)
+        header.pack_end(button("Esc   Return",lambda:self.show("scene"),"hud"),False,False,0)
         box.pack_start(header,False,False,0)
         root.add_overlay(box);self.stack.add_named(root,mode)
         return box
@@ -251,7 +252,7 @@ class Explorer:
         self.flow=Gtk.FlowBox(selection_mode=Gtk.SelectionMode.SINGLE)
         self.flow.set_activate_on_single_click(False);self.flow.set_column_spacing(6);self.flow.set_row_spacing(6)
         self.flow.set_valign(Gtk.Align.START);self.flow.set_homogeneous(True);self.flow.set_min_children_per_line(3);self.flow.set_max_children_per_line(6);self.flow.set_halign(Gtk.Align.START)
-        scroll=Gtk.ScrolledWindow();scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC);scroll.add(self.flow);scroll.set_propagate_natural_height(True);scroll.set_max_content_height(344);grid_panel.pack_start(scroll,False,True,0)
+        scroll=Gtk.ScrolledWindow();scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC);scroll.add(self.flow);scroll.set_propagate_natural_height(True);scroll.set_max_content_height(344);self.album_scroll=scroll;grid_panel.pack_start(scroll,False,True,0)
         grid_panel.pack_start(label("Double-click to open  ·  Search to narrow your collection","muted"),False,False,0)
         self.details=self.panel("sheet",12);self.details.set_size_request(272,-1);self.details.set_valign(Gtk.Align.START);body.pack_start(self.details,False,False,0)
         self.selection_hint=label("","eyebrow");self.details.pack_start(self.selection_hint,False,False,0)
@@ -291,6 +292,9 @@ class Explorer:
             text=label(app.get_display_name(),"muted");text.set_xalign(.5);text.set_max_width_chars(11);text.set_ellipsize(Pango.EllipsizeMode.END)
             box.pack_start(text,False,False,0);tile.add(box);tile.set_tooltip_text(app.get_display_name());self.flow.add(tile)
         self.flow.show_all()
+        # A tiny application set is a shelf, not a sprawling empty dashboard.
+        # It can still scroll when the output is narrow.
+        self.album_scroll.set_max_content_height(min(344,max(98,98*math.ceil(len(self.visible_apps)/6))))
         self.page_label.set_text(f"{self.page+1} / {max(1,(len(self.filtered)+39)//40)}   ·   {len(self.filtered)} apps")
         if self.visible_apps:self.flow.select_child(self.flow.get_child_at_index(0))
         else:self.detail()
@@ -364,7 +368,8 @@ class Explorer:
             if b.get_child():b.remove(b.get_child())
             app=self.apps.get(self.slots[i]);box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=2)
             if app:box.pack_start(image_icon(app,35),False,False,0)
-            else:box.pack_start(label("+","title"),False,False,0)
+            else:
+                plus=label("+","title");plus.set_xalign(.5);box.pack_start(plus,False,False,0)
             t=label(str(i+1),"muted");t.set_xalign(.5);box.pack_start(t,False,False,0);b.add(box);b.show_all()
         self.select_wheel(self.wheel_index)
     def select_wheel(self,i):

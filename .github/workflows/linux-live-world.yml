@@ -54,6 +54,12 @@ jobs:
           path: |
             /tmp/play-shots/*
             /tmp/play-packs/*
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jadewater-native-captures
+          path: |
             /tmp/jadewater-shots/*
             /tmp/jadewater-explorer/*
-          retention-days: 7
+          retention-days: 14

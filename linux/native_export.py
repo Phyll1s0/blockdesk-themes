@@ -19,7 +19,7 @@ import world_scene
 TEMPLATE = Path(__file__).resolve().with_name("native")
 VERSION = "1.2.0"
 LABELS = {"compass", "mail", "folder", "book", "camera", "clock", "gear", "terminal",
-          "chest", "desktop", "applications", "light", "downloads", "arcade", "phone", "radio", "assistant"}
+          "chest", "desktop", "applications", "menu", "light", "downloads", "arcade", "phone", "radio", "assistant"}
 
 
 def _image(data):
