@@ -70,7 +70,7 @@ def run_pack(pack, shots, name, side, collection, entry):
         root = outer / 'world'
         env = os.environ.copy()
         home = outer / 'home'; home.mkdir()
-        env.update(HOME=str(home), LC_ALL='C.UTF-8')
+        env.update(HOME=str(home), LC_ALL='C.UTF-8', SCENEPACK_NATIVE_TEST_KEYS='1')
         for key in XDG:
             p = outer / key.lower(); p.mkdir(mode=0o700); env[key] = str(p)
         # Make the no-host-change check non-vacuous. This real user-owned file
@@ -103,7 +103,7 @@ def run_pack(pack, shots, name, side, collection, entry):
             e = env.copy()
             e.update(XDG_RUNTIME_DIR=str(root/'runtime'), WAYLAND_DISPLAY=data['display'], GDK_BACKEND='wayland')
             e.pop('WAYLAND_SOCKET', None); e.pop('DISPLAY', None)
-            subprocess.run(['wtype', *args], env=e, check=True, timeout=12)
+            subprocess.run(['wtype', '-s', '200', *args, '-s', '120'], env=e, check=True, timeout=12)
         def capture(suffix):
             # grim screenshot taken through actual Sway output.
             p = shots / f'{name}-{suffix}.png'

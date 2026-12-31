@@ -213,7 +213,7 @@ class Renderer:
         if kind=="spacer":return self.style_node(Gtk.Box(),n)
         if kind=="search":
             w=Gtk.SearchEntry();w.set_max_length(160);w.set_placeholder_text(n["label"]);accessible(w,n["label"])
-            self.search=w;return self.style_node(w,n)
+            self.search=w;w.connect("key-press-event",self.key);return self.style_node(w,n)
         if kind=="collection":return self.style_node(self.make_collection(n),n)
         raise ValueError("Invalid layout node type")
 
@@ -236,6 +236,7 @@ class Renderer:
             f.connect("row-activated",lambda _w,child:self.launch_child(child))
             f.connect("row-selected",lambda _w,child:self.sync_selection([child] if child else []))
         accessible(f,n["label"]);self.collection=f
+        f.connect("key-press-event",self.key)
         for app in apps[:100]:
             child=Gtk.FlowBoxChild() if self.arrangement=="grid" else Gtk.ListBoxRow()
             row=Gtk.Box(orientation=Gtk.Orientation.VERTICAL if self.arrangement=="grid" else Gtk.Orientation.HORIZONTAL,spacing=8)
@@ -247,7 +248,7 @@ class Renderer:
             for label in (name,detail):
                 label.set_xalign(.5 if self.arrangement=="grid" else 0);info.pack_start(label,False,False,0)
             row.pack_start(info,True,True,0);child.add(row)
-            child.set_can_focus(True);accessible(child,short(app.get_display_name())+" · "+short(app.get_id()))
+            child.set_can_focus(True);child.connect("key-press-event",self.key);accessible(child,short(app.get_display_name())+" · "+short(app.get_id()))
             child.set_tooltip_text("Open "+short(app.get_display_name()))
             f.add(child);self.items.append((child,app))
         # Real native collection geometry and keyboard selection.
@@ -276,7 +277,9 @@ class Renderer:
         if self.arrangement=="grid":self.collection.select_child(child)
         else:self.collection.select_row(child)
         self.selected=child
-        if focus:child.grab_focus()
+        if focus:
+            self.win.set_focus(child)
+            child.grab_focus()
     def changed_query(self,*_):
         self.collection.invalidate_filter() if self.collection else None
         if self.collection:self.select(0,False)
@@ -294,11 +297,19 @@ class Renderer:
             if focus==self.collection:return True
             focus=focus.get_parent()
         return False
+    def focused_app(self,focus):
+        while focus is not None:
+            app=next((a for child,a in self.visible_items() if child==focus),None)
+            if app:return app
+            focus=focus.get_parent()
+        return None
     def move_selection(self,delta):
         choices=self.visible_items();index=next((i for i,(child,_) in enumerate(choices) if child==self.selected),0)
         self.select(index+delta,True);self.publish()
     def key(self,widget,event):
         key=Gdk.keyval_name(event.keyval);focus=self.win.get_focus()
+        if os.getenv("SCENEPACK_NATIVE_TEST_KEYS")=="1":
+            print("native key:",key,"focus:",type(focus).__name__,"state:",int(event.state),file=sys.stderr,flush=True)
         if key=="Escape":self.win.destroy();return True
         if event.state&(Gdk.ModifierType.CONTROL_MASK|Gdk.ModifierType.MOD1_MASK|Gdk.ModifierType.SUPER_MASK):return False
         if self.collection and self.search and focus==self.search and key in ("Down","Up"):
@@ -372,11 +383,11 @@ class Renderer:
         info=dict(id=self.sid,mapped=mapped,phase=self.phase,width=self.win.get_allocated_width(),
                   height=self.win.get_allocated_height(),renderer="scene.layout/1-gtk3",side=self.side)
         if not self.edge:
-            app=self.selected_app();focus=self.win.get_focus()
+            app=self.selected_app();focus=self.win.get_focus();focused=self.focused_app(focus)
             info.update(collection=self.arrangement,visible_count=len(self.visible_items()),query=self.query(),
                         selected_app=app.get_id() if app else None,
                         focus_id="search" if focus is not None and focus==self.search else
-                                 app.get_id() if app and self.in_collection(focus) else None,
+                                 focused.get_id() if focused else None,
                         last_launch=self.last_launch)
         if info!=self.last:
             scene.atomic_json(self.evidence,info);self.last=info
