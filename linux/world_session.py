@@ -88,7 +88,7 @@ def bar_colors(c):
         f"urgent_workspace {c['signal']} {c['signal']} {c['base']}",
     ]
 
-def config(path,phase,c,size,explore=False):
+def config(path,phase,c,size,explore=False,play=False):
     terminal=call_script("terminal",path)
     menu=call_script("menu",path)
     lines=[
@@ -97,7 +97,7 @@ def config(path,phase,c,size,explore=False):
         "default_border normal 2","default_floating_border normal 2",
         "gaps inner 14","gaps outer 16","smart_borders off",
         f"output * mode {size}",
-        f"output * bg {path/'assets'/(phase+'.png')} fill",
+        *([] if play else [f"output * bg {path/'assets'/(phase+'.png')} fill"]),
         *colors_lines(c),
         f"bindsym $mod+Return exec {terminal}",f"bindsym $mod+d exec {menu}",
         "bindsym $mod+q kill","bindsym $mod+f fullscreen toggle","bindsym $mod+Shift+space floating toggle",
@@ -132,7 +132,7 @@ def phase_update(path,sock,doc,snapshot,old):
     def commands(name):
         c=doc["phases"][name]
         # Only validated phases and color literals become IPC commands.
-        lines=[f"output * bg {path/'assets'/(name+'.png')} fill",*colors_lines(c)]
+        lines=[*([] if (path/"play-config.json").exists() else [f"output * bg {path/'assets'/(name+'.png')} fill"]),*colors_lines(c)]
         lines.extend("bar scene colors "+line for line in bar_colors(c))
         return "; ".join(lines)
     if old!=phase:
@@ -198,6 +198,9 @@ def run_session(args):
     ecosystem_mode=getattr(args,"ecosystem",False)
     explore=bool(getattr(args,"explore",False));initial_view="scene"
     preference_dir=getattr(args,"preferences_dir",None)
+    play=bool(getattr(args,"play",False)); save_dir=getattr(args,"play_save_dir",None)
+    need(not save_dir or play,"--play-save-dir requires --play")
+    need(not play or ecosystem_mode,"Play requires ecosystem import")
     need(not explore or ecosystem_mode,"Exploration needs a validated ecosystem package.")
     need(os.geteuid()!=0,"run the nested desktop as a regular user, never root")
     tools()
@@ -226,7 +229,18 @@ def run_session(args):
                 snap=scene.snapshot(req,schedule=schedule)
             reviewed,_=ecosystem.plan(*inputs,snap["phase"])
             need(not reviewed.get("required_unsupported"),"Required component unsupported.")
-            if advanced and advanced.get("setup") and not reviewed.get("native_layout") and not advanced["components"].get("dock",{}).get("required"):
+            play_spec=reviewed.get("play")
+            need(not play or play_spec,"Pack does not declare playable background")
+            need(not play_spec or not play_spec["required"] or play,"Required play module: explicitly launch with --play")
+            if play:
+                need(not explore,"Play and Explorer are separate opt-in desktop modes")
+                try:gi.require_foreign("cairo")
+                except ImportError as error:raise ValueError("Play requires python3-gi-cairo") from error
+                if save_dir:
+                    save_dir=private_dir(save_dir)
+                    import play_model
+                    play_model.save_path(save_dir,reviewed["package"]["id"])
+            if not play and advanced and advanced.get("setup") and not reviewed.get("native_layout") and not advanced["components"].get("dock",{}).get("required"):
                 explore=True;initial_view=advanced["setup"]["start"]
             need(not explore or not reviewed.get("native_layout"),
                  "A v5 authored layout owns its native shell; launch it without --explore.")
@@ -251,9 +265,11 @@ def run_session(args):
     else:
         path.mkdir(mode=0o700)
         doc=scene.materialize(path/"assets",args.pack)
+    if play:
+        scene.atomic_json(path/"play-config.json",dict(spec=play_spec,theme_id=report["package"]["id"],save_dir=str(save_dir or path/"state")))
     scene.atomic_json(path/"clock.json",req)
     scene.atomic_json(path/"phase.json",snap)
-    file=path/"sway.conf"; file.write_text(config(path,snap["phase"],doc["phases"][snap["phase"]],args.size,explore))
+    file=path/"sway.conf"; file.write_text(config(path,snap["phase"],doc["phases"][snap["phase"]],args.size,explore,play))
     if explore:
         scene.atomic_json(path/"explore-request.json",dict(view=initial_view,id="initial"))
         if preference_dir:scene.atomic_json(path/"explore-preferences.json",dict(directory=str(preference_dir)))
@@ -271,7 +287,7 @@ def run_session(args):
     with (path/"sway.log").open("w") as log:
         # A nested compositor, never DRM/TTY or a login manager.
         proc=subprocess.Popen(["sway","-c",str(file)],env=env,stdout=log,stderr=log,start_new_session=True)
-        shell=None
+        shell=None; game=None
         try:
             sock=None
             deadline=time.monotonic()+15
@@ -286,6 +302,12 @@ def run_session(args):
                 time.sleep(.1)
             need(sock is not None,"nested compositor failed to start; inspect "+str(path/"sway.log"))
             scene.atomic_json(path/"session.json",dict(socket=str(sock),display=display,pid=proc.pid,backend=env["WLR_BACKENDS"]))
+            if play:
+                with (path/"play.log").open("w") as game_log:
+                    game=subprocess.Popen([sys.executable,"-I","-B",str(ROOT/"linux/live_world.py"),str(path)],env=child_env(path,read_json(path/"session.json")),stdout=game_log,stderr=game_log)
+                deadline=time.monotonic()+15
+                while time.monotonic()<deadline and game.poll() is None and not (path/"play-evidence.json").exists():time.sleep(.1)
+                need(game.poll() is None and (path/"play-evidence.json").exists(),"Play background failed to map; inspect play.log")
             if ecosystem_mode:
                 data=read_json(path/"session.json")
                 native_layout=(path/"assets/layout.json").is_file()
@@ -306,6 +328,7 @@ def run_session(args):
             print(json.dumps({"session":str(path),"backend":env["WLR_BACKENDS"],"status":"running"}),flush=True)
             old=snap["phase"]; previous=snap
             while proc.poll() is None and not stopping:
+                if game is not None and game.poll() is not None:raise RuntimeError("Play background exited; inspect play.log")
                 if shell is not None and shell.poll() is not None:
                     raise RuntimeError("Native ecosystem hotbar exited; inspect hotbar.log")
                 try:
@@ -321,6 +344,10 @@ def run_session(args):
                 time.sleep(.5)
             if proc.poll() not in (None,0): raise RuntimeError("nested Sway closed unexpectedly; inspect sway.log")
         finally:
+            if game is not None and game.poll() is None:
+                game.terminate()
+                try:game.wait(timeout=3)
+                except subprocess.TimeoutExpired:game.kill(); game.wait()
             if shell is not None and shell.poll() is None:
                 shell.terminate()
                 try: shell.wait(timeout=3)

@@ -161,7 +161,10 @@ def plan(package,raw,manifest,source_digest,phase,apps=(),targets=None,descripto
         report["schedule"]=skinpack_v4.phase_schedule(advanced)
         if advanced.get("setup"):
             report["setup"]=advanced["setup"]
-        if advanced["format"]==skinpack_v4.FMT5:
+        if "play" in advanced:
+            report["play"]=advanced["play"]
+            report["components"].append(dict(component="v6:play",source="pack",required=advanced["play"]["required"],status="consent-required",detail="Trusted native background game; explicit --play required, no imported code."))
+        if "ui" in advanced:
             import layout_schema
             ui=advanced["ui"]
             required_layout=ui.get("required",True)
@@ -413,7 +416,7 @@ def main(argv):
     cmd.add_argument("file",type=Path); cmd.add_argument("output",type=Path); cmd.add_argument("--phase",choices=PHASES,default="day")
     run=sub.add_parser("launch",help="Import and start genuine isolated Wayland desktop, hotbar and catalog")
     run.add_argument("file",type=Path); run.add_argument("session",type=Path)
-    run.add_argument("--headless",action="store_true"); run.add_argument("--size",default="1280x720"); run.add_argument("--time"); run.add_argument("--explore",action="store_true",help="Opt in to native scene exploration (v1–v4; v5 layouts use their authored shell)"); run.add_argument("--preferences-dir",type=Path,help="Explicit existing private directory for per-theme local shortcuts")
+    run.add_argument("--play",action="store_true",help="Enable audited background gameplay"); run.add_argument("--play-save-dir",type=Path,help="Existing private directory for per-theme local game saves"); run.add_argument("--headless",action="store_true"); run.add_argument("--size",default="1280x720"); run.add_argument("--time"); run.add_argument("--explore",action="store_true",help="Opt in to native scene exploration (v1–v4; v5 layouts use their authored shell)"); run.add_argument("--preferences-dir",type=Path,help="Explicit existing private directory for per-theme local shortcuts")
     args=p.parse_args(argv)
     if args.command=="demo": return {"path":str(args.output),"manifest":pack_demo(args.output)}
     if args.command=="prepare": return prepare(args.file,args.output,args.phase)

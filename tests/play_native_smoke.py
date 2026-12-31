@@ -1,0 +1,91 @@
+"""Real unprivileged Wayland input, layer ordering, pause, and restart acceptance."""
+from pathlib import Path
+import tempfile, subprocess, os, json, time, hashlib, argparse
+from layout_native_smoke import wait_for, tree_nodes, assert_png, fingerprint
+ROOT=Path(__file__).resolve().parents[1]
+CLI=ROOT/"linux/scenepack"
+def read(p):return json.loads(p.read_text())
+def test(pack,shots):
+    with tempfile.TemporaryDirectory(prefix="living-native-") as tmp:
+        root=Path(tmp);env=os.environ.copy()
+        home=root/"home";home.mkdir();env.update(HOME=str(home),LC_ALL="C.UTF-8")
+        for k in ("CONFIG","CACHE","STATE","DATA"):
+            d=root/k;d.mkdir(mode=0o700);env["XDG_"+k+"_HOME"]=str(d)
+        outer=[root/k for k in ("CONFIG","CACHE","STATE","DATA")]
+        base=fingerprint(outer)
+        saves=root/"saves";saves.mkdir(mode=0o700)
+        def cli(*a):return subprocess.check_output([str(CLI),*map(str,a)],env=env,text=True,stderr=subprocess.STDOUT,timeout=40)
+        review=json.loads(cli("import",pack,"--plan","--headless"))
+        assert review["session"]["play"]["module"]=="garden"
+        def launch(path):
+            log=(root/(path.name+".log")).open("w")
+            proc=subprocess.Popen([str(CLI),"import",str(pack),"--session",str(path),"--headless","--time","11:30","--size","1280x720","--play","--play-save-dir",str(saves)],env=env,stdout=log,stderr=log)
+            log.close();return proc
+        def terminate(proc):
+            if proc.poll() is None:
+                proc.terminate();proc.wait(timeout=15)
+        path=root/"world"
+        proc=launch(path)
+        def evidence():return read(path/"play-evidence.json")
+        def sway(cmd=None,kind="command"):
+            args=["swaymsg","-s",read(path/"session.json")["socket"],"-r","-t",kind]
+            if cmd:args.append(cmd)
+            value=json.loads(subprocess.check_output(args,text=True,timeout=8))
+            if cmd:assert all(x["success"] for x in value),value
+            return value
+        def click(target):
+            x,y=evidence()["targets"][str(target)]
+            sway(f"seat seat0 cursor set {x} {y}")
+            sway("seat seat0 cursor move 1 0")
+            sway("seat seat0 cursor press button1")
+            sway("seat seat0 cursor release button1")
+        def cap(name):
+            out=shots/(name+".png");cli("world","screenshot",path,out);assert_png(out)
+        try:
+            first=wait_for(evidence,lambda e: len(e["targets"])==7,"background did not map")
+            assert first["layer"]=="background" and first["keyboard"]=="none"
+            wait_for(lambda:cli("world","status",path),bool,"nested session unavailable")
+            time.sleep(.5);cap("garden-empty")
+            click(0)
+            planted=wait_for(evidence,lambda e:e["state"]["plants"][0]>0,"real background press not delivered")
+            assert planted["state"]["actions"]==1
+            cap("garden-growing")
+            cli("world","terminal",path)
+            foot=wait_for(lambda:[n for n in tree_nodes(sway(kind="get_tree")) if n.get("app_id")=="scenepack.terminal"],bool,"real foreground Foot unavailable")[0]
+            sway(f"[con_id={foot['id']}] fullscreen enable")
+            wait_for(evidence,lambda e:e["paused"],"foreground did not pause periodic redraw")
+            # Actual pointer on coordinates now covered by the foreground client.
+            click(1);time.sleep(1)
+            assert evidence()["state"]["actions"]==1,"foreground click leaked to background"
+            cap("garden-covered")
+            sway(f"[con_id={foot['id']}] kill")
+            wait_for(evidence,lambda e:not e["paused"],"background did not resume")
+            time.sleep(max(0,planted["state"]["plants"][0]+12-time.time())+1)
+            click(0)
+            wait_for(evidence,lambda e:e["state"]["harvest"]==1,"crop not harvested")
+            click("fish")
+            cast=wait_for(evidence,lambda e:e["state"]["fish_at"]>0,"fishing cast not delivered")
+            time.sleep(max(0,cast["state"]["fish_at"]+5-time.time())+1)
+            click("fish")
+            final=wait_for(evidence,lambda e:e["state"]["fish"]==1,"fish not caught")
+            click(2)
+            final=wait_for(evidence,lambda e:e["state"]["plants"][2]>0,"second planting failed")
+            cap("garden-harvest")
+            state=final["state"]
+            assert read(saves/"play-living-garden.json")==state
+        except BaseException:
+            for p in (root/"world.log",path/"play.log",path/"sway.log"):
+                if p.exists(): print(p.name,p.read_text(errors="replace")[-6000:])
+            raise
+        finally:terminate(proc)
+        path=root/"restart";proc=launch(path)
+        try:
+            last=wait_for(evidence,lambda e:e["state"]==state,"save did not persist across real relaunch")
+            cap("garden-restored")
+            assert fingerprint(outer)==base,"outer XDG changed"
+        finally:terminate(proc)
+        return {"format":"scene.play-native-evidence/1","input":"Sway real cursor commands","outcomes":dict(covered_click_ignored=True,ordinary_app_mapped=True,visibility_pause=True,harvest=True,fishing=True,persistence=True,host_xdg_unchanged=True),"state":state,"captures":{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in shots.glob("*.png")}}
+if __name__=="__main__":
+    p=argparse.ArgumentParser();p.add_argument("--pack",type=Path,required=True);p.add_argument("--shots",type=Path,required=True);a=p.parse_args()
+    result=test(a.pack,a.shots)
+    (a.shots/"native-evidence.json").write_text(json.dumps(result,indent=2)+"\n");print(json.dumps(result))

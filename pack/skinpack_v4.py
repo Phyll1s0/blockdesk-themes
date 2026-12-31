@@ -26,10 +26,12 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import archive
 import layout_schema
+import play_schema
 
 FMT = "scene.pack/4"
 FMT5 = "scene.pack/5"
-FORMATS = (FMT, FMT5)
+FMT6 = "scene.pack/6"
+FORMATS = (FMT, FMT5, FMT6)
 BASE = "base.scenepack"
 META = "manifest.json"
 PHASES = ("dawn", "day", "dusk", "night")
@@ -123,9 +125,11 @@ def inventory(manifest, with_files=False):
     require(isinstance(manifest, dict), "manifest must be an object")
     if manifest.get("format") == FMT5:
         mandatory.add("ui")
-    _dict(manifest, mandatory | {"author", "license", "phases", "files", "setup"}, "unsupported manifest field")
+    if manifest.get("format") == FMT6:
+        mandatory.add("play")
+    _dict(manifest, mandatory | {"author", "license", "phases", "files", "setup"} | ({"ui"} if manifest.get("format")==FMT6 else set()), "unsupported manifest field")
     require(mandatory <= set(manifest), "missing manifest fields")
-    require(manifest["format"] in FORMATS and manifest["base"] == BASE, "not a native SkinPack v4/v5 envelope")
+    require(manifest["format"] in FORMATS and manifest["base"] == BASE, "not a native SkinPack v4/v5/v6 envelope")
     require(isinstance(manifest["id"], str) and SLUG.fullmatch(manifest["id"]), "invalid package identifier")
     require(isinstance(manifest["version"], str) and VERSION.fullmatch(manifest["version"]), "invalid package version")
     require(_label(manifest["name"], 36) and all(_label(manifest[k], 96) for k in ("author", "license") if k in manifest),
@@ -144,8 +148,11 @@ def inventory(manifest, with_files=False):
     paths = set()
     for key, record in components.items():
         paths.update(_part(record, launcher=key == "launcher"))
-    if manifest["format"] == FMT5:
+    if "ui" in manifest:
         paths.update(layout_schema.validate(manifest["ui"]))
+    if manifest["format"] == FMT6:
+        play_schema.validate(manifest["play"])
+        require("desktop" in components, "Play requires a desktop component")
     require(len(paths) <= MAX_ASSETS, "too many referenced assets")
     paths.add(BASE)
     if with_files:
@@ -345,7 +352,7 @@ def _read(path, root, *, project_base):
                 record, legacy = _verified(target, name, base_dir=inner)
                 if name == BASE:
                     base = legacy
-                    require("setup" not in manifest or "desktop" in base["components"],
+                    require(not ({"setup","play"} & set(manifest)) or "desktop" in base["components"],
                             "workspace setup requires a desktop in base.scenepack")
                 require(record == item, "resource digest mismatch: " + name)
             (stage / META).write_bytes(raw)
@@ -418,7 +425,10 @@ def project(path, dest):
             "required_components_lost": sorted(k for k, v in manifest["components"].items() if v.get("required")),
             "lossy": True,
         }
-        if manifest["format"] == FMT5:
+        if "play" in manifest:
+            report["lost_play"] = True
+            report["required_play_lost"] = manifest["play"]["required"]
+        if "ui" in manifest:
             report["lost_layout"] = True
             report["required_layout_lost"] = manifest["ui"].get("required", True)
         os.link(root / BASE, dest)
@@ -431,15 +441,17 @@ def project_v4(path, dest):
     with tempfile.TemporaryDirectory(dir=dest.parent, prefix="skinpack-project4-") as tmp:
         root = Path(tmp).resolve()
         manifest = read(path, root)
-        require(manifest["format"] == FMT5, "project-v4 expects scene.pack/5")
+        require(manifest["format"] in (FMT5,FMT6), "project-v4 expects scene.pack/5 or /6")
         projected = copy.deepcopy(manifest)
-        ui = projected.pop("ui")
+        ui = projected.pop("ui",None)
+        play = projected.pop("play",None)
         projected.pop("files")
         projected["format"] = FMT
         paths = inventory(projected)
         build(projected, {name: root/name for name in paths}, dest)
-        return {"format": FMT5, "projected_format": FMT, "output": str(dest),
-                "lost_layout": True, "required_layout_lost": ui.get("required", True),
+        return {"format": manifest["format"], "projected_format": FMT, "output": str(dest),
+                "lost_layout": ui is not None, "required_layout_lost": bool(ui and ui.get("required", True)),
+                "lost_play": play is not None, "required_play_lost": bool(play and play["required"]),
                 "lost_assets": sorted(set(manifest["files"]) - paths), "lossy": True}
 
 def main():

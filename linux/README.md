@@ -25,6 +25,7 @@
 **唯一 Linux 开发入口：** `linux-unified-world`。旧实验分支的提交已成为此分支祖先，而非删除代码，v5 基准历史可从 [e9efb207](https://github.com/Phyll1s0/scene-pack/commit/e9efb20705d2f33cd43d52344042e46ad6488179) 查看。用户 macOS 1.9 开发分支原有提交完整保留。
 
 [实景图集、完整测试证据与可导入原创新版主题](../docs/native-explorer/README.md)。
+[互动桌面 Living Garden（种菜、钓鱼）](../examples/living-garden/README.md) · [v6 便携模块规范](../docs/skinpack-v6-play.md)。
 
 ## 快速开始
 

@@ -104,6 +104,7 @@ def make_preview(report,host,headless):
                     dict(group="administrator",scope="Boot, display manager, PAM, credential, real lock screen and system-wide changes are not performed."),
                 ])
     if "setup" in report:review["session"]["setup"]=report["setup"]
+    if "play" in report:review["session"]["play"]=report["play"]
     if "native_explorer" in report:review["session"]["native_explorer"]=report["native_explorer"]
     if "native_layout" in report:
         review["session"]["native_layout"]=report["native_layout"]
@@ -213,11 +214,11 @@ def main(argv):
     p.add_argument("--apps",nargs="+",default=[],help="Limit auto-selection to these adapter IDs")
     p.add_argument("--adapter",action="append",default=[],type=Path,help="Explicitly reviewed local adapter descriptor")
     p.add_argument("--session",type=Path,help="Optional new private session path")
-    p.add_argument("--headless",action="store_true"); p.add_argument("--size",default="1280x720"); p.add_argument("--time"); p.add_argument("--explore",action="store_true",help="Opt in to native scene exploration for a v1–v4 private launch")
+    p.add_argument("--play",action="store_true",help="Enable trusted background gameplay"); p.add_argument("--play-save-dir",type=Path,help="Existing private local save directory"); p.add_argument("--headless",action="store_true"); p.add_argument("--size",default="1280x720"); p.add_argument("--time"); p.add_argument("--explore",action="store_true",help="Opt in to native scene exploration for a v1–v4 private launch")
     p.add_argument("--preferences-dir",type=Path,help="Explicit existing private directory for per-theme local shortcuts")
     p.add_argument("--preserve-unrelated",action="store_true",help="Undo managed colors only after compatible manual edits")
     a=p.parse_args(argv)
-    if (a.explore or a.preferences_dir) and (a.plan or a.apply_host or a.gui or a.desktop_entry or a.status or a.undo): raise ValueError("--explore is a private launch option, not a host edit or review.")
+    if (a.explore or a.preferences_dir or a.play or a.play_save_dir) and (a.plan or a.apply_host or a.gui or a.desktop_entry or a.status or a.undo): raise ValueError("--explore is a private launch option, not a host edit or review.")
     if a.expect and not a.apply_host: raise ValueError("--expect requires --apply-host.")
     if a.desktop_entry: return desktop_entry(a.desktop_entry)
     if a.status: return tx.history()

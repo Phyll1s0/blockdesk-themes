@@ -129,6 +129,9 @@ def support(m):
         report.append(dict(key='layout', state='partial' if 'desktop' in m['components'] else 'preserved',
                            required=must, blocked=must,
                            detail=preview if 'desktop' in m['components'] else '缺少桌面，保留布局定义。'))
+    if "play" in world:
+        must = world["play"]["required"]
+        report.append(dict(key="play",state="preserved",required=must,blocked=must,detail="目前 Mac 仅收藏并保留互动模块；未提供桌面游戏宿主。"))
     return report
 
 
