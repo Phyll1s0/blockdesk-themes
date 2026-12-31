@@ -191,6 +191,15 @@ def plan(package,raw,manifest,source_digest,phase,apps=(),targets=None,descripto
                     detail+=" Optional layout omitted; legacy renderer used where supported."
             report["components"].append(dict(component="v5:layout",source="pack",required=required_layout,
                     status="native-session" if active else "unsupported",detail=detail))
+    if report.get("setup") and not report.get("native_layout") and not manifest.get("_v4",{}).get("components",{}).get("dock",{}).get("required"):
+        report["native_explorer"]={"start":report["setup"]["start"],"scope":"private session only",
+            "features":["scene","inventory","wheel","map","menu"],"local_app_ids":False}
+        # Launcher art/style is partially used by the Explorer, but required
+        # exact roles remain fail-closed and non-Explorer fields stay unclaimed.
+        for row in report["components"]:
+            if row["component"]=="v4:launcher" and not row["required"]:
+                row["status"]="partial-native-session"
+                row["detail"]="Explorer uses phase menu background, icon, chart, bounded palette/shape/font and local app inventory; arbitrary layout and other slots are not applied."
     report["digest"]=digest_obj(report)
     return report,phases
 

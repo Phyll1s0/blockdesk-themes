@@ -232,6 +232,9 @@ def run_session(args):
                  "A v5 authored layout owns its native shell; launch it without --explore.")
             need(not explore or not (advanced and advanced["components"].get("dock",{}).get("required")),
                  "This theme requires the dock; use its standard native shell.")
+            if explore:
+                try:gi.require_foreign("cairo")
+                except ImportError as error:raise ValueError("Explorer needs the GTK Cairo bridge (Debian/Ubuntu: python3-gi-cairo).") from error
             if preference_dir:
                 need(explore,"Shortcut preferences require Explorer mode, not a v5 or standard shell.")
                 import explore_model

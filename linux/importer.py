@@ -104,6 +104,7 @@ def make_preview(report,host,headless):
                     dict(group="administrator",scope="Boot, display manager, PAM, credential, real lock screen and system-wide changes are not performed."),
                 ])
     if "setup" in report:review["session"]["setup"]=report["setup"]
+    if "native_explorer" in report:review["session"]["native_explorer"]=report["native_explorer"]
     if "native_layout" in report:
         review["session"]["native_layout"]=report["native_layout"]
         review["session"]["native_layout_assets"]=report["native_layout_assets"]
@@ -141,6 +142,7 @@ def summary(review):
     p=review["package"]
     lines=[f"{p['name']}  ·  {p['format']}  ·  {review['phase']}",
            "\nISOLATED WORLD (default)", "No host edits. Closing the world returns to your ordinary desktop."]
+    if review["session"].get("native_explorer"):lines.append("  Theme suggests the private Explorer: "+review["session"]["native_explorer"]["start"]+". No host appearance changes are authorized.")
     for r in review["session"]["components"]:
         if r["status"]!="not-requested":
             lines.append(f"  {r['component']}: {r['status']} | {r['detail']}")

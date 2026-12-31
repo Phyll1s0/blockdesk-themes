@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import time
+from PIL import Image, ImageOps, ImageChops, ImageStat
 from layout_native_smoke import wait_for, fingerprint, assert_png, ROOT, CLI, XDG, tree_nodes
 
 PACK=ROOT/"examples/original-worlds/garden/garden-v4.scenepack"
@@ -34,17 +35,38 @@ def run(shots,pack):
             e.pop("DISPLAY",None);e.pop("WAYLAND_SOCKET",None)
             subprocess.run(["wtype","-s","210",*args,"-s","110"],env=e,check=True,timeout=12)
         def capture(name):
-            time.sleep(.35);p=shots/(name+".png");world("screenshot",root,p);assert_png(p)
+            time.sleep(.8);p=shots/(name+".png");world("screenshot",root,p);assert_png(p);return p
+        def artwork(path,phase):
+            # Read the *prepared* real scene art and actual compositor window
+            # bounds, then compare an open center area from the screenshot.
+            win=next(w for w in status()["windows"] if w["app_id"]=="scenepack.explorer")
+            r=win["rect"];x,y,w,h=(r[k] for k in ("x","y","width","height"))
+            with Image.open(root/"assets"/(phase+".png")) as art:
+                expected=ImageOps.fit(art.convert("RGB"),(w,h),method=Image.Resampling.BILINEAR)
+            with Image.open(path) as shot:
+                actual=shot.convert("RGB").crop((x,y,x+w,y+h))
+            region=(w//4,h//4,3*w//4,3*h//4)
+            difference=ImageStat.Stat(ImageChops.difference(expected.crop(region),actual.crop(region))).mean
+            error=sum(difference)/3
+            assert error<12, f"{phase} artwork not visible (mean pixel error {error:.1f})"
+            return round(error,3)
+        def wheel_geometry(x):
+            slots=x.get("wheel_slots",[])
+            if len(slots)!=8:return False
+            pts=[(a[0]+a[2]/2,a[1]+a[3]/2) for a in slots]
+            return len(set(pts))==8 and max(p[0] for p in pts)-min(p[0] for p in pts)>=200 and max(p[1] for p in pts)-min(p[1] for p in pts)>=200
+
         log=outer/"runner.log"
         with log.open("w+") as stream:
             proc=subprocess.Popen([str(CLI),"import",str(pack),"--session",str(root),"--headless","--size","1280x720","--time","11:30"],env=env,stdout=stream,stderr=stream)
             try:
                 first=view("scene",phase="day");assert first["window_count"]==0 and first["hotspots"]>=1
-                pid=read(root/"session.json")["pid"];capture("garden-scene-day")
+                pid=read(root/"session.json")["pid"];day_error=artwork(capture("garden-scene-day"),"day")
                 key("b");app=view("inventory");assert app["visible_count"]>=1 and app["last_launch"] is None
+                wait_for(evidence,lambda x: bool(x.get("tile_geometry")) and all(60<=r[3]<=110 for r in x["tile_geometry"]),"Album tiles stretched vertically")
                 capture("garden-album")
                 key("-k","Escape");view("scene")
-                key("-k","Tab");view("wheel");capture("garden-wheel-empty")
+                key("-k","Tab");view("wheel");wait_for(evidence,wheel_geometry,"Wheel slots did not form an actual circle");capture("garden-wheel-empty")
                 key("-k","Right");view("wheel",slot_selection=1)
                 assert evidence()["last_launch"] is None and evidence()["window_count"]==0
                 key("-k","Left");view("wheel",slot_selection=0)
@@ -69,10 +91,10 @@ def run(shots,pack):
                 assert read(root/"session.json")["pid"]==pid,"Phase changed compositor process"
                 capture("garden-menu-night")
                 key("-k","Escape");view("scene",phase="night");key("h");view("scene",hidden=True)
-                capture("garden-scene-night")
+                night_error=artwork(capture("garden-scene-night"),"night")
                 key("h");view("scene",hidden=False)
                 assert fingerprint(roots)==before,"Exploration modified outer XDG"
-                (shots/"explore-evidence.json").write_text(json.dumps(dict(tests="native keys, pinned app, actual Foot launch, no global plain shortcuts, auto return, map, menu, hide, phase, no host mutation",native=True,local_slot=chosen,phase="night",compositor_pid=pid,headless=True),indent=2))
+                (shots/"explore-evidence.json").write_text(json.dumps(dict(tests="native keys, pinned app, actual Foot launch, no global plain shortcuts, auto return, map, menu, hide, phase, no host mutation",native=True,local_slot=chosen,phase="night",compositor_pid=pid,headless=True,visual_artwork_error={"day":day_error,"night":night_error},actual_wheel_geometry=True,actual_album_tile_geometry=True),indent=2))
             except BaseException:
                 stream.flush();print(log.read_text());print("shell log:",(root/"hotbar.log").read_text() if (root/"hotbar.log").exists() else "missing")
                 raise

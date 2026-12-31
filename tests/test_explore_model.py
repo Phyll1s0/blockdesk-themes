@@ -81,6 +81,9 @@ class Explorer(unittest.TestCase):
     def test_app_roles_and_unsupported_hotspots_are_safe(self):
         self.assertEqual(model.category("Settings;Utility;"),"Utility")
         self.assertEqual(model.category(None),"Other")
+        self.assertEqual(model.ACTIONS["compass"][0],"browser")
+        self.assertEqual(model.ACTIONS["chest"][0],"files")
+        self.assertEqual(model.ACTIONS["book"][0],"reader")
         self.assertNotIn("assistant",model.ACTIONS)
         self.assertNotIn("phone",model.ACTIONS)
 

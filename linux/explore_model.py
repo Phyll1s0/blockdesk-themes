@@ -7,12 +7,20 @@ import stat
 from pathlib import Path
 
 VIEWS=("scene","inventory","wheel","map","menu")
-CATEGORIES=("All","Development","Utility","Internet","Graphics","Office","Game","AudioVideo","Other")
-ACTIONS={"applications":("inventory","Applications"),"chest":("wheel","Shortcuts"),
-         "compass":("map","World map"),"menu":("menu","World menu"),
+CATEGORIES=("All","Development","Utility","Internet","Graphics","Office","Game","AudioVideo","System","Settings","Education","Other")
+# Semantics match shared Mac hot zones. A role resolves through the local
+# desktop registry, not an imported bundle identifier or command line.
+ACTIONS={"applications":("inventory","Applications"),"chest":("files","File manager"),
+         "folder":("files","File manager"),"compass":("browser","Web browser"),
+         "book":("reader","Document reader"),"mail":("mail","Mail application"),
+         "radio":("audio","Audio player"),"arcade":("games","Games"),
+         "menu":("menu","World menu"),
          "gear":("menu","World menu"),"terminal":("terminal","Terminal"),
          "light":("light","Switch daylight"),"desktop":("scene","Return to world"),
          "clock":("menu","World clock")}
+LOCAL_ROLES={"files":("mime","inode/directory","System"),"browser":("scheme","https","Internet"),
+             "reader":("mime","application/pdf","Office"),"mail":("scheme","mailto","Internet"),
+             "audio":("mime","audio/mpeg","AudioVideo"),"games":(None,None,"Game")}
 DESKTOP_ID=re.compile(r"[A-Za-z0-9_.+-]{1,200}\.desktop\Z")
 
 def category(values):

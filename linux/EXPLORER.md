@@ -4,7 +4,7 @@
 
 ## 一次导入
 
-安装 [ECOSYSTEM.md](ECOSYSTEM.md) 所列的 Python、Pillow、GTK3 和 Sway 依赖后，从普通用户图形会话运行：
+安装 [ECOSYSTEM.md](ECOSYSTEM.md) 所列的 Python、Pillow、GTK3（含 python3-gi-cairo）和 Sway 依赖后，从普通用户图形会话运行：
 
 ```sh
 git clone --branch linux-unified-world --single-branch https://github.com/Phyll1s0/scene-pack.git
@@ -19,7 +19,7 @@ python3 -B examples/explorer/build_example.py /tmp/paper-garden-explorer.scenepa
 
 | 在探索窗口内 | 操作 |
 |---|---|
-| B | 本机应用图鉴、分类、搜索、分页 40 项、详细信息；单击选择，Enter/明确打开才启动 |
+| B | 本机应用图鉴、分类、搜索、四种排序、分页 40 项、详细信息；单击选择，Enter/明确打开才启动 |
 | Tab | 8 位轮盘；方向键、悬停只选中，明确点选/Enter 打开或给空位赋值 |
 | M | 完整场景图与实际热区索引；有作者 `launcher.map` 则单独显示分时导览图，不把不同构图的坐标硬贴到地图 |
 | Esc | 从子界面回到场景；场景打开世界菜单 |
@@ -41,6 +41,6 @@ mkdir -m 700 ~/scenepack-local
 
 场景是私有会话里无边框 GTK 普通客户端，应用实际打开后隐藏；当所有普通窗口关闭且还在原工作区时自动回场景。切去其他工作区不会强行打断；任何时刻可用 Super+E 手动回来。该行为不接管宿主桌面、生产登录、真实锁屏、PAM、系统 Dock 或应用内部。仍需在有真实图形会话的机器验证宿主快捷键、跨屏、高 DPI 与第三方应用的可用性。
 
-主题资源全经原 SkinPack 验证器校验；explore 仅复制固定类型 PNG 资产，从受限角色及颜色派生 CSS，不执行主题代码。未识别的热区不执行命令。已实现的 launcher 视觉属性是样式颜色、边角、有限字体/尺寸和分时背景、头像、图表；不是任意 CSS 或任意布置（v5 负责自由结构）。
+主题资源全经原 SkinPack 验证器校验；explore 仅复制固定类型 PNG 资产，从受限角色及颜色派生 CSS，不执行主题代码。未识别的热区不执行命令。箱子/文件夹、船/罗盘、书本等已知入口使用实际本机已安装、可安全打开的默认程序；不存在合适默认项则显示对应类别图鉴由你选择。已实现的 launcher 视觉属性是样式颜色、边角、有限字体/尺寸和分时背景、头像、图表；不是任意 CSS 或任意布置（v5 负责自由结构）。
 
-原生验证：`tests/explore_native_smoke.py` 使用真实 Sway、GTK、Wayland virtual keyboard 与 Foot。测试检查明确赋值与打开、独立应用输入不被拦截、归来、昼夜、地图、菜单、无宿主配置变化。旧 v3/v4 及 v5 两种布局仍由同一 CI 验证。
+原生验证：`tests/explore_native_smoke.py` 使用真实 Sway、GTK、Wayland virtual keyboard 与 Foot。测试检查明确赋值与打开、独立应用输入不被拦截、归来、昼夜、地图、菜单、无宿主配置变化，并对实际截图与场景背景的像素匹配及图鉴/轮盘实际分配尺寸进行额外校验。旧 v3/v4 及 v5 两种布局仍由同一 CI 验证。

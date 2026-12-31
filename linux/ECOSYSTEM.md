@@ -39,7 +39,7 @@
 ./linux/scenepack world exit /tmp/wayfarer-session
 ```
 
-需要已有 Wayland 或 X11 外层图形会话。Debian trixie 依赖：`python3 python3-pil python3-gi gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 librsvg2-common sway swaybg foot wofi grim fonts-dejavu-core fonts-dejavu-mono`。
+需要已有 Wayland 或 X11 外层图形会话。Debian trixie 依赖：`python3 python3-pil python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 librsvg2-common sway swaybg foot wofi grim fonts-dejavu-core fonts-dejavu-mono`。
 不以 root 运行；不安装或替换你的桌面。退出独立会话即回到原桌面，可在确认进程已退出后删除自己创建的新目录。
 无显示器环境可用 `--headless` 测试。若不具备 GTK layer-shell，则明确拒绝启动 ecosystem，不将静态图冒充完整会话。已存在的 world run 保持原有行为。
 

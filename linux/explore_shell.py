@@ -19,6 +19,8 @@ sys.dont_write_bytecode=True
 import gi
 gi.require_version("Gtk","3.0")
 gi.require_version("Gdk","3.0")
+# Without the foreign cairo bridge GTK silently cannot marshal draw contexts.
+gi.require_foreign("cairo")
 from gi.repository import Gdk,GdkPixbuf,Gio,GLib,Gtk,Pango
 import explore_model as model
 import world_scene as scene
@@ -93,7 +95,7 @@ def css(colors,part):
 
 class Art(Gtk.DrawingArea):
     def __init__(self,contain=False):
-        super().__init__();self.pix=None;self.contain=contain;self.connect("draw",self.draw_art)
+        super().__init__();self.pix=None;self.contain=contain;self.connect_after("draw",self.draw_art)
     def set_file(self,p):
         self.pix=GdkPixbuf.Pixbuf.new_from_file(str(p));self.queue_draw()
     def draw_art(self,_,cr):
@@ -116,6 +118,7 @@ class Explorer:
         self.spec=session.read_json(path/"assets/explore.json")
         self.phase=None;self.mode="scene";self.hidden=False;self.pending=False
         self.last_request=None;self.last_evidence=None;self.last_launch=None;self.return_workspace=None
+        self.icon_size=42;self.tile_icons=[]
         self.visible_apps=[];self.selected_id=None;self.page=0;self.wheel_index=0;self.pick_slot=None
         self.apps={}
         for app in sorted(Gio.AppInfo.get_all(),key=lambda a:(a.get_display_name().casefold(),a.get_id() or "")):
@@ -217,6 +220,9 @@ class Explorer:
         self.category=Gtk.ComboBoxText()
         for name in model.CATEGORIES:self.category.append_text(name)
         self.category.set_active(0);controls.pack_start(self.category,False,False,0)
+        self.sort=Gtk.ComboBoxText()
+        for name in ("Favorites / running","Name A–Z","Name Z–A","Category"):self.sort.append_text(name)
+        self.sort.set_active(0);controls.pack_start(self.sort,False,False,0)
         self.page_label=label("","muted");controls.pack_start(self.page_label,False,False,0)
         controls.pack_end(button("Next ›",lambda:self.turn(1)),False,False,0);controls.pack_end(button("‹ Previous",lambda:self.turn(-1)),False,False,0)
         page.pack_start(controls,False,False,0)
@@ -224,7 +230,7 @@ class Explorer:
         grid_panel=self.panel();body.pack_start(grid_panel,True,True,0)
         self.flow=Gtk.FlowBox(selection_mode=Gtk.SelectionMode.SINGLE)
         self.flow.set_activate_on_single_click(False);self.flow.set_column_spacing(6);self.flow.set_row_spacing(6)
-        self.flow.set_homogeneous(True);self.flow.set_min_children_per_line(4);self.flow.set_max_children_per_line(8)
+        self.flow.set_valign(Gtk.Align.START);self.flow.set_homogeneous(True);self.flow.set_min_children_per_line(4);self.flow.set_max_children_per_line(8)
         scroll=Gtk.ScrolledWindow();scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC);scroll.add(self.flow);grid_panel.pack_start(scroll,True,True,0)
         self.details=self.panel();self.details.set_size_request(245,-1);body.pack_start(self.details,False,False,0)
         self.selection_hint=label("","eyebrow");self.details.pack_start(self.selection_hint,False,False,0)
@@ -240,20 +246,26 @@ class Explorer:
         self.search.connect("search-changed",lambda *_:self.filter_apps(True))
         self.search.connect("activate",lambda *_:self.use_selected())
         self.category.connect("changed",lambda *_:self.filter_apps(True))
+        self.sort.connect("changed",lambda *_:self.filter_apps(True))
         self.stack.add_named(page,"inventory");self.filter_apps()
     def filter_apps(self,reset=False):
         if reset:self.page=0
         term=self.search.get_text().casefold();cat=self.category.get_active_text()
         self.filtered=[key for key,app in self.apps.items() if (cat=="All" or model.category(app.get_categories())==cat) and term in (app.get_display_name()+" "+key).casefold()]
         # Pinned first; real installed desktop IDs, never synthetic app names.
-        self.filtered.sort(key=lambda k:(k not in self.slots,self.slots.index(k) if k in self.slots else 8,self.apps[k].get_display_name().casefold(),k))
+        def name(k):return (self.apps[k].get_display_name().casefold(),k)
+        order=self.sort.get_active()
+        if order in (1,2):self.filtered.sort(key=name,reverse=order==2)
+        elif order==3:self.filtered.sort(key=lambda k:(model.category(self.apps[k].get_categories()),*name(k)))
+        else:self.filtered.sort(key=lambda k:(k not in self.slots,self.slots.index(k) if k in self.slots else 8,k not in getattr(self,"running",set()),*name(k)))
         self.page=max(0,min(self.page,max(0,(len(self.filtered)-1)//40)))
         self.visible_apps=self.filtered[self.page*40:(self.page+1)*40];self.selected_id=None
         for child in self.flow.get_children():self.flow.remove(child)
+        self.tile_icons=[]
         for key in self.visible_apps:
-            app=self.apps[key];tile=Gtk.FlowBoxChild();tile.get_style_context().add_class("tile")
+            app=self.apps[key];tile=Gtk.FlowBoxChild();tile.get_style_context().add_class("tile");tile.set_size_request(-1,82)
             box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=3)
-            box.pack_start(image_icon(app,42),False,False,0)
+            icon=image_icon(app,self.icon_size);self.tile_icons.append(icon);box.pack_start(icon,False,False,0)
             text=label(app.get_display_name(),"muted");text.set_xalign(.5);text.set_max_width_chars(11)
             box.pack_start(text,False,False,0);tile.add(box);tile.set_tooltip_text(app.get_display_name());self.flow.add(tile)
         self.flow.show_all()
@@ -291,7 +303,9 @@ class Explorer:
     def use_selected(self):
         if self.selected_id not in self.apps:return
         if self.pick_slot is not None:
-            self.set_slot(self.pick_slot,self.selected_id);self.pick_slot=None;self.show("wheel");return
+            self.set_slot(self.pick_slot,self.selected_id)
+            if self.preference_error:self.selection_hint.set_text(self.preference_error[:90]);return
+            self.pick_slot=None;self.show("wheel");return
         self.launch(self.selected_id)
     def build_wheel(self):
         self.wheel_art=Art();root=self.overlay(self.wheel_art)
@@ -320,8 +334,11 @@ class Explorer:
         cx,cy=w/2,h/2;r=max(118,min(217,(h-105)/2,(w-105)/2))
         for i,b in enumerate(self.wheel_buttons):
             a=i*math.pi/4-math.pi/2
-            self.wheel_area.move(b,round(cx+math.cos(a)*r-40),round(cy+math.sin(a)*r-40))
-        self.wheel_area.move(self.center,round(cx-123),round(cy-72))
+            self.move_fixed(self.wheel_area,b,round(cx+math.cos(a)*r-40),round(cy+math.sin(a)*r-40))
+        self.move_fixed(self.wheel_area,self.center,round(cx-123),round(cy-72))
+    @staticmethod
+    def move_fixed(parent,child,x,y):
+        if (parent.child_get_property(child,"x"),parent.child_get_property(child,"y"))!=(x,y):parent.move(child,x,y)
     def refresh_wheel(self):
         for i,b in enumerate(self.wheel_buttons):
             if b.get_child():b.remove(b.get_child())
@@ -349,7 +366,9 @@ class Explorer:
         self.map_art=Art(contain=True);self.map_art.set_size_request(320,230)
         self.map_fixed=Gtk.Fixed();picture=self.overlay(self.map_art);picture.add_overlay(self.map_fixed)
         split.pack_start(picture,True,True,0)
-        self.map_panel=self.panel();self.map_panel.set_size_request(250,-1);split.pack_start(self.map_panel,False,False,0)
+        self.map_panel=self.panel()
+        side_scroll=Gtk.ScrolledWindow();side_scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC)
+        side_scroll.set_size_request(270,-1);side_scroll.add(self.map_panel);split.pack_start(side_scroll,False,False,0)
         self.map_fixed.connect("size-allocate",lambda *_:self.place_map())
         self.map_buttons=[];self.stack.add_named(root,"map")
     def refresh_map(self):
@@ -377,7 +396,7 @@ class Explorer:
         if w<20 or h<20:return
         for row,b in self.map_buttons:
             pos=model.visible_rect(row["rect"],w,h,self.map_art.pix.get_width(),self.map_art.pix.get_height(),contain=True)
-            if pos:x,y,rw,rh=pos;self.map_fixed.move(b,x+rw//2-14,y+rh//2-14);b.show()
+            if pos:x,y,rw,rh=pos;self.move_fixed(self.map_fixed,b,x+rw//2-14,y+rh//2-14);b.show()
             else:b.hide()
     def build_menu(self):
         root=self.make_frame("World menu")
@@ -404,6 +423,20 @@ class Explorer:
         elif target=="light":
             start=self.doc["schedule"]["night" if self.phase=="day" else "day"]
             session.clock_set(self.path,f"{start//60:02d}:{start%60:02d}")
+        elif target in model.LOCAL_ROLES:
+            kind,value,category=model.LOCAL_ROLES[target]
+            app=None
+            try:
+                if kind=="mime":app=Gio.AppInfo.get_default_for_type(value,False)
+                elif kind=="scheme":app=Gio.AppInfo.get_default_for_uri_scheme(value)
+            except GLib.Error:pass
+            # A click on a known file/browser/book hotspot can open the
+            # locally registered eligible default. If there is no safe
+            # matching default, show choices instead of guessing an executable.
+            if app and app.get_id() in self.apps:self.launch(app.get_id())
+            else:
+                self.show("inventory")
+                self.category.set_active(model.CATEGORIES.index(category))
         else:self.show(target)
     def hide_view(self):
         self.pending=False;self.win.hide()
@@ -464,6 +497,9 @@ class Explorer:
         icon_file=path/"explore-art"/Path(assets.get("icon","missing")).name
         if icon_file.is_file():self.menu_icon.set_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(str(icon_file),100,100,True))
         else:self.menu_icon.set_from_icon_name("applications-utilities",Gtk.IconSize.DIALOG);self.menu_icon.set_pixel_size(80)
+        style=part.get("launcher",{}).get("style",{})
+        self.icon_size=max(28,min(52,style.get("size",42)))
+        for icon in self.tile_icons:icon.set_pixel_size(self.icon_size)
         self.provider.load_from_data(css(self.doc["phases"][p],part.get("launcher",{})).encode())
         self.phase=p;self.place_hotspots();self.refresh_map()
     def tick(self):
@@ -482,15 +518,22 @@ class Explorer:
             windows=[w for w in status["windows"] if w.get("app_id") not in ("scenepack.explorer",None) and w.get("name")!="ScenePack Explorer"]
             ids={w["app_id"] for w in windows};self.running={k for k in self.apps if k.removesuffix(".desktop") in ids}
             if self.mode=="inventory":self.detail()
+            if self.mode=="wheel":self.place_wheel()
+            if self.mode=="map":self.place_map()
+            if self.mode=="scene":self.place_hotspots()
             if self.pending:
                 self.observed_app=self.observed_app or bool(windows)
                 current=next((w["num"] for w in status["workspaces"] if w["focused"]),None)
                 if not windows and (self.observed_app or time.monotonic()-self.launch_started>6):
                     self.pending=False
                     if current==self.return_workspace and not self.win.get_visible():self.show("scene")
+            def geometry(w):
+                a=w.get_allocation();return [a.x,a.y,a.width,a.height]
             record=dict(mapped=self.win.get_mapped(),mode=self.mode,phase=self.phase,hidden=self.hidden,
                         selected=self.selected_id,slot_selection=self.wheel_index,slots=self.slots,
                         pick_slot=self.pick_slot,visible_count=len(self.visible_apps),last_launch=self.last_launch,
+                        wheel_slots=[geometry(b) for b in self.wheel_buttons] if self.mode=="wheel" else [],
+                        tile_geometry=[geometry(b) for b in self.flow.get_children()] if self.mode=="inventory" else [],
                         pending_return=self.pending,hotspots=len(self.hot_buttons),window_count=len(windows),preference_error=self.preference_error)
             if self.last_evidence!=record:scene.atomic_json(self.path/"explore-evidence.json",record);self.last_evidence=record
         except (OSError,ValueError,KeyError,GLib.Error,RuntimeError,subprocess.SubprocessError) as exc:
