@@ -17,6 +17,7 @@ def main():
     p.add_argument("--entry",choices=["ecosystem","import"],default="ecosystem")
     p.add_argument("--v4",action="store_true")
     p.add_argument("--generated",action="store_true",help="test the shipped original Orbit v4 world")
+    p.add_argument("--generated-style",choices=["orbit","garden","atelier"],default="orbit")
     args=p.parse_args()
     args.shots.mkdir(parents=True,exist_ok=True)
     from PIL import Image
@@ -33,7 +34,7 @@ def main():
         def hotbar():return json.loads((session/"hotbar.json").read_text())
         cli("ecosystem","demo",pack)
         if args.generated:
-            pack=ROOT/"examples/original-worlds/orbit/orbit-v4.scenepack"
+            pack=ROOT/"examples/original-worlds"/args.generated_style/(args.generated_style+"-v4.scenepack")
         if args.v4:
             import sys
             sys.path.insert(0,str(ROOT/"pack"))
@@ -78,12 +79,17 @@ def main():
                         for phase in ("dawn","day","dusk","night"):
                             assert (session/"assets"/(phase+".png")).read_bytes()==z.read("assets/world-"+phase+".png")
                     time.sleep(1)
-                    day=args.shots/"Orbit-native-day.png";world("screenshot",session,day)
+                    day=args.shots/(args.generated_style.title()+"-native-day.png");world("screenshot",session,day)
                     world("set",session,"23:11")
                     wait_for(hotbar,lambda s:s["phase"]=="night")
                     time.sleep(1)
-                    night=args.shots/"Orbit-native-night.png";world("screenshot",session,night)
+                    night=args.shots/(args.generated_style.title()+"-native-night.png");world("screenshot",session,night)
                     assert day.read_bytes()!=night.read_bytes()
+                    assert state["v4_dock"]["radius"]=={"orbit":14,"garden":23,"atelier":0}[args.generated_style]
+                    world("catalog",session)
+                    wait_for(status,lambda s:any("ScenePack · Inventory" in str(w["name"]) for w in s["windows"]))
+                    time.sleep(.8)
+                    world("screenshot",session,args.shots/(args.generated_style.title()+"-native-inventory.png"))
                     assert all(not list(Path(env[key]).iterdir()) for key in ("XDG_CONFIG_HOME","XDG_CACHE_HOME","XDG_STATE_HOME","XDG_DATA_HOME"))
                     print("PASS: shipped original world imported; all four PNGs match source, real phase switch and compositor screenshots.")
                     return

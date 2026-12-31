@@ -81,7 +81,7 @@ def css_for(dock,colors,asset_root):
     safe,_=accepted(style,assets);style=safe["style"];assets=safe["assets"]
     radius=style.get("radius",8 if style.get("shape")=="rounded" else 0)
     if style.get("shape") in ("pixel","rectangle"):radius=0
-    border=style.get("border",2);spacing=style.get("spacing",4)
+    border=style.get("border",1);spacing=style.get("spacing",4)
     size=style.get("size",40);opacity=style.get("opacity",1)
     mapped={k:colors.get(v,v) for k,v in style.get("colors",{}).items()}
     def color(k,fallback):return mapped.get(k,colors[fallback])
@@ -94,11 +94,11 @@ def css_for(dock,colors,asset_root):
     indicator=color("indicator","accent")
     active_foreground=max(("#000000","#FFFFFF"),key=lambda c:palette.contrast(palette.rgb(c),palette.rgb(indicator)))
     css=f"""
-        .hotbar {{background-color:{color("background","base")}; border-top:{border}px solid {color("border","accent")}; opacity:{opacity}; font-family:{font};}}
+        .hotbar {{background-color:{color("background","base")}; border-top:1px solid alpha({color("border","accent")},.35); opacity:{opacity}; font-family:{font};}}
         .hotbar label {{color:{color("foreground","ink")};}}
-        .hotbarstrip {{background-color:{color("background","surface")}; {backdrop} border:{border}px solid {color("border","accent")}; padding:{spacing}px; border-radius:{radius}px;}}
-        .hotbarstrip .slot {{border:{border}px solid {color("border","accent")}; border-radius:{radius}px; padding:{spacing}px; min-width:{size}px;}}
-        .hotbarstrip .slot:hover {{border-color:{color("accent","accent")};}}
+        .hotbarstrip {{background-color:{color("background","surface")}; background-image:none; {backdrop} border:{border}px solid alpha({color("border","accent")},.55); padding:{spacing}px; border-radius:{radius}px;}}
+        .hotbarstrip .slot {{border:1px solid transparent; border-radius:{radius}px; padding:3px 9px; min-width:{size}px;}}
+        .hotbarstrip .slot:hover {{border-color:alpha({color("accent","accent")},.6); background-color:alpha({color("accent","accent")},.15);}}
         .hotbar .active {{background-color:{color("indicator","accent")};}}
         .hotbar .active label {{color:{active_foreground};}}
     """

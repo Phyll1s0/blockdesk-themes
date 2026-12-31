@@ -88,29 +88,39 @@ class Style:
         base,surface,accent,signal,ink=(colors[r] for r in scene.ROLES)
         art=self.icon_path("dock",phase)
         tile=self.icon_path("slot",phase)
-        # Absolute fixed paths are safe (path_ok checks every component).
-        backdrop=f'background-image:url("{art.as_uri()}"); background-size:100% 100%;' if art else ""
-        slot=f'background-image:url("{tile.as_uri()}"); background-size:100% 100%;' if tile else ""
+        # One surface hierarchy, not a frame around a frame. Legacy pack art
+        # remains available as the icon itself; v4 controls the dock material.
         css=f"""
-            window, box, grid {{ background-color:{base}; color:{ink}; }}
-            .hotbar {{ background-color:{base}; border-top:3px solid {accent}; }}
-            .inventory {{ background-color:{surface}; border:2px solid {accent}; }}
-            .hotbarstrip {{ background-color:{surface}; {backdrop} border:2px solid {accent}; padding:4px; }}
-            .slot {{ background-color:{base}; {slot} border:2px solid {accent}; border-radius:0; padding:4px 12px; min-width:60px; }}
-            .slot:hover {{ border-color:{signal}; }}
-            .heading {{ color:{accent}; font-size:20px; font-weight:bold; }}
-            .badge {{ color:{signal}; font-size:12px; font-weight:bold; }}
-            .small {{ font-size:11px; }}
+            window {{ background-color:{base}; color:{ink}; font-family:sans-serif; font-size:13px; }}
+            box, grid {{ background-color:transparent; color:{ink}; }}
+            .hotbar {{ background-color:{base}; border-top:1px solid alpha({accent},.45); }}
+            .inventory {{ background-color:{base}; }}
+            .hotbarstrip {{ background-color:{surface}; border:1px solid alpha({accent},.35); border-radius:16px; padding:5px; }}
+            .hotbarstrip .slot {{ background-image:none; background-color:transparent; border:1px solid transparent; border-radius:10px; padding:4px 12px; min-width:58px; }}
+            .hotbarstrip .slot:hover, .hotbarstrip .slot:focus {{ background-color:alpha({accent},.16); border-color:alpha({accent},.55); }}
+            .heading {{ color:{ink}; font-size:19px; font-weight:700; }}
+            .brand {{ color:{ink}; font-size:15px; font-weight:700; }}
+            .badge {{ color:{accent}; font-size:11px; font-weight:600; }}
+            .small {{ color:{ink}; font-size:11px; }}
+            .eyebrow {{ color:{accent}; font-size:10px; font-weight:700; }}
+            .section {{ background-color:{surface}; border-radius:12px; padding:12px; }}
+            .application {{ background-color:{surface}; border-radius:10px; padding:9px 11px; margin-bottom:5px; }}
+            .app-name {{ font-weight:600; font-size:14px; }}
             label {{ color:{ink}; }}
-            button, entry, list, row, scrolledwindow {{ background-image:none; background-color:{surface}; color:{ink}; border-color:{accent}; border-radius:2px; }}
-            button {{ border:1px solid {accent}; padding:5px 9px; }}
-            button:hover, button:focus {{ background-color:{accent}; color:{base}; }}
-            button:hover label, button:focus label {{ color:{base}; }}
-            button:disabled {{ background-color:{base}; color:{ink}; opacity:.65; }}
-            entry {{ border:1px solid {accent}; padding:7px; }}
+            button, entry, list, row, scrolledwindow {{ background-image:none; background-color:{surface}; color:{ink}; border-color:transparent; border-radius:8px; box-shadow:none; }}
+            button {{ border:1px solid alpha({accent},.35); padding:6px 10px; }}
+            button:hover, button:focus {{ background-color:alpha({accent},.17); border-color:{accent}; }}
+            button:disabled {{ background-color:{base}; opacity:.65; }}
+            entry {{ border:1px solid alpha({accent},.4); padding:9px; }}
+            .workspace {{ border-radius:8px; min-width:25px; padding:4px; }}
+            .primary {{ background-color:{accent}; border-color:{accent}; color:{base}; }}
+            .primary label {{ color:{base}; }}
             .active {{ background-color:{accent}; color:{base}; }}
             .active label {{ color:{base}; }}
         """
+        if not self.report.get("native_dock"):
+            if art: css+=f'.hotbarstrip {{ background-image:url("{art.as_uri()}"); background-size:100% 100%; border:0; }}'
+            if tile: css+=f'.hotbarstrip .slot {{ background-image:url("{tile.as_uri()}"); background-size:100% 100%; border:0; }}'
         if self.report.get("native_dock"):
             custom,self.dock_evidence=component_style.css_for(self.report["native_dock"][phase],colors,self.path/"assets"/"v4-dock")
             css+=custom
@@ -142,35 +152,36 @@ class Hotbar:
         layer.auto_exclusive_zone_enable(win)
         active=next((o for o in session.ipc(data["socket"],kind="get_outputs") if o.get("active")),None)
         if active and active.get("rect",{}).get("width",0)>0:
-            win.set_default_size(active["rect"]["width"],80)
+            win.set_default_size(active["rect"]["width"],62)
         if hasattr(layer,"set_keyboard_mode"): layer.set_keyboard_mode(win,layer.KeyboardMode.NONE)
         outer=Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,spacing=12)
-        outer.set_margin_top(5); outer.set_margin_bottom(5); outer.set_margin_start(14); outer.set_margin_end(14)
+        outer.set_margin_top(6); outer.set_margin_bottom(6); outer.set_margin_start(22); outer.set_margin_end(22)
         win.add(outer)
-        brand=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=3)
-        brand.pack_start(text_label(self.style.doc["name"],"heading"),False,False,0)
-        self.phase_label=text_label("","badge"); brand.pack_start(self.phase_label,False,False,0)
+        brand=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=4); brand.set_valign(Gtk.Align.CENTER)
+        title=text_label(self.style.doc["name"],"brand"); title.set_xalign(0); title.set_ellipsize(Pango.EllipsizeMode.END); title.set_max_width_chars(25)
+        brand.pack_start(title,False,False,0)
+        self.phase_label=text_label("","badge"); self.phase_label.set_xalign(0); brand.pack_start(self.phase_label,False,False,0)
         outer.pack_start(brand,False,False,0)
         middle=Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,spacing=4); middle.set_halign(Gtk.Align.CENTER)
         middle.get_style_context().add_class("hotbarstrip")
         outer.pack_start(middle,True,True,0)
         actions=[("1","Terminal","terminal","utilities-terminal",lambda:session.open_terminal(path,data)),
                  ("2","Inventory","grid","applications-utilities",lambda:session.open_catalog(path,data)),
-                 ("3","World","settings","preferences-desktop",lambda:session.open_catalog(path,data)),
-                 ("4","Time","settings","preferences-system",lambda:session.clock_set(path,"auto"))]
+                 ("3","World","home","preferences-desktop",lambda:session.open_catalog(path,data)),
+                 ("4","Time","mark","preferences-system",lambda:session.clock_set(path,"auto"))]
         for index,name,role,fallback,action in actions:
             b=Gtk.Button(); b.get_style_context().add_class("slot")
             box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=2)
             box.pack_start(self.style.icon(role,fallback),False,False,0)
-            box.pack_start(text_label(index+" · "+name,"small"),False,False,0); b.add(box)
+            box.pack_start(text_label(name,"small"),False,False,0); b.add(box)
             b.set_tooltip_text(name)
             b.connect("clicked",lambda _,fn=safe_action(action):fn())
             middle.pack_start(b,False,False,0)
-        right=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=5)
-        right.pack_start(text_label("WORKSPACES","small"),False,False,0)
+        right=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=5); right.set_valign(Gtk.Align.CENTER)
+        right.pack_start(text_label("WORKSPACES","eyebrow"),False,False,0)
         row=Gtk.Box(spacing=4); self.workspaces={}
         for n in range(1,4):
-            b=btn(str(n),safe_action(lambda n=n:session.ipc(data["socket"],f"workspace number {n}")))
+            b=btn(str(n),safe_action(lambda n=n:session.ipc(data["socket"],f"workspace number {n}")),"workspace")
             self.workspaces[n]=b; row.pack_start(b,False,False,0)
         right.pack_start(row,False,False,0); outer.pack_end(right,False,False,0)
         win.connect("destroy",Gtk.main_quit)
@@ -182,7 +193,7 @@ class Hotbar:
         try:
             snap=self.style.snapshot()
             self.style.refresh(snap)
-            self.phase_label.set_text(snap["phase"].upper()+" · "+snap["time"]+" · "+snap["mode"].upper())
+            self.phase_label.set_text(snap["phase"].title()+"  ·  "+snap["time"]+("  ·  Preview" if snap["mode"]=="preview" else ""))
             workspaces=session.ipc(self.data["socket"],kind="get_workspaces")
             selected=[w["num"] for w in workspaces if w.get("focused")]
             for n,b in self.workspaces.items():
@@ -211,22 +222,26 @@ class Catalog:
         self.path,self.data=path,data
         self.style=Style(path)
         win=self.win=Gtk.Window(title="ScenePack · Inventory")
-        win.set_default_size(650,450)
+        win.set_default_size(560,520)
         win.get_style_context().add_class("inventory")
         win.connect("destroy",Gtk.main_quit)
         box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=12)
-        for side in ("top","bottom","start","end"): getattr(box,"set_margin_"+side)(14)
+        for side in ("top","bottom","start","end"): getattr(box,"set_margin_"+side)(20)
         win.add(box)
-        box.pack_start(text_label(self.style.doc["name"]+" · INVENTORY","heading"),False,False,0)
-        self.phase=text_label("","badge"); box.pack_start(self.phase,False,False,0)
-        actions=Gtk.Box(spacing=8)
-        actions.pack_start(btn("Open terminal",safe_action(lambda:session.open_terminal(path,data))),False,False,0)
-        actions.pack_start(btn("Follow clock",safe_action(lambda:session.clock_set(path,"auto"))),False,False,0)
+        intro=Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,spacing=8)
+        heading=text_label("Inventory","heading"); heading.set_xalign(0); intro.pack_start(heading,True,True,0)
+        self.phase=text_label("","badge"); intro.pack_end(self.phase,False,False,0); box.pack_start(intro,False,False,0)
+        subtitle=text_label(self.style.doc["name"],"badge"); subtitle.set_xalign(0); box.pack_start(subtitle,False,False,0)
+        clock=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8);clock.get_style_context().add_class("section")
+        action_title=text_label("World time","eyebrow");action_title.set_xalign(0);clock.pack_start(action_title,False,False,0)
+        actions=Gtk.Box(spacing=6)
+        actions.pack_start(btn("Auto",safe_action(lambda:session.clock_set(path,"auto"))),True,True,0)
         for name,start in scene.schedule_for(self.style.doc):
             when=f"{start//60:02d}:{start%60:02d}"
-            actions.pack_start(btn(name.title(),safe_action(lambda when=when:session.clock_set(path,when))),False,False,0)
-        box.pack_start(actions,False,False,0)
-        box.pack_start(text_label("LOCAL APPLICATIONS · launch only after you select an installed app","small"),False,False,0)
+            actions.pack_start(btn(name.title(),safe_action(lambda when=when:session.clock_set(path,when))),True,True,0)
+        clock.pack_start(actions,False,False,0);box.pack_start(clock,False,False,0)
+        header=Gtk.Box(spacing=6);local=text_label("INSTALLED APPLICATIONS","eyebrow");local.set_xalign(0);header.pack_start(local,True,True,0)
+        header.pack_end(btn("Open terminal",safe_action(lambda:session.open_terminal(path,data)),"primary"),False,False,0);box.pack_start(header,False,False,0)
         self.search=Gtk.SearchEntry(); self.search.set_placeholder_text("Find an installed application")
         box.pack_start(self.search,False,False,0)
         scroll=Gtk.ScrolledWindow(); self.list=Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
@@ -237,12 +252,12 @@ class Catalog:
         installed=sorted((a for a in Gio.AppInfo.get_all() if a.should_show() and a.get_id()),key=lambda a:(a.get_display_name().casefold(),a.get_id()))
         for app in installed[:160]:
             if not isinstance(app,Gio.DesktopAppInfo): continue
-            row=Gtk.ListBoxRow(); item=Gtk.Box(spacing=10)
+            row=Gtk.ListBoxRow(); item=Gtk.Box(spacing=12);item.get_style_context().add_class("application")
             icon=app.get_icon(); img=Gtk.Image.new_from_gicon(icon,Gtk.IconSize.DIALOG) if icon else Gtk.Image.new_from_icon_name("applications-utilities",Gtk.IconSize.DIALOG)
             img.set_pixel_size(32); item.pack_start(img,False,False,0)
             info=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=3)
             name=app.get_display_name()
-            label=text_label(name); label.set_xalign(0); label.set_ellipsize(Pango.EllipsizeMode.END); info.pack_start(label,False,False,0)
+            label=text_label(name,"app-name"); label.set_xalign(0); label.set_ellipsize(Pango.EllipsizeMode.END); info.pack_start(label,False,False,0)
             sub=text_label(app.get_id(),"small"); sub.set_xalign(0); sub.set_ellipsize(Pango.EllipsizeMode.END); info.pack_start(sub,False,False,0)
             item.pack_start(info,True,True,0)
             launch=btn("Launch",safe_action(lambda app=app: app.launch([],None)))
@@ -258,7 +273,7 @@ class Catalog:
     def tick(self):
         try:
             snap=self.style.snapshot(); self.style.refresh(snap)
-            self.phase.set_text(snap["phase"].upper()+" · "+snap["time"]+" · "+snap["mode"].upper())
+            self.phase.set_text(snap["phase"].title()+"  ·  "+snap["time"]+("  ·  Preview" if snap["mode"]=="preview" else ""))
         except (OSError,ValueError,RuntimeError): return False
         return True
 

@@ -1,5 +1,5 @@
 {
-  "bytes": 443853,
+  "bytes": 434050,
   "components": [
     "apps",
     "bars",
@@ -46,8 +46,8 @@
     "seed": 1,
     "style": "garden"
   },
-  "sha256": "8a2dc02b09f84fe2b001b2ea8202e8261be2c301567c32c0ae10a5119beb2374",
-  "v4_assets": 18,
+  "sha256": "0cfc805d5204312ebd6b2d51480406b0292a349441818585c131975e3340b84a",
+  "v4_assets": 16,
   "v4_components": [
     "app-icons",
     "control-center",
@@ -85,5 +85,5 @@
     "toolkit",
     "window"
   ],
-  "v4_sha256": "4ea29094e023d158bcd6da4836a394992eeae5ab8476a34d84592ff4e84556eb"
+  "v4_sha256": "7396656506a4e0e7d941014baa4f3b2aab63f6d7c3475388db12a60a427cdc61"
 }

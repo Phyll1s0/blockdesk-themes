@@ -1,7 +1,7 @@
 name: Native one-action import smoke
 on:
   push:
-    branches: [linux-skinpack-installer, linux-skinpack-integrated, linux-skinpack-next]
+    branches: [linux-skinpack-installer, linux-skinpack-integrated, linux-skinpack-next, linux-visual-polish]
     paths:
       - 'linux/**'
       - 'pack/**'
@@ -47,6 +47,9 @@ jobs:
             mkdir -p /tmp/scenepack-generated-shots
             chown scene:scene /tmp/scenepack-generated-shots
             runuser -u scene -- python3 -B tests/ecosystem_native_smoke.py --entry import --generated --shots /tmp/scenepack-generated-shots
+            if test "${GITHUB_REF_NAME}" = linux-visual-polish; then
+              runuser -u scene -- python3 -B tests/ecosystem_native_smoke.py --entry import --generated --generated-style garden --shots /tmp/scenepack-generated-shots
+            fi
           fi
       - uses: actions/upload-artifact@v4
         if: success()

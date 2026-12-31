@@ -1,5 +1,5 @@
 {
-  "bytes": 707683,
+  "bytes": 707856,
   "components": [
     "apps",
     "bars",
@@ -46,8 +46,8 @@
     "seed": 1,
     "style": "orbit"
   },
-  "sha256": "a068e55b120e8020493e46d9283ee224d14463ba818dc5473ccca1329f0fb5b0",
-  "v4_assets": 18,
+  "sha256": "751a68571fb4069e28b43e14646853e1e207a0087d3c09840523cf2b451e1ada",
+  "v4_assets": 16,
   "v4_components": [
     "app-icons",
     "control-center",
@@ -85,5 +85,5 @@
     "toolkit",
     "window"
   ],
-  "v4_sha256": "ea300ce02855dc92fe46be40fb0199b74e0679a65bb7dad96d77d839997a5c32"
+  "v4_sha256": "f8d7a43ed9ea2c2f3b31f0589a6e5e5af0ac2955e198bded9ec61de71b26e2a1"
 }

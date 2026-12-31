@@ -280,25 +280,32 @@ def glyph(d,name,c):
 
 
 def tile(style,name,p):
-    Image,ImageDraw,_=pil();im=Image.new('RGBA',(256,256));d=ImageDraw.Draw(im)
+    Image,ImageDraw,_=pil()
+    im=Image.new('RGBA',(256,256)); d=ImageDraw.Draw(im)
+    edge=tone(p['base'],p['accent'],.35)
+    fill=tone(p['base'],p['surface'],.6)
+    # Distinct silhouettes and light material shading. One rim only; icon
+    # ornament is secondary to a legible symbol at real dock size.
     if style=='garden':
-        d.ellipse((12,12,244,244),fill=p['base'],outline=p['accent'],width=6)
-        d.ellipse((25,25,231,231),outline=tone(p['surface'],p['accent'],.42),width=2)
-        for ang in (34,146,214,326):
-            a=math.radians(ang);x=128+92*math.cos(a);y=128+92*math.sin(a);d.ellipse((x-8,y-5,x+8,y+5),fill=p['accent'])
+        d.ellipse((13,17,243,247),fill=(*rgb(p['ink']),38))
+        d.ellipse((12,10,244,242),fill=fill,outline=edge,width=3)
+        d.arc((17,15,239,237),210,330,fill=p['base'],width=4)
+        if name not in ('slot','plate','hover','selected'):
+            d.ellipse((115,29,141,39),fill=tone(p['surface'],p['accent'],.7))
     elif style=='atelier':
-        d.polygon([(24,12),(232,12),(232,24),(244,24),(244,232),(232,232),(232,244),(24,244),(24,232),(12,232),(12,24),(24,24)],fill=p['base'],outline=p['accent'],width=7)
-        d.rectangle((30,30,226,226),outline=p['accent'],width=2)
-        for x in (40,216):
-            for y in (40,216):d.polygon([(x,y-8),(x+8,y),(x,y+8),(x-8,y)],fill=p['signal'])
+        points=[(28,10),(228,10),(246,28),(246,228),(228,246),(28,246),(10,228),(10,28)]
+        d.polygon(points,fill=fill,outline=edge,width=3)
+        d.line((30,15,226,15),fill=p['accent'],width=4)
+        d.line((15,30,15,226),fill=p['base'],width=3)
+        if name not in ('slot','plate','hover','selected'):
+            d.polygon([(128,25),(138,35),(128,45),(118,35)],fill=p['signal'])
     else:
-        d.rounded_rectangle((12,12,244,244),radius=35,fill=p['base'],outline=p['accent'],width=6)
-        for x in (33,223):
-            for y in (33,223):d.ellipse((x-5,y-5,x+5,y+5),fill=p['signal'])
-        d.line((95,25,161,25),fill=p['signal'],width=5)
+        d.rounded_rectangle((13,18,243,248),radius=38,fill=(*rgb(p['ink']),36))
+        d.rounded_rectangle((12,10,244,242),radius=38,fill=fill,outline=edge,width=3)
+        d.line((92,25,164,25),fill=p['signal'],width=4)
     if name in ('slot','plate','hover','selected'):
         if name in ('hover','selected'):
-            d.rounded_rectangle((45,45,211,211),radius=12,outline=p['signal'],width=8)
+            d.rounded_rectangle((24,24,232,232),radius=22,outline=p['signal'],width=5)
         return im
     glyph(d,name,p['ink']);return im
 
@@ -470,7 +477,12 @@ def extend_v4(folder,style,manifest,p,scenes,pack,tokens):
         return ({name:ref(stem+'-day',art_folder/f'{stem}.png')},{name:ref(stem+'-night',art_folder/f'{stem}-dark.png')})
     component('desktop','center',phase_assets={ph:{'background':bg[ph]} for ph in PHASES},base_color='base')
     day,night=phase_pair('frame','bar-top');component('panel','top',40,day,night)
-    day,night=phase_pair('frame','bar-dock');component('dock','bottom',72 if style=='atelier' else 64,day,night)
+    # Dock is a single authored surface, not three nested frames. Keep
+    # legacy bar art in the embedded pack; V4 uses real geometry instead.
+    component('dock','bottom',{'orbit':40,'garden':42,'atelier':40}[style])
+    components['dock']['style'].update(shape='rounded' if style!='atelier' else 'rectangle',
+        radius={'orbit':14,'garden':23,'atelier':0}[style],border=1,
+        spacing={'orbit':5,'garden':8,'atelier':6}[style],font='system',motion='none')
     day,night=phase_pair('icon','bar-grid');component('launcher','grid',56,day,night)
     day,night=phase_pair('icon','bar-settings');component('control-center','stack',48,day,night)
     day,night=phase_pair('icon','bar-mail');component('notification','stack',48,day,night)

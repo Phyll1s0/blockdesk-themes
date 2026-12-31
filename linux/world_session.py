@@ -93,7 +93,7 @@ def config(path,phase,c,size):
     menu=call_script("menu",path)
     lines=[
         "# Trusted ScenePack session. No includes or commands from imported themes.",
-        "xwayland disable","set $mod Mod4","font pango:DejaVu Sans Mono 10",
+        "xwayland disable","set $mod Mod4","font pango:DejaVu Sans 10",
         "default_border normal 2","default_floating_border normal 2",
         "gaps inner 14","gaps outer 16","smart_borders off",
         f"output * mode {size}",
@@ -108,7 +108,7 @@ def config(path,phase,c,size):
     ]
     for i in range(1,10):
         lines.extend([f"bindsym $mod+{i} workspace number {i}",f"bindsym $mod+Shift+{i} move container to workspace number {i}"])
-    lines.extend(["bar {","    id scene","    position top","    height 34","    font pango:DejaVu Sans Mono 11",
+    lines.extend(["bar {","    id scene","    position top","    height 30","    font pango:DejaVu Sans 10",
         "    workspace_buttons yes","    status_padding 6","    workspace_min_width 30",f"    status_command {call_script('bar',path)}",
         "    colors {", *("        "+x for x in bar_colors(c)), "    }","}"])
     return "\n".join(lines)+"\n"
@@ -350,9 +350,7 @@ def bar(path):
         try:
             snap=read_json(path/"phase.json")
             phase=snap["phase"]
-            rows=[dict(full_text="SCENEPACK / "+phase.upper(),separator=True),
-                  dict(full_text=("PREVIEW " if snap["mode"]=="preview" else "LOCAL ")+snap["time"],separator=True),
-                  dict(full_text="Super+Enter  Terminal   Super+D  Menu",separator=True),
+            rows=[dict(full_text=phase.title()+" · "+snap["time"]+(" (preview)" if snap["mode"]=="preview" else ""),separator=True),
                   dict(full_text=datetime.now().strftime("%a %d %b  %H:%M"),separator=False)]
             battery=battery_label()
             if battery: rows.insert(-1,dict(full_text=battery,separator=True))

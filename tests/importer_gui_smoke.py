@@ -22,6 +22,16 @@ def poll():
         print(window.info.get_text(),file=sys.stderr,flush=True);os._exit(3)
     if state=="checking" and window.review and not window.busy:
         assert window.get_mapped() and window.apply.get_sensitive() and window.launch.get_sensitive()
+        assert window.title.get_text()==window.review["package"]["name"]
+        assert len(window.body.get_children())>=4
+        for button in (window.apply,window.launch,window.undo,window.refresh):
+            coords=button.translate_coordinates(window,0,0)
+            assert coords is not None
+            x,y=coords
+            assert x>=0 and y>=0
+            assert x+button.get_allocated_width()<=window.get_allocated_width()
+            assert y+button.get_allocated_height()<=window.get_allocated_height()
+
         world_scene.atomic_json(result,dict(state="reviewed",selected=window.review["host"]["selected"]))
         state="reviewed"
     if state=="reviewed" and approved.exists():
