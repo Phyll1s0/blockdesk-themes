@@ -147,6 +147,8 @@ def run_pack(pack, shots, name, side, collection, entry):
                         if 'background' in assets:
                             assert (root/'assets'/(phase+'.png')).read_bytes()==source.read(assets['background']), 'phase art bytes changed'
                 base_shot = capture('desktop-day')
+                # Wait for GTK layer-shell and Sway committed geometry to settle.
+                day=edge();width,height=day['width'],day['height']
                 with Image.open(base_shot) as image:
                     bbox = (0, H-height, W, H) if side == 'bottom' else (W-width, 30, W, H)
                     assert len(image.convert('RGB').crop(bbox).getcolors(maxcolors=W*H)) > 10, 'edge capture uniform'

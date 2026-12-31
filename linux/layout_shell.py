@@ -157,6 +157,9 @@ class Renderer:
                 layer.set_margin(self.win,layer.Edge.TOP,30)
             width,height=((self.output_width,min(height,self.output_height//3)) if self.side in ("top","bottom")
                           else (min(width,self.output_width//3),max(240,self.output_height-30)))
+            # The authored thickness is a real compositor reservation, not just a
+            # transient initial Gtk default allocation.
+            self.win.set_size_request(-1,height) if self.side in ("top","bottom") else self.win.set_size_request(width,-1)
             layer.auto_exclusive_zone_enable(self.win)
             if hasattr(layer,"set_keyboard_mode"):layer.set_keyboard_mode(self.win,layer.KeyboardMode.NONE)
         else:

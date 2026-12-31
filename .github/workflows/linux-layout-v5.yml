@@ -46,7 +46,7 @@ jobs:
           runuser -u scene -- python3 -B tests/ecosystem_native_smoke.py --entry import --shots /tmp/legacy-shots-v3
           runuser -u scene -- python3 -B tests/ecosystem_native_smoke.py --entry import --v4 --shots /tmp/legacy-shots
       - uses: actions/upload-artifact@v4
-        if: success()
+        if: always()
         with:
           name: native-layout-v5-evidence
           path: |
