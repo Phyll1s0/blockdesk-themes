@@ -50,6 +50,86 @@ import AppKit
                         to:out.appendingPathComponent(folder.lastPathComponent+"-"+phase.rawValue+".png"))
                 }
             }
+            func checkScene(_ name:String,save:Bool=true)throws {
+                canvas.layoutSubtreeIfNeeded()
+                for (key,r) in canvas.liveControls{
+                    precondition(canvas.bounds.insetBy(dx:-0.5,dy:-0.5).contains(canvas.rect(r)),"\(name) out of bounds: \(key)")
+                    for (other,q) in canvas.liveControls where other != key {
+                        precondition(!q.intersects(r),"\(name) overlap: \(other) vs \(key)")
+                    }
+                }
+                if save && !arguments.contains("--skip-images"){
+                    let image=canvas.bitmapImageRepForCachingDisplay(in:canvas.bounds)!
+                    canvas.cacheDisplay(in:canvas.bounds,to:image)
+                    try image.representation(using:.png,properties:[:])!.write(to:out.appendingPathComponent(folder.lastPathComponent+"-"+name+".png"))
+                }
+            }
+            func key(_ code:UInt16,_ text:String=""){
+                let event=NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],timestamp:0,
+                    windowNumber:window.windowNumber,context:nil,characters:text,charactersIgnoringModifiers:text,
+                    isARepeat:false,keyCode:code)!
+                canvas.keyDown(with:event)
+            }
+            precondition(canvas.surface == .inventory)
+            canvas.applied=true
+            canvas.choose(.scene)
+            for phase in theme.phases{
+                canvas.setLight(phase)
+                try checkScene("scene-"+phase.rawValue)
+            }
+            let zones=SceneZone.defaultZones(theme.skin)
+            precondition(canvas.journey.landmarks.count==zones.count)
+            if let n=zones.firstIndex(where:{$0.action == .folder}){
+                precondition(canvas.journey.landmarks[n].app?.id=="com.apple.finder")
+                canvas.highlighted = .landmark(n)
+                try checkScene("action")
+                key(3,"f")
+                precondition(launch=="com.apple.finder")
+            }
+            key(46,"m")
+            precondition(canvas.surface == .atlas)
+            try checkScene("atlas")
+            for i in zones.indices{precondition(canvas.liveControls[.route(i)] != nil)}
+            if let light=zones.firstIndex(where:{$0.action == .light}){
+                let time=canvas.phase
+                canvas.choose(.route(light))
+                precondition(canvas.phase != time)
+                canvas.setLight(time)
+            }
+            key(53)
+            key(48,"\t")
+            precondition(canvas.surface == .wheel && canvas.wheelIndex==0)
+            try checkScene("wheel")
+            key(124)
+            precondition(canvas.wheelIndex==1)
+            key(18,"1")
+            precondition(launch==inventory.favorites.first?.id)
+            key(48,"\t")
+            key(4,"h")
+            precondition(canvas.surface == .scenery && canvas.liveControls.count==1)
+            key(53)
+            precondition(canvas.surface == .scene)
+            for dim in [NSSize(width:960,height:540),NSSize(width:1200,height:1100),NSSize(width:1920,height:800)] {
+                window.setContentSize(dim)
+                try checkScene("resize",save:false)
+            }
+            window.setContentSize(WorldCanvas.artboard)
+            key(11,"b")
+            precondition(canvas.surface == .inventory && canvas.returnToScene)
+            key(53)
+            precondition(canvas.surface == .scene)
+            inventory.opensScene=true
+            let second=WorldCanvas(theme:theme,inventory:inventory,systemDark:true)
+            precondition(second.surface == .scene)
+            inventory.update(list,theme:"other")
+            precondition(!inventory.opensScene)
+            inventory.update(list,theme:theme.id)
+            precondition(inventory.opensScene)
+            inventory.opensScene=false
+            canvas.choose(.book)
+            canvas.applied=false
+            canvas.sync()
+            launch=""
             let pos=canvas.rect(canvas.position(.app(0)))
             guard let button=canvas.subviews.first(where:{$0 is NSButton && $0.frame==pos}) as? NSButton else{
                 fatalError("missing accessibility button")

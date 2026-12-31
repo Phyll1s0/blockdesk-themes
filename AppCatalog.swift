@@ -17,7 +17,7 @@ final class LakeCatalog {
         "com.openai.chat":"ChatGPT", "com.google.Chrome":"Chrome",
         "com.todesk.business.client":"ToDesk 企业主控", "com.tencent.WeWorkMac":"企业微信",
         "com.microsoft.VSCode":"VS Code", "com.apple.finder":"访达", "com.tencent.xinWeChat":"微信",
-        "com.apple.Terminal":"终端", "com.apple.Notes":"备忘录", "com.apple.mail":"邮件",
+        "com.apple.clock":"时钟", "com.apple.Terminal":"终端", "com.apple.Notes":"备忘录", "com.apple.mail":"邮件",
         "com.apple.Music":"音乐", "com.apple.Photos":"照片", "com.apple.Preview":"预览",
         "com.apple.reminders":"提醒事项", "com.apple.freeform":"无边记",
         "com.apple.systempreferences":"系统设置", "com.apple.ScreenContinuity":"iPhone 镜像"

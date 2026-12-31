@@ -2,6 +2,8 @@
 
 从[这个分支的源码安装](../README.md#安装景匣)景匣 1.8。在首页点「应用图鉴」，或在景匣桌面按 ⌃⌥A。先试试内置的[方块原野](../examples/skinpack-v4/Blockwild-Wayfarer-v4.scenepack)。点应用可以直接打开，右键能把它放进下方的快捷栏。换到[纸间花园](../examples/original-worlds/garden/garden-v4.scenepack)，再切回来，原来的八个位置会记住。
 
+图鉴上方还可以点「进入场景」。[查看物件、地图和快捷轮盘的操作](mac-game-ui.md)。
+
 ## 想换多少，由你选
 
 | 操作 | 结果 |

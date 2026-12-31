@@ -603,6 +603,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             report.inventoryMode=InventoryArrival.current.rawValue
             report.inventoryVisible=MainActor.assumeIsolated{inventoryWindow?.isVisible ?? false}
             report.inventoryEvent=inventoryEvent
+            report.inventoryPage=MainActor.assumeIsolated{inventoryWindow?.canvas.surface.rawValue}
             report.worldPhase=recipe==nil ? nil:currentMoment?.rawValue
             report.unlockGate=GateSettings.enabled
             if report.unlockGate==true{

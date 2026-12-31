@@ -19,6 +19,7 @@ private final class InventoryPanel:NSWindow {
 /// Window-local browsing only. A switch is always a separate, explicit
 /// operation with a bound digest. No host action is triggered by a pack.
 @MainActor final class WorldWindow:NSObject, NSWindowDelegate {
+    nonisolated static let request=Notification.Name("studio.scenepack.importer.showInventory")
     private let engine:WorldEngine?
     private let catalog:LakeCatalog
     private let inventory:WorldInventory
@@ -151,13 +152,17 @@ private final class InventoryPanel:NSWindow {
         let wasActive=NSApp.isActive
         loading+=1
         refreshTimer?.invalidate();refreshTimer=nil
+        canvas.air.stop()
         panel.orderOut(nil)
         onClose?()
         if restore,wasActive,let prior,!prior.isTerminated{prior.activate(options:[])}
         prior=nil
     }
     func windowShouldClose(_ sender:NSWindow)->Bool{close();return false}
+    func windowDidChangeOcclusionState(_ notification:Notification){canvas.air.refresh()}
+    func windowDidBecomeKey(_ notification:Notification){canvas.air.refresh()}
     func windowDidResignKey(_ notification:Notification){
+        canvas.air.stop()
         guard !writing,panel.attachedSheet==nil,panel.isVisible else{return}
         if !NSApp.isActive{close(restore:false)}
     }
@@ -245,6 +250,11 @@ private final class InventoryPanel:NSWindow {
         switch key{
         case .nextWorld:select((index+1)%sources.count)
         case .previousWorld:select((index+sources.count-1)%sources.count)
+        case .landmark(let i):
+            guard canvas.journey.landmarks.indices.contains(i),canvas.journey.landmarks[i].item == .downloads,
+                  let directory=FileManager.default.urls(for:.downloadsDirectory,in:.userDomainMask).first else{return}
+            if NSWorkspace.shared.open(directory) {close(restore:false)}
+            else{canvas.say("无法打开下载文件夹。")}
         case .themes:menu()
         case .apply:confirm()
         case .undo:apply(undo:true)
@@ -265,6 +275,11 @@ private final class InventoryPanel:NSWindow {
             item.image=NSImage(systemSymbolName:symbol,accessibilityDescription:nil)
             menu.addItem(item)
         }
+        menu.addItem(.separator())
+        let first=NSMenuItem(title:"这套主题先进入场景",action:#selector(toggleScene),keyEquivalent:"")
+        first.state=inventory.opensScene ? .on:.off
+        first.target=self
+        menu.addItem(first)
         if engine != nil {
             menu.addItem(.separator())
             let item=NSMenuItem(title:"打开其他 .scenepack…",action:#selector(pickFile),keyEquivalent:"")
@@ -278,6 +293,12 @@ private final class InventoryPanel:NSWindow {
         }
         let r=canvas.rect(canvas.position(.themes))
         menu.popUp(positioning:nil,at:.init(x:r.minX,y:r.maxY+6),in:canvas)
+    }
+    @objc private func toggleScene(){
+        inventory.opensScene.toggle()
+        canvas.enter(inventory.opensScene ? .scene:.inventory)
+        canvas.returnToScene=false
+        canvas.say(inventory.opensScene ? "下次打开这套图鉴，先进入场景。":"下次打开这套图鉴，先显示应用列表。")
     }
     @objc private func restoreConfirm(){
         defaults.removeObject(forKey:"World.QuickDesktop.1")

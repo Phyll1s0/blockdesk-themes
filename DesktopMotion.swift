@@ -55,7 +55,7 @@ enum DesktopMotion: String {
         var hotspotCount=0
         var dockSize=0
         var unlockGate:Bool?
-        var inventoryMode,inventoryEvent,worldPhase:String?
+        var inventoryMode,inventoryEvent,inventoryPage,worldPhase:String?
         var inventoryVisible:Bool?
         var gateFrames:Int?
         var gateVideo:Bool?

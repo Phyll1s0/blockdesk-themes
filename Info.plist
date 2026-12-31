@@ -4,8 +4,8 @@
 <key>CFBundleName</key><string>景匣桌面</string>
 <key>CFBundleDisplayName</key><string>景匣桌面</string>
 <key>CFBundleIdentifier</key><string>studio.blockdesk.workshop</string>
-<key>CFBundleVersion</key><string>22</string>
-<key>CFBundleShortVersionString</key><string>0.18.0</string>
+<key>CFBundleVersion</key><string>23</string>
+<key>CFBundleShortVersionString</key><string>0.18.1</string>
 <key>CFBundleExecutable</key><string>Workshop</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>Chest.icns</string>

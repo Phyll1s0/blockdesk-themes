@@ -120,6 +120,11 @@ struct WorldPaint {
     }
     func draw(_ view:WorldCanvas) {
         let rect=view.visibleBoard
+        if view.surface == .inventory {drawBook(view)}else{drawJourney(view)}
+        drawNotices(view,rect:rect)
+    }
+    private func drawBook(_ view:WorldCanvas) {
+        let rect=view.visibleBoard
         base.setFill();rect.fill()
         let under=glass
         // Keep a central point of interest visible beside the grid in
@@ -138,6 +143,8 @@ struct WorldPaint {
         drawInventory(view)
         drawInspected(view)
         drawFooter(view)
+    }
+    private func drawNotices(_ view:WorldCanvas,rect:NSRect) {
         if !view.notice.isEmpty {
             let notice=NSRect(x:306,y:110,width:668,height:46)
             box(notice,glass,edge.withAlphaComponent(0.64),round:22)
@@ -161,6 +168,11 @@ struct WorldPaint {
         symbol("square.stack.3d.up",.init(x:r.minX+15,y:r.minY,width:23,height:r.height),17,gem)
         label(theme.name,.init(x:r.minX+46,y:r.minY,width:r.width-82,height:r.height),16,text,.semibold,.left)
         symbol("chevron.down",.init(x:r.maxX-32,y:r.minY,width:22,height:r.height),13,gem,.semibold)
+        let entry=view.position(.scene)
+        let active=view.highlighted == .scene
+        box(entry,active ? gem:glass.withAlphaComponent(0.69),gem.withAlphaComponent(0.83),round:24)
+        symbol("safari",.init(x:entry.minX+11,y:entry.minY,width:29,height:entry.height),18,active ? glass:gem)
+        label(view.returnToScene ? "回到场景":"进入场景",entry.insetBy(dx:13,dy:0).offsetBy(dx:12,dy:0),16,active ? glass:gem,.bold,title:true)
         let phases:[WorldPhase?]=[nil]+theme.phases
         let before=1157-CGFloat(phases.count)*49
         let timing=view.phaseOverride == nil ? (theme.recipe == nil ? "随桌面":"自动")+" · "+phase.title:"时段预览"
@@ -212,9 +224,20 @@ extension WorldPaint {
     }
     func drawInventory(_ view:WorldCanvas) {
         let inventory=view.inventory
+        let framed=usesPlates
         for group in WorldGroup.allCases{
             let key=WorldHit.group(group), r=view.position(key)
             let active=group==inventory.group
+            if framed {
+                let lit=active || view.highlighted==key
+                if lit {
+                    let c=active ? gem:muted
+                    line(r.minX+5,r.maxY-1,r.maxX-5,r.maxY-1,c,1.6)
+                    jewel(r.midX,r.maxY-1,4,c)
+                }
+                label(group.rawValue,r.offsetBy(dx:0,dy:-2),16.5,lit ? gem:text,lit ? .bold:.medium,title:true,kern:0.5)
+                continue
+            }
             if active || view.highlighted==key{
                 box(r,active ? text:text.withAlphaComponent(0.12),round:18)
             }
@@ -234,6 +257,10 @@ extension WorldPaint {
             let r=view.slot(i%5,i/5)
             let picked=inventory.selectedID==a.id
             let hot=view.highlighted == .app(i)
+            if framed {
+                drawPlate(a,in:r,view:view,picked:picked,hot:hot)
+                continue
+            }
             let color=slotColor.blended(withFraction:picked ? 0.18:0.04,of:text) ?? slotColor
             let rim=picked ? gem:lakeColor(border).withAlphaComponent(pixel ? 0.35:0.24)
             if picked {
@@ -288,6 +315,7 @@ extension WorldPaint {
     }
     func drawInspected(_ view:WorldCanvas){
         guard let a=view.inventory.selected else{return}
+        if usesPlates {drawInsignia(a,view:view);return}
         let r=NSRect(x:800,y:466,width:420,height:202)
         let borderWidth=max(1,min(4,CGFloat(body.border ?? 1)))
         let alpha=max(0.82,min(1,body.opacity ?? 0.94))

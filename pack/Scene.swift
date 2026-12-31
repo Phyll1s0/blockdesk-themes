@@ -790,8 +790,15 @@ struct Content:View{
         window.setContentSize(NSSize(width:920,height:600))
         window.center();window.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)
         m.refresh()
+        DistributedNotificationCenter.default().addObserver(self,selector:#selector(showInventoryRequest(_:)),name:WorldWindow.request,object:nil)
         if CommandLine.arguments.contains("--worlds"){
             DispatchQueue.main.async{self.openWorld()}
+        }
+    }
+    @objc private func showInventoryRequest(_ note:Notification){
+        DispatchQueue.main.async{ [weak self] in
+            guard let self, GateSession.current == .desktop,self.m.busy.isEmpty else{return}
+            self.openWorld()
         }
     }
     @objc func openWorld(){m.showWorld(file:m.plan?.rows.contains(where:{$0.key=="desktop"})==true ? m.current:nil,expected:m.plan?.digest)}

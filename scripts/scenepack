@@ -60,7 +60,10 @@ HELP
     if (( $# != 2 )) || [[ ! -f "$2" || "$2" != *.scenepack ]]; then echo '请选择本地 .scenepack 文件。' >&2; exit 2; fi
     exec /usr/bin/open -a "$app" -- "$2" ;;
   demo) exec /usr/bin/open -a "$app" "$example" ;;
-  inventory) exec /usr/bin/open -a "$app" --args --worlds ;;
+  inventory)
+    if "$desktop" --inventory-request; then exit 0; else result=$?; fi
+    if [[ "$result" != 3 ]]; then exit "$result"; fi
+    exec /usr/bin/open -a "$app" --args --worlds ;;
   arrival) shift; exec "$desktop" --inventory-arrival "$@" ;;
   status) exec "$desktop" --motion-status ;;
   tune)

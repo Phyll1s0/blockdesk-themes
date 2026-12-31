@@ -2,6 +2,7 @@ import AppKit
 
 enum WorldHit:Hashable {
     case themes, previousWorld, nextWorld, close, apply, review, undo, previousPage, nextPage, clear
+    case scene, book, atlas, wheel, scenery, search, landmark(Int), route(Int)
     case phase(WorldPhase?), group(WorldGroup), app(Int), quick(Int), launch, star
 }
 
@@ -36,6 +37,11 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
     var phase:WorldPhase {phaseOverride ?? automatic}
     var skin:Skin { theme.rendering(phase) }
     var highlighted:WorldHit?
+    var surface:WorldSurface = .inventory
+    var returnToScene=false
+    var journey=WorldJourney()
+    var wheelIndex:Int?
+    var markerIndex:Int?
     var canApply=false, canReview=false, canUndo=false, applied=false
     var busy="" {didSet{if oldValue != busy {sync()}}}
     var notice="" {didSet{needsDisplay=true}}
@@ -46,6 +52,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
     private var wheel:CGFloat=0
     private var lastPage=Date.distantPast
     private var field=NSTextField()
+    private(set) lazy var air=WorldAtmosphere(canvas:self)
     let icons=NSCache<NSString,NSImage>()
     static let artboard=NSSize(width:1280,height:800)
     var scale:CGFloat{min(bounds.width/Self.artboard.width,bounds.height/Self.artboard.height)}
@@ -62,6 +69,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
     init(theme:WorldTheme,inventory:WorldInventory,systemDark:Bool) {
         self.theme=theme;self.inventory=inventory;self.systemDark=systemDark
         self.automatic=theme.automaticPhase(systemDark:systemDark)
+        if inventory.opensScene {surface = .scene}
         super.init(frame:NSRect(origin:.zero,size:Self.artboard))
         icons.countLimit=140
         field.isBordered=false
@@ -71,6 +79,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         field.usesSingleLineMode=true
         field.delegate=self
         field.setAccessibilityLabel("搜索应用")
+        addSubview(air)
         addSubview(field)
         registerForDraggedTypes([.fileURL])
         sync()
@@ -82,6 +91,10 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         phaseOverride=nil
         automatic=theme.automaticPhase(systemDark:systemDark)
         inventory.update(inventory.apps,theme:next.id)
+        if case .inventory=surface {
+            if inventory.opensScene {surface = .scene}
+        }else{surface = .scene}
+        returnToScene=false;markerIndex=nil;wheelIndex=nil
         field.stringValue=""
         notice=""
         sync()
@@ -116,9 +129,38 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         else { say(inventory.favoritesIDs.contains(app.id) ? "已放入这套主题的快捷栏":"已从快捷栏移出") }
         sync()
     }
+    func enter(_ target:WorldSurface,search:Bool=false) {
+        if surface == .scene || surface == .wheel || surface == .atlas {returnToScene = target == .inventory}
+        surface=target
+        highlighted=nil
+        markerIndex=nil
+        wheelIndex=nil
+        if target == .wheel && !inventory.favorites.isEmpty {wheelIndex=0}
+        notice="";wheel=0
+        window?.makeFirstResponder(self)
+        if target != .inventory {
+            field.stringValue=""
+            inventory.find("")
+        }
+        sync()
+        if search { window?.makeFirstResponder(field);field.selectText(nil) }
+    }
+    func back() {
+        if !busy.isEmpty{choose(.close);return}
+        if surface == .inventory && !inventory.query.isEmpty{clearSearch();return}
+        if (surface == .inventory && returnToScene) || surface.isOverlay {enter(.scene);return}
+        choose(.close)
+    }
     func choose(_ key:WorldHit) {
         guard busy.isEmpty || key == .close else{return}
         switch key {
+        case .scene:enter(.scene)
+        case .book:enter(.inventory)
+        case .search:enter(.inventory,search:true)
+        case .atlas:enter(.atlas)
+        case .wheel:enter(.wheel)
+        case .scenery:enter(.scenery)
+        case .route(let index),.landmark(let index):activateLandmark(index)
         case .app(let index):
             guard inventory.visible.indices.contains(index) else{return}
             let app=inventory.visible[index]
@@ -126,6 +168,9 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
             onOpen?(app)
         case .quick(let i):
             if inventory.favorites.indices.contains(i){onOpen?(inventory.favorites[i])}
+            else if surface != .inventory{
+                enter(.inventory);say("右键点应用，放进这套主题的快捷栏。")
+            }
             else if let app=inventory.selected{
                 if inventory.favoritesIDs.contains(app.id){say("已在快捷栏里。选中其他应用后，按空格也能加入。")}
                 else{star(app)}
@@ -144,6 +189,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         sync()
     }
     func alternate(_ key:WorldHit){
+        guard busy.isEmpty else{return}
         switch key{
         case .app(let i):if inventory.visible.indices.contains(i){star(inventory.visible[i])}
         case .quick(let i):if inventory.favorites.indices.contains(i){star(inventory.favorites[i])}
@@ -154,6 +200,15 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         if bounds.width<=0 || bounds.height<=0{return}
         var desired=[WorldHit:(NSRect,String)]()
         func set(_ key:WorldHit,_ rect:NSRect,_ title:String){desired[key]=(rect,title)}
+        if surface == .inventory {
+            set(.scene,.init(x:582,y:34,width:138,height:46),returnToScene ? "回到场景":"进入场景")
+            inventoryControls(set)
+        }else{
+            sceneControls(set)
+        }
+        configure(desired)
+    }
+    private func inventoryControls(_ set:(WorldHit,NSRect,String)->Void) {
         set(.themes,.init(x:247,y:35,width:314,height:47),"切换主题，当前是"+theme.name)
         set(.close,.init(x:1181,y:35,width:44,height:44),"关闭图鉴  Esc")
         let times:[WorldPhase?] = [nil]+theme.phases
@@ -194,6 +249,9 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         if canReview {
             set(.review,.init(x:1103,y:701,width:122,height:46),"在景匣中选择更多组件")
         }
+    }
+    private func configure(_ layout:[WorldHit:(NSRect,String)]){
+        var desired=layout
         liveControls=desired.mapValues{$0.0}
         if !busy.isEmpty {desired=desired.filter{$0.key == .close && !busy.contains("应用中")}}
         for (key,button) in controls where desired[key]==nil{
@@ -219,7 +277,9 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
             button.toolTip=title
             button.frame=rect(r)
         }
-        field.isEnabled=busy.isEmpty
+        air.refresh()
+        field.isHidden=surface != .inventory
+        field.isEnabled=busy.isEmpty && !field.isHidden
         field.font = .systemFont(ofSize:max(12,15*scale))
         let style=WorldPaint(theme:theme,phase:phase)
         field.textColor=style.text
@@ -241,8 +301,11 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
     }
     override func mouseMoved(with e:NSEvent){
         let p=convert(e.locationInWindow,from:nil)
-        let next=controls.first{$0.value.frame.contains(p)}?.key
-        if highlighted==next{return}
+        let next=controls.first{$0.value.frame.contains(p)}?.key ?? hoveredScene(p)
+        if case .quick(let i)=next,surface == .wheel {wheelIndex=i}
+        let changedFocus=markerIndex != nil
+        if surface != .inventory {markerIndex=nil}
+        if highlighted==next && !changedFocus {return}
         highlighted=next
         if case .app(let i)=next,inventory.visible.indices.contains(i){
             inventory.select(inventory.visible[i])
@@ -253,7 +316,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         }
         needsDisplay=true
     }
-    override func mouseExited(with event:NSEvent){highlighted=nil;needsDisplay=true}
+    override func mouseExited(with event:NSEvent){highlighted=nil;markerIndex=nil;needsDisplay=true}
     private func droppedFile(_ sender:NSDraggingInfo)->URL? {
         guard busy.isEmpty,onImport != nil,
               let urls=sender.draggingPasteboard.readObjects(forClasses:[NSURL.self],options:[.urlReadingFileURLsOnly:true]) as? [URL],
@@ -268,9 +331,13 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         onImport(file)
         return true
     }
-    override func mouseDown(with event:NSEvent){window?.makeFirstResponder(self)}
+    override func mouseDown(with event:NSEvent){
+        window?.makeFirstResponder(self)
+        if let target=hoveredScene(convert(event.locationInWindow,from:nil)){ choose(target) }
+        else if surface.isOverlay{back()}
+    }
     override func scrollWheel(with event:NSEvent){
-        guard busy.isEmpty,inventory.pages>1,event.momentumPhase.isEmpty else{return}
+        guard surface == .inventory,busy.isEmpty,inventory.pages>1,event.momentumPhase.isEmpty else{return}
         let delta=abs(event.scrollingDeltaX)>abs(event.scrollingDeltaY) ? event.scrollingDeltaX:event.scrollingDeltaY
         wheel+=event.hasPreciseScrollingDeltas ? delta:delta*40
         if abs(wheel)>30,Date().timeIntervalSince(lastPage)>0.24{
@@ -279,8 +346,16 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         }
     }
     override func keyDown(with event:NSEvent){
-        if event.keyCode==53 {if inventory.query.isEmpty{choose(.close)}else{clearSearch()};return}
+        if event.keyCode==53 {back();return}
         guard busy.isEmpty else{return}
+        if surface != .inventory {
+            if handleJourneyKey(event){return}
+            if !event.modifierFlags.intersection([.command,.control,.option]).isEmpty {super.keyDown(with:event);return}
+            if let input=event.characters,!input.isEmpty,input.unicodeScalars.allSatisfy({$0.value>=32 && $0.value<0xf700}) {
+                enter(.inventory,search:true);field.currentEditor()?.keyDown(with:event)
+            }else{super.keyDown(with:event)}
+            return
+        }
         switch event.keyCode{
         case 123:inventory.move(-1)
         case 124:inventory.move(1)
@@ -303,7 +378,11 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
     override func performKeyEquivalent(with event:NSEvent)->Bool{
         let char=event.charactersIgnoringModifiers?.lowercased() ?? ""
         if event.modifierFlags.contains(.command){
-            if char=="f" {window?.makeFirstResponder(field);field.selectText(nil);return true}
+            if char=="f" && busy.isEmpty {
+                if surface == .inventory{window?.makeFirstResponder(field);field.selectText(nil)}
+                else{choose(.search)}
+                return true
+            }
             if char=="w" {choose(.close);return true}
             if let n=Int(char),n>0,n<=inventory.favorites.count {choose(.quick(n-1));return true}
             if char=="[" || char=="]" {choose(char=="[" ? .previousWorld:.nextWorld);return true}

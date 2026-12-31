@@ -2,6 +2,8 @@
 
 **Mac 1.8 开发分支**　[从源码安装](#安装景匣)后，点首页的「应用图鉴」。下方 1.7 下载包没有图鉴，也不能读取 v4 外层。
 
+先在图鉴里挑应用，也可以点 **进入场景**。场景中点画面里的物件打开应用，按 **M** 看地图，**Tab** 打开轮盘，**B** 回到图鉴。[查看操作和设计参考](docs/mac-game-ui.md)
+
 把常用应用放进游戏风格的物品格。点图标打开本机软件，右键放进快捷栏。切到另一套主题时，背景、物品格、图标和快捷栏跟着换。先在图鉴里试，再点「应用到桌面」。要一起调整软件内部配色、访达或锁屏，点「更多设置」。
 
 试试 [方块原野](examples/skinpack-v4/Blockwild-Wayfarer-v4.scenepack)、[轨道天文台](examples/original-worlds/orbit/orbit-v4.scenepack)、[纸间花园](examples/original-worlds/garden/garden-v4.scenepack) 和 [黄铜工坊](examples/original-worlds/atelier/atelier-v4.scenepack)。这四个示例随应用安装。[怎样画自己的图鉴](skills/scene-pack/references/worlds.md) · [Linux 和 Mac 各能换到哪一步](docs/mac-worlds.md)

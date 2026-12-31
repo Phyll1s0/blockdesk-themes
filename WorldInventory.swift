@@ -40,6 +40,14 @@ final class WorldInventory {
     var visible:[LakeApp] { Array(matches.dropFirst(page * Self.pageSize).prefix(Self.pageSize)) }
     var favorites:[LakeApp] { favoritesIDs.compactMap { id in apps.first { $0.id == id } } }
     var preferenceKey:String { "Inventory.Favorites."+themeID }
+    private var sceneKey:String { "Inventory.OpenScene."+themeID }
+    var opensScene:Bool {
+        get { defaults.bool(forKey:sceneKey) }
+        set {
+            guard !themeID.isEmpty else{return}
+            defaults.set(newValue,forKey:sceneKey)
+        }
+    }
     private var search=[String:String]()
     private static let first=["com.openai.codex","com.google.chrome","com.microsoft.vscode","com.apple.terminal",
                               "com.apple.finder","com.apple.notes","com.apple.mail","com.apple.music","com.apple.photos",

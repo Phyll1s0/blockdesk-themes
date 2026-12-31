@@ -10,6 +10,14 @@ func fail(_ text:String)->Never{
     exit(2)
 }
 let mode=args.dropFirst().first ?? ""
+if mode=="--inventory-request" {
+    guard args.count==2,geteuid() != 0 else{fail("请使用当前普通账户。")}
+    guard GateSession.current == .desktop else{fail("请先解锁 Mac。")}
+    let managers=NSRunningApplication.runningApplications(withBundleIdentifier:"studio.scenepack.importer")
+    guard managers.contains(where:{!$0.isTerminated && $0.isFinishedLaunching}) else{exit(3)}
+    DistributedNotificationCenter.default().postNotificationName(WorldWindow.request,object:nil,userInfo:nil,deliverImmediately:true)
+    exit(0)
+}
 if mode=="--inventory-arrival" {
     guard (2...3).contains(args.count),geteuid() != 0 else{fail("请使用当前普通账户。")}
     if args.count==3{
