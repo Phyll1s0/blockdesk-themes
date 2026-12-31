@@ -41,6 +41,7 @@ def run(shots,pack):
             # bounds, then compare an open center area from the screenshot.
             win=next(w for w in status()["windows"] if w["app_id"]=="scenepack.explorer")
             r=win["rect"];x,y,w,h=(r[k] for k in ("x","y","width","height"))
+            assert (x,y,w,h)==(0,0,1280,720), f"Explorer not immersive fullscreen: {r}"
             with Image.open(root/"assets"/(phase+".png")) as art:
                 expected=ImageOps.fit(art.convert("RGB"),(w,h),method=Image.Resampling.BILINEAR)
             with Image.open(path) as shot:
@@ -94,7 +95,7 @@ def run(shots,pack):
                 night_error=artwork(capture("garden-scene-night"),"night")
                 key("h");view("scene",hidden=False)
                 assert fingerprint(roots)==before,"Exploration modified outer XDG"
-                (shots/"explore-evidence.json").write_text(json.dumps(dict(tests="native keys, pinned app, actual Foot launch, no global plain shortcuts, auto return, map, menu, hide, phase, no host mutation",native=True,local_slot=chosen,phase="night",compositor_pid=pid,headless=True,visual_artwork_error={"day":day_error,"night":night_error},actual_wheel_geometry=True,actual_album_tile_geometry=True),indent=2))
+                (shots/"explore-evidence.json").write_text(json.dumps(dict(tests="native keys, pinned app, actual Foot launch, no global plain shortcuts, auto return, map, menu, hide, phase, no host mutation",native=True,local_slot=chosen,phase="night",compositor_pid=pid,headless=True,visual_artwork_error={"day":day_error,"night":night_error},actual_wheel_geometry=True,actual_album_tile_geometry=True,immersive_fullscreen=True),indent=2))
             except BaseException:
                 stream.flush();print(log.read_text());print("shell log:",(root/"hotbar.log").read_text() if (root/"hotbar.log").exists() else "missing")
                 raise

@@ -28,7 +28,6 @@ import palette
 
 def label(text="",cls=None):
     w=Gtk.Label(label=str(text));w.set_xalign(0)
-    w.set_ellipsize(Pango.EllipsizeMode.END)
     if cls:w.get_style_context().add_class(cls)
     return w
 
@@ -132,7 +131,7 @@ class Explorer:
         self.slots=model.read_slots(self.slotfile,self.apps)
         # Do not create or change local prefs just by opening a theme.
         self.preference_error=None
-        self.win=Gtk.Window(title="ScenePack Explorer");self.win.set_decorated(False);self.win.set_default_size(1160,660)
+        self.win=Gtk.Window(title="ScenePack Explorer");self.win.set_decorated(False);self.win.set_default_size(1160,660);self.win.fullscreen()
         self.win.get_style_context().add_class("scene-explorer")
         self.win.connect("delete-event",self.close_view);self.win.connect("key-press-event",self.key)
         self.provider=Gtk.CssProvider();Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),self.provider,Gtk.STYLE_PROVIDER_PRIORITY_USER+2)
@@ -166,7 +165,7 @@ class Explorer:
         self.art.connect("size-allocate",lambda *_:self.place_hotspots())
         title=self.panel("hud");title.set_halign(Gtk.Align.START);title.set_valign(Gtk.Align.START);self.margins(title,18)
         title.pack_start(label("SCENEPACK  /  EXPLORATION","eyebrow"),False,False,0)
-        title.pack_start(label(self.doc["name"],"title"),False,False,0)
+        world_name=label(self.doc["name"],"title");world_name.set_max_width_chars(32);world_name.set_ellipsize(Pango.EllipsizeMode.END);title.pack_start(world_name,False,False,0)
         self.scene_clock=label("","muted");title.pack_start(self.scene_clock,False,False,0)
         root.add_overlay(title);self.hud_widgets.append(title)
         self.rail=self.panel("hud",6);self.rail.set_halign(Gtk.Align.END);self.rail.set_valign(Gtk.Align.CENTER);self.rail.set_margin_end(18)
@@ -235,9 +234,9 @@ class Explorer:
         self.details=self.panel();self.details.set_size_request(245,-1);body.pack_start(self.details,False,False,0)
         self.selection_hint=label("","eyebrow");self.details.pack_start(self.selection_hint,False,False,0)
         self.detail_icon=Gtk.Image();self.details.pack_start(self.detail_icon,False,False,15)
-        self.detail_name=label("","title");self.details.pack_start(self.detail_name,False,False,0)
+        self.detail_name=label("","title");self.detail_name.set_max_width_chars(25);self.detail_name.set_ellipsize(Pango.EllipsizeMode.END);self.details.pack_start(self.detail_name,False,False,0)
         self.detail_desc=label();self.detail_desc.set_line_wrap(True);self.detail_desc.set_max_width_chars(28);self.details.pack_start(self.detail_desc,False,False,0)
-        self.detail_id=label("","muted");self.details.pack_start(self.detail_id,False,False,0)
+        self.detail_id=label("","muted");self.detail_id.set_max_width_chars(28);self.detail_id.set_ellipsize(Pango.EllipsizeMode.END);self.details.pack_start(self.detail_id,False,False,0)
         self.detail_run=label("","muted");self.details.pack_start(self.detail_run,False,False,0)
         self.launch_button=button("Open selected",self.use_selected,"accent");self.details.pack_end(self.launch_button,False,False,0)
         self.pin_button=button("Pin in first free slot",self.pin_selected);self.details.pack_end(self.pin_button,False,False,0)
@@ -266,7 +265,7 @@ class Explorer:
             app=self.apps[key];tile=Gtk.FlowBoxChild();tile.get_style_context().add_class("tile");tile.set_size_request(-1,82)
             box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=3)
             icon=image_icon(app,self.icon_size);self.tile_icons.append(icon);box.pack_start(icon,False,False,0)
-            text=label(app.get_display_name(),"muted");text.set_xalign(.5);text.set_max_width_chars(11)
+            text=label(app.get_display_name(),"muted");text.set_xalign(.5);text.set_max_width_chars(11);text.set_ellipsize(Pango.EllipsizeMode.END)
             box.pack_start(text,False,False,0);tile.add(box);tile.set_tooltip_text(app.get_display_name());self.flow.add(tile)
         self.flow.show_all()
         self.page_label.set_text(f"{self.page+1} / {max(1,(len(self.filtered)+39)//40)}   ·   {len(self.filtered)} apps")
@@ -282,7 +281,7 @@ class Explorer:
         app=self.apps.get(self.selected_id)
         self.selection_hint.set_text("ASSIGN SLOT "+str(self.pick_slot+1) if self.pick_slot is not None else "SELECTED APPLICATION")
         self.detail_name.set_text(app.get_display_name() if app else "No matching application")
-        self.detail_desc.set_text((app.get_description() or model.category(app.get_categories())) if app else "Try another category or query.")
+        self.detail_desc.set_text((app.get_description() or model.category(app.get_categories()))[:300] if app else "Try another category or query.")
         self.detail_id.set_text(self.selected_id or "")
         self.detail_icon.set_from_gicon(app.get_icon(),Gtk.IconSize.DIALOG) if app and app.get_icon() else self.detail_icon.set_from_icon_name("applications-utilities",Gtk.IconSize.DIALOG)
         self.detail_icon.set_pixel_size(82)
@@ -314,7 +313,7 @@ class Explorer:
         root.add_overlay(shade);self.wheel_area=shade
         self.wheel_buttons=[]
         self.center=self.panel("sheet");self.center.set_size_request(246,184)
-        self.wheel_title=label("","title");self.center.pack_start(self.wheel_title,False,False,0)
+        self.wheel_title=label("","title");self.wheel_title.set_max_width_chars(24);self.wheel_title.set_ellipsize(Pango.EllipsizeMode.END);self.center.pack_start(self.wheel_title,False,False,0)
         self.center.pack_start(label("Arrows select · Enter opens","muted"),False,False,0)
         self.center.pack_start(button("Open / assign",lambda:self.activate_slot(self.wheel_index),"accent"),False,False,0)
         edits=Gtk.Box(spacing=5)
@@ -402,7 +401,7 @@ class Explorer:
         body=Gtk.Box(spacing=18);root.pack_start(body,True,True,0)
         side=self.panel();side.set_size_request(295,-1);body.pack_start(side,False,False,0)
         self.menu_icon=Gtk.Image();side.pack_start(self.menu_icon,False,False,10)
-        side.pack_start(label(self.doc["name"],"title"),False,False,0)
+        world_name=label(self.doc["name"],"title");world_name.set_max_width_chars(28);world_name.set_ellipsize(Pango.EllipsizeMode.END);side.pack_start(world_name,False,False,0)
         for text,view in (("Application album    B","inventory"),("Quick wheel            Tab","wheel"),("World map                M","map"),("Return to world          Esc","scene")):
             side.pack_start(button(text,lambda view=view:self.show(view)),False,False,0)
         side.pack_start(label("WORLD TIME","eyebrow"),False,False,0)
