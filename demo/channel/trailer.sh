@@ -13,8 +13,8 @@ trap 'rm -rf "$scratch"' EXIT
 frames="$(cd "$1" && pwd -P)"
 cp "$dir/Station.swift" "$scratch/main.swift"
 swiftc -swift-version 5 -O -DCHANNEL_MOTION "$scratch/main.swift" "$dir/Departure.swift" -o "$scratch/motion"
-swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" -parse-as-library "$root/UnlockGate.swift" \
-    "$root/GateClip.swift" "$root/demo/GateMovie.swift" -o "$scratch/tuner"
+swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" -parse-as-library "$root/macos/Session/UnlockGate.swift" \
+    "$root/macos/Session/GateClip.swift" "$root/demo/GateMovie.swift" -o "$scratch/tuner"
 
 function still() {
     ffmpeg -v error -nostdin -framerate 30 -i "$frames/$1.png" -an -vf \

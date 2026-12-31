@@ -38,7 +38,7 @@ try Data("ok".utf8).write(to:output,options:.withoutOverwriting)
 CODE
 swiftc -swift-version 5 -target "$target" "$scratch/main.swift" -o "$probe/Contents/MacOS/SceneAppTest"
 codesign -fs - --timestamp=none "$probe"
-swiftc -j 5 -swift-version 5 -target "$target" World*.swift AppCatalog.swift Skin.swift SceneDesign.swift DesktopMotion.swift DockDrawing.swift OrbitRail.swift TapeRail.swift HeaderArt.swift tests/world_render.swift -o "$scratch/check"
+swiftc -j 5 -swift-version 5 -target "$target" macos/{World,Scene}/*.swift tests/world_render.swift -o "$scratch/check"
 export HOME="$scratch/home" CFFIXED_USER_HOME="$scratch/home"
 export SCENEPACK_WORLD_ENGINE="$resource" SCENEPACK_OPEN_PROBE="$probe"
 ulimit -c 0

@@ -37,7 +37,7 @@ description: "为 Mac 景匣创作、导入、切换和恢复 .scenepack 主题�
 
 在 Windows 上，用 `python scripts/scene.py` 制作和检查静态主题包，参见[PowerShell 示例](references/guide.md#素材清单)。用色号或已有色板配色。主题库、访达和系统外观需要 Mac，`plan` 仅供查看包内组件和预览素材。
 
-从 Skill 所在目录运行以下命令。需要 Python 3.9 以上。装过命令行工具也可用 `~/.local/bin/scenepack` 代替 `python3 scripts/scene.py`。景匣 1.10.0 能打开 v1 至 v5，完整布局支持范围见 `references/worlds.md`。输出到新文件，保留原件。
+从 Skill 所在目录运行以下命令。需要 Python 3.9 以上。装过命令行工具也可用 `~/.local/bin/scenepack` 代替 `python3 scripts/scene.py`。景匣 1.10.3 能打开 v1 至 v5，完整布局支持范围见 `references/worlds.md`。输出到新文件，保留原件。
 
 **从文件夹制作**时按[素材清单](references/guide.md)命名。已有素材就从 `make` 开始。新建目录可用 `init`，它提供一份会打包的色板和三份需改名才会生效的示例。无需应用配色时移走 `palette.json`。只放一张 `bar-home.png` 或 `icon-pdf.png` 就能单独做桌面按钮或 PDF 图标。按 `included` 和 `notes` 核对已打包和遗漏的素材。
 
@@ -61,6 +61,8 @@ python3 scripts/scene.py colors 分享.scenepack
 默认另存约 15 秒锁屏原画短片，图片和解锁片段完整保留。用 `--mode full` 保留整段原片，`--mode lite` 去掉两段视频，`--mode colors` 只留配色。核对帧数、时长、首尾接缝和体积。不要为了缩小体积偷偷降分辨率、降帧、换画质或删组件。只发布有再分发权的内容，私有文件保留在本机。
 
 ## 在 Mac 上应用
+
+第一次双击带桌面的主题，先在「随包启用」里核对桌面、应用目标、锁屏和解锁，再点「一键启用」。缺少的影片沿用现状。想保留自己的视频可取消选中，想只改几项则点「自己选组件」。只需要存一份副本就选「只收藏」。先看包内清单，再单独核对本机正在播放的片段，别把上个主题留下的片段算进新包。
 
 - 要把桌面和已接入的应用一起换掉，保留锁屏、个人开门视频和计时，用「联动换装」。需要把这项建议写进包，按[联动入口和地图](references/worlds.md#联动入口和地图)加 `setup`。主题包不得决定本机应用名单。单个组件默认不联动。
 - 先用 `wear 文件.scenepack --dry-run` 核对 `rows`、`targets` 和 `restore`。用户已要求生效，再用本次的 `--expect` 应用。已收藏且选项符合要求的包用 `switch`。遇到手动改动或旧设置无法恢复，先指出受影响的项目。别把重置所有外观当成切换的第一步。

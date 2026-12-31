@@ -8,9 +8,9 @@ mkdir -p "$tmp/home/Library/Preferences"
 export CFFIXED_USER_HOME="$tmp/home" HOME="$tmp/home"
 bash demo/sample.sh "$tmp/bay.scenepack" > /dev/null
 swiftc -j 4 -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
-  Scene{Design,Profiles}.swift Skin.swift DesktopMotion.swift DesktopLogin.swift UnlockGate.swift GateClip.swift Dock{Scale,Drawing}.swift OrbitRail.swift TapeRail.swift HeaderArt.swift \
+  macos/Scene/*.swift macos/Session/*.swift macos/Desktop/SceneProfiles.swift macos/Dock/DockScale.swift \
   pack/Studio{Bars,Canvas,Project}.swift pack/{Tuning,Movie,Automation,LockGallery,GateEditor}.swift tests/gate.swift tests/studio.swift -o "$tmp/tests"
-"$tmp/tests" "$tmp" "$tmp/Tidal-Radio.blockskin" Sixth.blockskin "$@"
+"$tmp/tests" "$tmp" "$tmp/Tidal-Radio.blockskin" macos/Resources/Sixth.blockskin "$@"
 python3 -B pack/pack.py check "$tmp/export.scenepack" >/dev/null
 python3 -B - "$tmp/export.scenepack" <<'PY'
 import json,sys,zipfile
@@ -29,5 +29,5 @@ PY
 # Exercise the installed protocol with a private mock home. This optional
 # check runs no desktop, changes no system preference and starts no app.
 if [[ -n "${BLOCKDESK_ENGINE:-}" ]]; then
-    python3 -I -B tests/studio_bridge.py "$BLOCKDESK_ENGINE" "$tmp" "${1:-Sixth.blockskin}"
+    python3 -I -B tests/studio_bridge.py "$BLOCKDESK_ENGINE" "$tmp" "${1:-macos/Resources/Sixth.blockskin}"
 fi

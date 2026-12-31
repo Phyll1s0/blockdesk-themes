@@ -32,7 +32,9 @@ def export_chrome(skin, output, orbit_png=None, gallery="auto", browser_image=No
     elif skin["scene"] == "embedded":
         png = base64.b64decode(skin["png"],validate=True)
     else:
-        built_in = SKILL.parents[1] / "Orbit.png"
+        built_in = SKILL.parents[1] / "macos/Resources/Orbit.png"
+        if not built_in.is_file():
+            built_in = SKILL.parents[1] / "Orbit.png"  # Older checkouts
         installed = Path("/Applications/景匣.app/Contents/Helpers/SceneDesktop.app/Contents/Resources/Orbit.png")
         if not installed.is_file():
             installed = Path("/Applications/湖畔工坊.app/Contents/Resources/Orbit.png")

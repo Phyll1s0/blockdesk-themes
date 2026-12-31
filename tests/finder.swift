@@ -24,7 +24,7 @@ import AppKit
         let file = folder("Desktop").appendingPathComponent("Readme")
         try sentinel.write(to: file)
         let folders = FinderFolders(home: home, support: support)
-        Skin.current = try Skin.read(URL(fileURLWithPath: "Sixth.blockskin"))
+        Skin.current = try Skin.read(URL(fileURLWithPath: "macos/Resources/Sixth.blockskin"))
         let first = try folders.sync(enabled: true)
         precondition(first == 6 && icon("Other") == nil)
         let before = names.compactMap(icon)

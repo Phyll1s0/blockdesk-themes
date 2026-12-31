@@ -13,7 +13,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOL = ROOT / "skills/blockdesk-theme/scripts/theme.py"
-SKIN = ROOT / "Sixth.blockskin"
+ART = ROOT / "macos/Resources"
+SKIN = ART / "Sixth.blockskin"
 
 
 def digest(path):
@@ -24,6 +25,20 @@ def digest(path):
 
 
 class ChromeExport(unittest.TestCase):
+    def artwork(self, folder):
+        # Toolbar and tab icons are local UI assets, separate from the backgrounds.
+        icons = {str(n): f"mark-{n}.png" for n in (16, 32, 48, 128)}
+        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["icons"], icons)
+        assets = set(icons.values())
+        if folder.name == "newtab":
+            assets.add("quiet.png")
+            self.assertIn('rel="icon" type="image/png" sizes="32x32" href="quiet.png"',
+                          (folder / "index.html").read_text(encoding="utf-8"))
+        for name in assets:
+            self.assertEqual(digest(folder / name), digest(TOOL.parents[1] / "chrome/icons" / name))
+        return {p.name for p in folder.glob("*.png")} - assets
+
     def export(self, *options):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
@@ -66,11 +81,11 @@ class ChromeExport(unittest.TestCase):
         self.assertNotIn("@@", html)
         self.assertIn('action="https://www.google.com/search"', html)
         self.assertEqual(set(re.findall(r'<(?:link|script)\b[^>]*(?:src|href)="([^"]+)"', html)),
-                         {"palette.css", "style.css", "tab.js"})
+                         {"palette.css", "style.css", "tab.js", "quiet.png"})
         self.assertTrue((page / "tab.js").is_file())
         css = (page / "style.css").read_text(encoding="utf-8")
         images = set(re.findall(r'url\([\'"]?([^\'")]+)[\'"]?\)', css))
-        self.assertEqual(images, {p.name for p in page.glob("*.png")})
+        self.assertEqual(images, self.artwork(page))
         self.assertEqual(images, {"scene.png","eclipse.png"})
         art = TOOL.parents[1] / "chrome" / "art"
         self.assertEqual({p.name for p in art.glob("*.png")}, {"teahouse.png", "eclipse.png"})
@@ -108,19 +123,19 @@ class ChromeExport(unittest.TestCase):
                     self.assertNotIn("url(", css)
 
     def test_browser_art_overrides_bundled_collection(self):
-        separate = ROOT / "Orbit.png"
+        separate = ART / "Orbit.png"
         out = self.export("--browser-png", separate)
         for component in ("theme", "newtab", "google-site"):
             folder = out / component
-            self.assertEqual(list(folder.glob("*.png")), [folder / "scene.png"])
+            self.assertEqual(self.artwork(folder), {"scene.png"})
             self.assertEqual(digest(folder / "scene.png"), digest(separate))
         self.assertIn('data-gallery="off"', (out / "newtab/index.html").read_text())
 
     def test_reject_bad_or_ambiguous_art(self):
         with tempfile.TemporaryDirectory() as scratch:
             out = Path(scratch) / "export"
-            for args in [ [SKIN], [ROOT / "Orbit.png", "--gallery", "studio"],
-                          [ROOT / "Orbit.png", "--orbit-png", ROOT / "Orbit.png"] ]:
+            for args in [ [SKIN], [ART / "Orbit.png", "--gallery", "studio"],
+                          [ART / "Orbit.png", "--orbit-png", ART / "Orbit.png"] ]:
                 result = subprocess.run([sys.executable, "-B", TOOL, "chrome", SKIN, out,
                                          "--browser-png", *args], capture_output=True)
                 self.assertNotEqual(result.returncode, 0)
@@ -131,7 +146,7 @@ class ChromeExport(unittest.TestCase):
         png = base64.b64decode(json.loads(SKIN.read_text(encoding="utf-8"))["png"])
         for name in ("theme", "newtab", "google-site"):
             folder = out / name
-            self.assertEqual(list(folder.glob("*.png")), [folder / "scene.png"])
+            self.assertEqual(self.artwork(folder), {"scene.png"})
             self.assertEqual(digest(folder / "scene.png"), hashlib.sha256(png).digest())
         page = out / "newtab"
         self.assertIn('data-gallery="off"', (page / "index.html").read_text(encoding="utf-8"))

@@ -1,6 +1,10 @@
 # 千帆归港
 
-这是景匣 1.9 的 Mac 制作示例。你可以沿用它的结构，用自己的画做一整套海港桌面。仓库只放清单、配色和绘图程序。原画、应用名单、锁屏和开门视频都由使用者保留在本机。
+[在主题馆试用璃月](https://phyll1s0.github.io/scene-pack-themes/liyue/) · [下载完整版](https://github.com/Phyll1s0/scene-pack-themes/releases/download/liyue-1.9.1/Liyue-Full.scenepack) · [下载原版（无视频）](https://github.com/Phyll1s0/scene-pack-themes/releases/download/collection-01/Liyue.scenepack)
+
+完整版和原版的桌面素材相同。完整版另带作者录制的白昼石桥锁屏和解锁开门，和枫丹共用同一组画面。仅供个人非商业使用，详见[素材说明](https://github.com/Phyll1s0/scene-pack-themes/blob/main/NOTICE.md)。
+
+本目录提供制作原版的清单、配色和绘图程序。可以沿用它的结构，用自己的画做一套海港桌面。
 
 ## 准备 11 张静态 PNG
 

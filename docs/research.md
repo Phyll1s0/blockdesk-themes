@@ -9,7 +9,7 @@
 | 参考 | 在景匣里怎么用 | 实现和验证 |
 | --- | --- | --- |
 | [Scene](https://github.com/InsaneArts/Scene) 的跨应用配色、按应用检查和还原 | 一套编辑器配色供 VS Code 及同类软件共用。先看目标文件再决定，撤回时只处理景匣写的片段。手动改过的地方保留。 | [生成目标](../pack/adapters/appfiles.py) · [设置改写](../pack/adapters/editor_colors.py) · [写入、切换与冲突测试](../tests/scene_styles.py) |
-| [Deskworlds](https://github.com/chaseleantj/deskworlds) 的桌面交互和节能 | 将交互范围从桌面延伸到正在用的窗口。可选描边只跟随普通前台窗口，避开贴边、全屏和弹窗。休眠、锁屏、过热和低电量时停下。 | [窗口定位](../FocusTrim.swift) · [渲染和多屏测试](../tests/motion.swift) |
+| [Deskworlds](https://github.com/chaseleantj/deskworlds) 的桌面交互和节能 | 将交互范围从桌面延伸到正在用的窗口。可选描边只跟随普通前台窗口，避开贴边、全屏和弹窗。休眠、锁屏、过热和低电量时停下。 | [窗口定位](../macos/Desktop/FocusTrim.swift) · [渲染和多屏测试](../tests/motion.swift) |
 | [Codex Dream Skin](https://github.com/Fei-Away/Codex-Dream-Skin) 的本地主题库、检查与恢复 | 每张卡片有本地副本、封面和上次选择。切换前再验内容，完成后才记住这次选择。首页可以一键停用。Codex 通过外观设置导入颜色。 | [主题库](../pack/library.py) · [恢复](../pack/lifecycle.py) · [切换回归](../tests/scene_library.py) |
 | [Aether](https://github.com/omacom/aether) 的取色、实时预览和局部调色 | 从画面提取颜色，切换聊天、代码、终端和阅读示意。调暗代码底色，其他用途继续继承通用值。检查两种模式的正文对比度。 | [取色](../pack/extract.swift) · [配色编辑](../pack/AppStudio.swift) · [格式](../skills/scene-pack/references/format.md) |
 
@@ -19,7 +19,7 @@
 
 把海湾和水城的壁纸遮住。只看按钮，海湾的波形、灯塔和调谐盘应该能和水城的拱桥、提灯、金线区分开。为此，作者交付 [PNG 图案和布局数据](../skills/scene-pack/references/artwork.md)，景匣负责命中区域、应用识别、文字、横幅伸缩和日夜切换。功能相同，作者可以从轮廓开始重画。小软件保留可辨认的应用原图，用一个通用底座融入场景。常用软件可以在主题里单独指定。
 
-[编辑器](../pack/StudioArtwork.swift)和[运行中的 Dock](../DockDrawing.swift)使用同一套图案绘制逻辑。打开「上下栏图案」，切日夜，试精简和放满，再把一个图标换成自有原图。导出后重新解包，比对原始 PNG。只发一张图时，核对其余位置没有被重置。最后用 [A、B 两次切换与撤销测试](../tests/scene_v3.py)验证独立的主题记录。
+[编辑器](../pack/StudioArtwork.swift)和[运行中的 Dock](../macos/Scene/DockDrawing.swift)使用同一套图案绘制逻辑。打开「上下栏图案」，切日夜，试精简和放满，再把一个图标换成自有原图。导出后重新解包，比对原始 PNG。只发一张图时，核对其余位置没有被重置。最后用 [A、B 两次切换与撤销测试](../tests/scene_v3.py)验证独立的主题记录。
 
 ## 试一遍配色与分享
 
