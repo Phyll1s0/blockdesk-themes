@@ -2,6 +2,8 @@
 
 把 Mac 桌面变成能点的场景。在璃月港点船打开浏览器，按 `B` 翻应用图鉴。换到星港总站，同一个键会打开车站的应用仓库。
 
+这个 Mac 分支正在试用[新版频道界面](docs/channel-ui.md)。可以[单独打开试用窗口](demo/channel/#在-mac-上试操作)，保留现在的桌面。下方的 1.10.3 下载仍是正式版。
+
 [在线逛主题馆](https://phyll1s0.github.io/scene-pack-themes/) · [安装景匣](#安装景匣) · [看 25 秒演示](demo/channel/screens/preview.mp4) · [自己做主题](#做自己的主题) · [使用指南](docs/guide.md)
 
 | [璃月 · 千帆归港](https://phyll1s0.github.io/scene-pack-themes/liyue/) | [七号线 · 星港总站](https://phyll1s0.github.io/scene-pack-themes/starport/) |
