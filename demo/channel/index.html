@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; img-src 'self' file:; media-src 'self' file:; style-src 'self' file: 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>景匣 · 换一套桌面</title>
+<link rel="stylesheet" href="player.css">
+<script defer src="screens/screens.js"></script>
+<script defer src="player.js"></script>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+  <symbol id="train" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="15" rx="4"/><path d="M5 11h14M12 4v7M8 21l2-3m6 3-2-3M8.5 14.5h.1m6.8 0h.1"/></symbol>
+  <symbol id="box" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5Zm0 10v10M3 7l9 5 9-5"/></symbol>
+  <symbol id="dawn" viewBox="0 0 24 24"><path d="M2 17h20M6.5 17a5.5 5.5 0 0111 0M12 8V2m-3 3 3-3 3 3M2 12l1 .5M21 12.5l1-.5M6 20h12"/></symbol>
+  <symbol id="day" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></symbol>
+  <symbol id="dusk" viewBox="0 0 24 24"><path d="M2 17h20M6.5 17a5.5 5.5 0 0111 0M12 8V2M9 5l3 3 3-3M2 12l1 .5M21 12.5l1-.5M6 20h12"/></symbol>
+  <symbol id="night" viewBox="0 0 24 24"><path d="M20.5 14.3A9 9 0 0 1 9.7 3.5a9 9 0 1 0 10.8 10.8ZM18 3v5m-2.5-2.5h5"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l14-8Z" fill="currentColor"/></symbol>
+  <symbol id="home" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 17 6-6 5 5 3-3 4 4M16 8h.1"/></symbol>
+  <symbol id="fit" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></symbol>
+  <symbol id="tip" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/><circle cx="12" cy="12" r="1"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="m10 6-6 6 6 6M4 12h12a4 4 0 0 1 4 4v2"/></symbol>
+</svg>
+<main>
+ <header>
+   <div class="brand">
+    <svg viewBox="0 0 38 38" aria-hidden="true"><rect width="38" height="38" rx="11" fill="var(--accent)"/><g stroke="#1b1c1c" stroke-width="2.4" fill="none" stroke-linejoin="round"><path d="m8 15 11-6 11 6-11 6z" fill="#1b1c1c"/><path d="m8 20 11 6 11-6"/><path d="m8 25 11 6 11-6"/></g></svg>
+    <h1>景匣</h1><span>ScenePack</span>
+   </div>
+   <nav class="themes" aria-label="切换主题">
+    <button data-world="station" aria-pressed="true"><svg><use href="#train"/></svg>星港总站</button>
+    <button data-world="forest" aria-pressed="false"><svg><use href="#box"/></svg>方块原野</button>
+   </nav>
+   <button id="watch"><svg><use href="#play"/></svg>播放短片 <small>25 s</small></button>
+ </header>
+ <section id="player" aria-label="景匣 macOS 界面演示">
+   <div id="stage" tabindex="0" aria-label="桌面预览，点画面里的入口或用下方按钮切换页面">
+     <img id="frame" src="screens/station-dusk-scene.webp" width="1920" height="1080" alt="星港总站黄昏时的桌面">
+     <div id="targets"></div>
+     <video playsinline id="film" controls muted preload="none" hidden aria-label="从列车锁屏、频道切入到切换主题的演示" src="screens/preview.mp4"></video>
+     <button id="exit" hidden><svg><use href="#back"/></svg>继续试用</button>
+     <div id="toast" role="status" hidden></div>
+     <noscript>请允许本地脚本运行，或<a href="screens/preview.mp4">直接播放短片</a>。</noscript>
+   </div>
+   <div class="toolbar">
+     <nav class="views" aria-label="切换页面">
+      <button data-view="scene" aria-pressed="true"><svg><use href="#home"/></svg>场景</button>
+      <button data-view="menu"><kbd>Esc</kbd>主菜单</button>
+      <button data-view="inventory"><kbd>B</kbd>应用</button>
+      <button data-view="wheel"><kbd>Tab</kbd>轮盘</button>
+      <button data-view="atlas"><kbd>M</kbd>地图</button>
+     </nav>
+     <nav class="times" aria-label="切换时段">
+      <span id="moment">黄昏</span>
+      <button data-time="dawn" title="清晨" aria-label="清晨"><svg><use href="#dawn"/></svg></button>
+      <button data-time="day" title="白天" aria-label="白天"><svg><use href="#day"/></svg></button>
+      <button data-time="dusk" title="黄昏" aria-label="黄昏" aria-pressed="true"><svg><use href="#dusk"/></svg></button>
+      <button data-time="night" title="夜晚" aria-label="夜晚"><svg><use href="#night"/></svg></button>
+      <button id="expand" aria-label="全屏查看" title="全屏查看"><svg><use href="#fit"/></svg></button>
+     </nav>
+   </div>
+ </section>
+ <footer>
+   <span id="caption" aria-live="polite">点站牌打开主菜单，点时钟换景。</span>
+   <button id="tips" aria-pressed="false"><svg><use href="#tip"/></svg>显示可点位置</button>
+ </footer>
+ <aside>Mac 实机界面预览 · 只演示切换，不会打开应用或修改本机设置。</aside>
+</main>
+</body>
+</html>
