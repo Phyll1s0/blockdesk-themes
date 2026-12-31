@@ -31,6 +31,8 @@ python3 -IB "$out/scene-pack/scripts/scene.py" check "$out/景匣.app/Contents/R
 
 结果在 `$out` 中，有 `景匣.app`、独立的 `scene-pack` 目录和 `scene-pack.zip`。根目录的 `build.sh` 只构建兼容的桌面组件，完整构建会把它放进景匣。正常安装只用上层的 `install.sh`。
 
+只分发创作工具时，运行 `bash pack/build.sh --skill-only ./skill-out` 即可得到包含脚本、示例和预览源码的 `skill-out/scene-pack.zip`。构建和出图都使用新目录。仓库中的 Skill 入口还引用同一仓库的引擎，直接复制 `skills/scene-pack` 会漏文件。
+
 ## 测试
 
 接着在同一个终端里执行。可选的 `jsonschema` 用来检查格式和示例。Chrome 连接测试需要 Node.js。原生界面测试需要已登录的图形会话。
@@ -46,6 +48,7 @@ export BLOCKDESK_ENGINE="$out/景匣.app/Contents/Helpers/SceneDesktop.app/Conte
 "$out/venv/bin/python" -B -m unittest discover -s tests -p 'test_*.py'
 bash tests/app_studio.sh "$out/景匣.app"
 bash tests/worlds.sh "$out/景匣.app"
+bash tests/scene_preview.sh "$out/scene-pack.zip"
 bash tests/check.sh
 bash tests/connections.sh
 bash tests/studio.sh
@@ -53,6 +56,8 @@ bash tests/header.sh
 bash tests/gate_clip.sh
 bash tests/movie_preview.sh "$SCENEPACK_TEST_MOV"
 ```
+
+独立试用的测试会解压 Skill，制作一个新的四时段主题，验签试用窗口，检查六种画面里的 30 个落点。已安装 Playwright Core 和 Google Chrome 时可运行 `SCENEPACK_EDITOR_TEST=1 bash tests/scene_preview.sh`，继续测试离线拖框、键盘、导出、重新打包和新按钮位置。详见[两轮试做](skill-trial.md)。
 
 如果有两套完整的桌面包，还可以按[璃月示例](../examples/liyue/)做隔离切换。测试使用临时的用户目录、访达状态、终端设置和应用配色文件。系统权限、用户实际看到的锁屏和浏览器扩展的首次授权需要另行实测。
 

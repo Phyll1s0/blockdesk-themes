@@ -2,6 +2,19 @@ import AppKit
 
 /// Fixed system apps, without reading the user’s Dock or running processes.
 enum DemoApps {
+    static func trialCatalog()->[LakeApp] {
+        var result=catalog()
+        // Match pictured folders and browser controls without enumerating the user's apps.
+        for (id,title,path) in [("com.apple.finder","访达","/System/Library/CoreServices/Finder.app"),
+                                ("com.apple.Safari","Safari","/Applications/Safari.app")] {
+            let url=URL(fileURLWithPath:path)
+            if Bundle(url:url)?.bundleIdentifier==id {
+                result.append(LakeApp(id:id,title:title,url:url,isRunning:false,pinned:false,active:false))
+            }
+        }
+        return result
+    }
+
     static func catalog() -> [LakeApp] {
         let source = [
             ("Music","音乐"), ("Photos","照片"), ("Maps","地图"), ("Mail","邮件"),

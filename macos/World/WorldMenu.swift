@@ -70,6 +70,7 @@ extension WorldCanvas {
          (.railSetting,"在应用右侧保留常用栏","sidebar.right",inventory.showsSideRail)]
     }
     func menuControls(_ set:(WorldHit,NSRect,String)->Void){
+        if hotbar{hotbarMenuControls(set);return}
         if broadcast{broadcastControls(set);return}
         let x=menuRect.minX
         set(.profile,.init(x:x+391,y:27,width:41,height:42),"编辑场景设置")
@@ -102,7 +103,7 @@ extension WorldCanvas {
         set(.close,.init(x:x+23,y:716,width:354,height:46),"回到桌面  ⌘W")
     }
     func handleMenuKey(_ event:NSEvent)->Bool {
-        let entries=broadcast ? stationRow+channels:menuEntries
+        let entries=hotbar ? hotbarMenu.map{WorldMenuEntry($0.key,$0.label,"")}:(broadcast ? stationRow+channels:menuEntries)
         let focus=entries.firstIndex{$0.hit==highlighted}
         let count=entries.count
         let key=event.charactersIgnoringModifiers?.lowercased()
@@ -117,7 +118,7 @@ extension WorldCanvas {
         case 36,76,49:if !event.isARepeat{choose(entries[focus ?? 0].hit)}
         case 123,124,125,126:
             if broadcast {moveBroadcast(event.keyCode);return true}
-            let step=4
+            let step=hotbar ? 1:4
             let d=event.keyCode==123 ? -1:event.keyCode==124 ? 1:event.keyCode==125 ? step:-step
             highlighted=entries[focus.map{($0+d+count)%count} ?? 0].hit
             needsDisplay=true
@@ -128,7 +129,7 @@ extension WorldCanvas {
 
     func beginPicking(_ index:Int) {
         guard picker==nil,(0..<WorldInventory.slots).contains(index),!desktopLayer else{return}
-        let direct=(surface == .menu && segments) || (surface == .settings && broadcast)
+        let direct=(surface == .scene && hotbar) || (surface == .menu && segments) || (surface == .settings && broadcast)
         if surface != .inventory && surface != .wheel && !direct {enter(.wheel)}
         picker=WorldPicker(slot:index,origin:surface,group:inventory.group,query:inventory.query,selected:inventory.selected)
         inventory.choose(.all)

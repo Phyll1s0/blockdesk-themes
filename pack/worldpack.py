@@ -204,7 +204,9 @@ def preview(m, root, out, expected=None):
     from adapters import bars
     need('desktop' in m['components'], '这个包没有桌面，可在景匣里查看其他组件。')
     need(not expected or engine.fingerprint(m) == expected, '主题内容已变，请重新打开。')
-    need(out.is_dir() and not out.is_symlink() and not any(out.iterdir()), '请指定空的预览目录。')
+    if not out.exists() and not out.is_symlink():
+        out.mkdir(mode=0o700)
+    need(out.is_dir() and not out.is_symlink() and not any(out.iterdir()), '请指定新的或空的预览目录，不能使用链接。')
     views = ['desktop'] + (['bars'] if 'bars' in m['components'] else [])
     target = out / 'verified.blockskin'
     with (root / FILES['desktop']).open('rb') as src, target.open('xb') as f:

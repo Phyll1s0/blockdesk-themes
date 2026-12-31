@@ -6,7 +6,7 @@ import tempfile
 import design
 import itemschema,barart
 import palette
-from archive import dump, label, need
+from archive import dump, label, need, parse
 
 HERE=Path(__file__).resolve().parent
 GUIDES=(HERE/'guide.md',HERE.parent/'references/guide.md',HERE.parent/'skills/scene-pack/references/guide.md')
@@ -29,6 +29,8 @@ def arguments(sub):
     init=sub.add_parser('init',allow_abbrev=False,help='创建可直接打包的本地创作目录')
     init.add_argument('dir',type=Path)
     init.add_argument('--accent',default='#318E9C')
+    init.add_argument('--world',action='store_true',help='带可替换的四时段场景、热点、菜单、主题栏和原生应用图标')
+    init.add_argument('--minimal',action='store_true',help='配合 --world，只放四张场景和三份配置，不带应用配色和装饰图')
     make=sub.add_parser('make',allow_abbrev=False,help='从一个素材文件夹制作主题，不安装')
     make.add_argument('dir',type=Path)
     make.add_argument('out',type=Path)
@@ -40,11 +42,29 @@ def arguments(sub):
     make.add_argument('--on-login',action='store_true',default=None,help='开机登录后复用解锁动画，不会打开系统登录项')
 
 
-def start(folder,accent):
+def start(folder,accent,world=False,minimal=False):
+    need(not minimal or world,'--minimal 与 --world 一起使用。')
     doc=guide()
     colors=palette.seeded(accent)
     need(not folder.exists() and not folder.is_symlink(),'请指定一个新目录，已有文件会保留。')
+    if world:
+        candidates=(HERE/'starter',HERE.parent/'assets/world',HERE.parent/'skills/scene-pack/assets/world')
+        source=next((p for p in candidates if (p/'world.json').is_file()),None)
+        need(source is not None,'缺少四时段样例，请使用完整的 Skill。')
     folder.mkdir(mode=0o700)
+    if minimal:
+        # Same camera and click positions. Leave the graphical inventory and
+        # all optional integrations to the author.
+        for name in ('dawn.png','day.png','dusk.png','night.png','zones.json'):
+            with (folder/name).open('xb') as stream:
+                stream.write((source/name).read_bytes())
+        recipe=parse((source/'world.json').read_bytes())
+        recipe['components'].pop('launcher',None)
+        for name,value in [('bars.json',{'appIcons':'system'}),('world.json',recipe)]:
+            with (folder/name).open('xb') as stream:
+                stream.write(dump(value))
+        return dict(message='已创建四时段桌面，沿用 Mac 应用图标。把四张图换掉后再调 zones.json。',
+                    path=str(folder),format=recipe['format'],included=sorted(p.name for p in folder.iterdir()))
     for name,data in [('创作指南.md',doc.encode()),('palette.json',dump(colors)),
                       ('zones.example.json',dump(DEFAULT_ZONE)),
                       ('bars.example.json',dump(dict(topCap=95,topFit='tile',dockCap=80,dockFit='stretch'))),
@@ -52,7 +72,42 @@ def start(folder,accent):
                           rules=dict(folder=dict(color=accent),text=dict(tag='笔记',tagColor='blue')))))]:
         with (folder/name).open('xb') as stream:
             stream.write(data)
+    if world:
+        for file in sorted(source.iterdir()):
+            if file.suffix in ('.json','.png') and file.is_file() and not file.is_symlink():
+                with (folder/file.name).open('xb') as stream:
+                    stream.write(file.read_bytes())
+        return dict(message='已创建四时段样例。可直接 make。换图后重新定位热点，只想做桌面时可移走 palette.json。',
+                    path=str(folder),format='scene.pack/4',included=sorted(p.name for p in folder.iterdir()))
     return dict(message='已创建创作目录。可以直接打包，也可以按指南添加图片或无声视频。',path=str(folder))
+
+
+def make_world(recipe,args,take,tmp):
+    """Map a small set of author inputs onto the normal, strictly validated v4/v5 envelope."""
+    import skinpack_v4 as v4
+    need(args.art is not None,'四时段样例需要 day.png。只打包单个组件时，请把该组件放到单独的文件夹。')
+    need(recipe.stat().st_size<=v4.LIMIT_META,'world.json 太大。')
+    config=parse(recipe.read_bytes())
+    keys={'format','phases','setup','interface','components','ui'}
+    need(isinstance(config,dict) and set(config)<=keys,
+         'world.json 只放 format、phases、setup、interface、components 和 ui。主题信息用 make 参数指定。')
+    manifest=dict(config,base=v4.BASE,id=args.id,name=args.name,version=args.version,license=args.license)
+    if args.author:manifest['author']=args.author
+    base=tmp/v4.BASE
+    sources={v4.BASE:base.resolve()}
+    # inventory validates paths before the first lookup. Only a single file
+    # in the source folder can be bound to an assets/<name>.png reference.
+    for member in sorted(v4.inventory(manifest)-{v4.BASE}):
+        name=member.split('/')[1]
+        file=take(name)
+        need(file is not None,'world.json 引用了缺失的素材 '+name+'。请放到 day.png 旁边或删除对应引用。')
+        sources[member]=file.resolve()
+    dest=args.out
+    result=design.compose(argparse.Namespace(**{**vars(args),'out':base}),minimal=True)
+    v4.build(manifest,sources,dest)
+    result.update(format=manifest['format'],path=str(dest),bytes=dest.stat().st_size,
+                  worldComponents=sorted(manifest['components']))
+    return result
 
 
 def make(a):
@@ -91,8 +146,11 @@ def make(a):
             args.zones=Path(tmp)/'zones.json'
             args.zones.write_bytes(dump(DEFAULT_ZONE))
             notes.append('已在画面右上方放置灯光热点，可在桌面编辑器里移动。')
-        result=design.compose(args,minimal=True)
+        recipe=take('world.json')
+        result=make_world(recipe,args,take,Path(tmp)) if recipe else design.compose(args,minimal=True)
     unknown=set(files)-used-{'创作指南.md','zones.example.json','bars.example.json','items.example.json'}
     if unknown:notes.append('还有 '+str(len(unknown))+' 项不在素材清单里，未打包。')
+    if not recipe and unknown & {'dawn.png','dusk.png'}:
+        notes.append('清晨和黄昏需要 world.json，参考 init --world 生成的样例。')
     result.update(notes=notes,included=sorted(used))
     return result

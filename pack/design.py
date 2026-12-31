@@ -77,7 +77,15 @@ def compose(a,*,minimal=False):
             desktop=dict(format='blockdesk.skin/1',name=a.name,scene='embedded',material=a.material,
                          palette=colors['dark'],hotspots=parse(_input(a.zones)),png=_png(a.art))
             if a.night:desktop['nightPng']=_png(a.night)
-            if a.appearance:desktop['appearance']=parse(_input(a.appearance))
+            if a.appearance:
+                appearance=parse(_input(a.appearance))
+                tuning=appearance.get('tuning') if isinstance(appearance,dict) else None
+                need(isinstance(tuning,dict),'appearance.json 缺少桌面效果配置 tuning。')
+                for key,lo in [('density',0.25),('speed',0.5)]:
+                    value=tuning.get(key)
+                    need(type(value) in (int,float) and lo<=value<=2,
+                         f'appearance.json 的 tuning.{key} 应在 {lo} 到 2 之间。关闭动效时也要保留有效值。')
+                desktop['appearance']=appearance
             local=folder/'scene.json'
             local.write_bytes(dump(desktop))
             paths[FILES['desktop']]=local

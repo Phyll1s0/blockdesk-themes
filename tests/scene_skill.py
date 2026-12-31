@@ -30,6 +30,102 @@ class SkillTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, (result.stdout + result.stderr)[-300:])
         return json.loads(result.stdout)
 
+    def rejected(self, skill, message, *args):
+        env = dict(os.environ, HOME=str(self.home), CFFIXED_USER_HOME=str(self.home))
+        result = subprocess.run([sys.executable, '-IB', skill/'scripts/scene.py', *args],
+                                env=env, cwd=self.home, timeout=90, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(message, result.stderr+result.stdout)
+
+    def test_author_path_and_private_preview(self):
+        for i,skill in enumerate(self.roots):
+            folder=self.home/f'小屋{i}'
+            init=self.run_cli(skill,'init',folder,'--world')
+            self.assertCountEqual(init['included'],[p.name for p in folder.iterdir()])
+            self.assertIn('palette.json',init['included'])
+            dest=self.home/f'预览{i}.scenepack'
+            result=self.run_cli(skill,'make',folder,dest)
+            self.assertEqual(result['format'],'scene.pack/4')
+            self.assertEqual(result['notes'],[])
+            info=self.run_cli(skill,'inspect',dest)
+            self.assertFalse(info['applied'])
+            self.assertEqual(info['appIcons'],'system')
+            self.assertNotIn('warnings',info)
+            self.assertEqual(len(info['hotspots']),5)
+            self.assertEqual(len(info['launcher']),4)
+            self.assertEqual({p['inventory'] for p in info['launcher'].values()},{'hotbar'})
+            self.assertNotIn(str(self.home),json.dumps(info,ensure_ascii=False))
+            self.assertEqual(info['launcher']['dawn']['style']['font']['effective'],'mono')
+            self.assertFalse(any(r['blocked'] for r in info['roles']))
+            readback=self.home/f'world{i}'
+            self.assertEqual(self.run_cli(skill,'world',dest,readback)['digest'],info['digest'])
+            self.rejected(skill,'新的或空的','world',dest,readback)
+            self.rejected(skill,'已有文件','init',folder,'--world')
+            self.assertEqual(info['digest'],self.run_cli(skill,'inspect',dest)['digest'])
+
+    def test_seven_files_and_role_diff(self):
+        for i,skill in enumerate(self.roots):
+            folder=self.home/f'棚屋{i}'
+            prior=self.home/f'旧{i}.scenepack'
+            current=self.home/f'新{i}.scenepack'
+            result=self.run_cli(skill,'init',folder,'--world','--minimal')
+            self.assertCountEqual(result['included'],['dawn.png','day.png','dusk.png','night.png',
+                                                      'zones.json','world.json','bars.json'])
+            self.run_cli(skill,'make',folder,prior)
+            self.assertEqual(self.run_cli(skill,'inspect',prior)['components'],['bars','desktop'])
+            # Same config and paths, different picture only in the outer layer.
+            (folder/'dusk.png').write_bytes((folder/'dawn.png').read_bytes())
+            self.run_cli(skill,'make',folder,current)
+            diff=self.run_cli(skill,'inspect',current,'--against',prior)['comparison']
+            self.assertEqual(diff['base']['same'],['bars','desktop'])
+            self.assertEqual(diff['world']['changed'],['desktop'])
+            self.assertNotIn('launcher',diff['world']['missing'])
+            self.assertEqual(diff['settings']['changed'],[])
+
+    def test_launch_layer_override_and_duplicate_warning(self):
+        for i,skill in enumerate(self.roots):
+            folder=self.home/f'夜色{i}'
+            self.run_cli(skill,'init',folder,'--world')
+            grid=folder/'bar-grid.png'
+            grid.unlink()
+            (folder/'bar-home.png').write_bytes((folder/'lamp.png').read_bytes())
+            recipe=json.loads((folder/'world.json').read_bytes())
+            recipe['components']['launcher']['style']['spacing']=8
+            (folder/'world.json').write_text(json.dumps(recipe))
+            dest=self.home/f'重复{i}.scenepack'
+            self.run_cli(skill,'make',folder,dest)
+            info=self.run_cli(skill,'inspect',dest)
+            self.assertTrue(info['dockButtons']['dusk']['identical'])
+            self.assertIn('bar-grid.png',info['warnings'][0])
+            self.assertEqual(info['launcher']['day']['style']['spacing']['state'],'fallback')
+            grid.write_bytes((skill/'assets/world/bar-grid.png').read_bytes())
+            fixed=self.home/f'分开{i}.scenepack'
+            self.run_cli(skill,'make',folder,fixed)
+            report=self.run_cli(skill,'inspect',fixed,'--against',dest)
+            self.assertNotIn('warnings',report)
+            self.assertEqual(report['comparison']['base']['changed'],['bars'])
+            self.assertEqual(report['comparison']['world']['changed'],[])
+
+    def test_world_author_errors_leave_no_partial_pack(self):
+        for i,skill in enumerate(self.roots):
+            folder=self.home/f'灯火{i}'
+            dest=self.home/f'灯火{i}.scenepack'
+            self.run_cli(skill,'init',folder,'--world')
+            file=folder/'appearance.json'
+            original=file.read_bytes()
+            motion=json.loads(original)
+            for key,low in [('density','0.25'),('speed','0.5')]:
+                motion['tuning'][key]=0.1
+                file.write_text(json.dumps(motion))
+                self.rejected(skill,'tuning.'+key+' 应在 '+low,'make',folder,dest)
+                motion=json.loads(original)
+            file.write_bytes(original)
+            (folder/'dawn.png').unlink()
+            self.rejected(skill,'dawn.png','make',folder,dest)
+            (folder/'dawn.png').symlink_to(folder/'dusk.png')
+            self.rejected(skill,'不能使用链接','make',folder,dest)
+            self.assertFalse(dest.exists())
+
     def test_bundled_references_and_prompt(self):
         for skill in self.roots:
             for file in [skill / 'SKILL.md', *sorted((skill / 'references').glob('*.md'))]:

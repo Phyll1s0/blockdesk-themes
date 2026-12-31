@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';img-src 'self' file:;style-src 'unsafe-inline';script-src 'unsafe-inline';connect-src 'none';base-uri 'none';form-action 'none'">
+<title>景匣 · 热点编辑</title>
+<style>
+:root{color-scheme:dark;--bg:#141719;--line:#383d40;--paper:#202427;--ink:#f3f3ee;--muted:#abb5b9;--accent:#a0edcf;--warn:#ffc291}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+button,select,input{font:inherit;color:inherit;background:#2a3033;border:1px solid transparent;border-radius:7px;padding:7px 12px}
+button,select{cursor:pointer}button:hover:enabled,select:hover{background:#3b4448}button:disabled{opacity:.44;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button[aria-pressed=true],.primary{background:var(--accent);color:#112b23;font-weight:600}button.primary:hover:enabled,button[aria-pressed=true]:hover:enabled{background:#b8ffdf}
+header,.row,nav,footer,.tools{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+header{padding:15px 26px;border-bottom:1px solid var(--line);background:#1c2022}
+h1,h2,p{margin:0}h1{font-size:17px;font-weight:600;letter-spacing:.04em}h2{font-size:14px}
+.logo{display:block;width:27px;color:var(--accent);margin-right:3px}
+.grow{flex:1}.muted,small,footer{color:var(--muted);font-size:13px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 296px;max-width:2000px;margin:auto}
+section{padding:22px 26px;min-width:0}aside{background:#1b1f21;border-left:1px solid var(--line);padding:22px 20px;min-height:calc(100vh - 69px)}
+nav button{background:none;color:var(--muted);padding:6px 11px}nav button[aria-pressed=true]{background:#35453f;color:#bdf7df}
+nav button[aria-pressed=true]:hover:enabled{background:#445851}
+#stage{margin:18px auto 14px;width:100%;max-width:var(--max);position:relative;overflow:hidden;touch-action:none;user-select:none;outline:1px solid #4d5456;border-radius:6px;background:#101214}
+#stage img{display:block;width:100%;pointer-events:none}#boxes{position:absolute;inset:0}#stage.draw{cursor:crosshair}
+.hit{padding:0;position:absolute;background:#1820281d;border:1.5px dashed #fff;border-radius:2px;box-shadow:0 0 0 1px #101a25aa;cursor:move}
+.hit:hover:enabled,.hit.active{background:#9cffd82b;border:2px solid var(--accent)}.hit.active{z-index:2}
+.hit b{position:absolute;left:0;top:0;min-width:19px;padding:0 4px;font:600 12px/19px ui-monospace,monospace;background:#192127df;color:white;pointer-events:none}
+.hit.active b{background:var(--accent);color:#102e26}.hit.invalid{border:2px solid var(--warn);background:#f169422f}
+.knob{position:absolute;background:var(--accent);width:12px;height:12px;border:1px solid #1d4840;border-radius:2px;right:-6px;bottom:-6px;cursor:nwse-resize}
+.marker{position:absolute;border-radius:50%;border:2px dotted #ffe3a6;pointer-events:none;box-shadow:0 0 0 1px #543c18a1}
+.draw .hit,.draw .knob{pointer-events:none}
+.tools{margin:0 0 16px}.tools button{padding:6px 10px}
+footer{gap:14px;justify-content:space-between}
+input[type=checkbox]{accent-color:var(--accent);vertical-align:middle}
+#list{display:grid;gap:3px;max-height:clamp(160px,34vh,560px);overflow:auto;padding:4px;margin:9px -4px}
+#list button{display:flex;align-items:center;gap:12px;text-align:left;padding:8px 10px;background:transparent}
+#list button.current{background:#303e3b;color:var(--accent)}
+#list button:hover{background:#30383b}
+#list span:first-child{width:20px;text-align:left;font:13px/1.3 ui-monospace,monospace;color:var(--muted)}
+#list small{margin-left:auto}#list button.bad small{color:var(--warn)}
+hr{border:0;border-top:1px solid var(--line);margin:18px 0}
+#action{width:100%;margin:8px 0 13px}#fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#fields label{color:var(--muted);font-size:13px}#fields input{display:block;width:100%;margin-top:5px;padding:6px 9px;color:var(--ink);font-variant-numeric:tabular-nums}
+#status{margin:15px 0 9px;line-height:1.65}#status.error{color:var(--warn)}#remove{color:#ffb799;background:transparent;padding:2px 5px}
+#hint{margin-top:18px;line-height:1.8}#hint b{color:var(--ink);font-weight:500}
+@media(max-width:940px){main{grid-template-columns:1fr}aside{min-height:0;border:0;border-top:1px solid var(--line)}section,aside,header{padding:14px}#list{grid-template-columns:repeat(auto-fit,minmax(175px,1fr));max-height:160px}#fields{grid-template-columns:repeat(4,1fr)}#stage{max-width:100%}nav{gap:3px}nav button{padding:5px 8px}}
+</style>
+</head>
+<body>
+<header>
+<svg class="logo" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M3 9 16 2l13 7v14l-13 7L3 23ZM3 9l13 7 13-7M16 16v14M10 5l13 7"/></svg>
+<h1>景匣 · 热点编辑</h1><span class="grow"></span>
+<button id="undo" disabled>撤销</button><button id="reset" disabled>还原</button>
+<button class="primary" id="download">导出 zones.json</button>
+</header>
+<main>
+<section>
+<div class="row"><nav id="phases" aria-label="预览画面"></nav><span class="grow"></span><small id="dimensions"></small></div>
+<div id="stage"><img id="scene" draggable="false" alt="场景预览"><div id="boxes"></div></div>
+<div class="tools"><button id="add" aria-pressed="false">＋ 添加热点</button><span class="grow"></span>
+<label class="muted"><input type="checkbox" id="show" checked> 显示原包按钮位置</label></div>
+<footer><span id="tip">拖动方框移动，拖右下角调整大小。方向键微调，按住 Shift 加快。</span></footer>
+<p id="hint" class="muted">方框是物件区域，虚线圆是这次预览里的按钮。<b>所有时段共用一组热点。</b> 修改后，将下载的文件放回素材目录，再运行 make 和 preview 核对按钮。这里只改草稿，关闭页面后重置。</p>
+</section>
+<aside>
+<div class="row"><h2>可点击物件</h2><span class="grow"></span><small id="count"></small></div>
+<div id="list"></div><hr>
+<div class="row"><label for="action">点击动作</label><span class="grow"></span><button id="remove">删除</button></div>
+<select id="action"></select>
+<div class="row"><h2>原图位置</h2><span class="grow"></span><small>百分比</small></div>
+<div id="fields"></div><p id="status" role="status"></p>
+</aside>
+</main>
+<script id="views" type="application/json"><!--SCENES--></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const views=JSON.parse($("views").textContent);
+const titles={dawn:"清晨",day:"白天",dusk:"黄昏",night:"夜晚",wide:"宽屏",compact:"窄屏"};
+const names={light:"切换时段",menu:"主菜单",applications:"应用图鉴",desktop:"回到桌面",folder:"访达",chest:"宝箱 · 访达",downloads:"下载文件夹",compass:"浏览器",mail:"邮件",book:"备忘录",camera:"照片",clock:"时钟",gear:"系统设置",terminal:"终端",radio:"音乐",assistant:"ChatGPT",phone:"企业微信",arcade:"云·绝区零"};
+const pristine=views[0].controls.map(({action,rect})=>({action,rect}));
+const clone=value=>JSON.parse(JSON.stringify(value));
+const round=value=>Math.round(value*1e6)/1e6;
+const clip=(value,lo,hi)=>Math.max(lo,Math.min(hi,value));
+const dirty=()=>JSON.stringify(zones)!==JSON.stringify(pristine);
+const stack=[],fields=[];
+const stage=$("stage");
+let zones=clone(pristine), index=0, view, adding=false, drag=null;
+function remember(){
+  stack.push({zones:clone(zones),index});
+  if(stack.length>60)stack.shift();
+}
+function element(tag,parent,text){
+  const node=document.createElement(tag);
+  if(text!==undefined)node.textContent=text;
+  parent.append(node);
+  return node;
+}
+for(const [key,label] of Object.entries(names))$("action").add(new Option(label+" · "+key,key));
+["左","上","宽","高"].forEach((text,i)=>{
+  const field=element("input",element("label",$("fields"),text));
+  Object.assign(field,{type:"number",min:i<2?0:1,max:100,step:"any"});
+  field.addEventListener("change",()=>{
+    if(!Number.isFinite(field.valueAsNumber)){paint();return;}
+    remember();zones[index].rect[i]=round(field.valueAsNumber/100);paint();
+  });
+  fields.push(field);
+});
+function changeView(v){
+  view=v;
+  const [w,h]=v.viewport;
+  $("scene").src=v.file;
+  stage.style.aspectRatio=w+"/"+h;
+  stage.style.setProperty("--max","max(480px, calc((100vh - 238px) * "+(w/h)+"))");
+  $("dimensions").textContent=w+" × "+h;
+  [...$("phases").children].forEach((button,i)=>button.setAttribute("aria-pressed",views[i]===v));
+  paint();
+}
+views.forEach(v=>{
+  const button=element("button",$("phases"),titles[v.file.split("-")[0]]);
+  button.onclick=()=>changeView(v);
+});
+function pointer(event){
+  const r=stage.getBoundingClientRect(),[w,h]=view.viewport,[x,y,a,b]=view.imageFrame;
+  return [clip(((event.clientX-r.left)*w/r.width-x)/a,0,1),clip(((event.clientY-r.top)*h/r.height-y)/b,0,1)];
+}
+function place(node,x,y,w,h){
+  const [a,b]=view.viewport;
+  Object.assign(node.style,{left:x/a*100+"%",top:y/b*100+"%",width:w/a*100+"%",height:h/b*100+"%"});
+}
+function problem(i){
+  const [x,y,w,h]=zones[i].rect;
+  if(w<.01||h<.01)return "宽和高至少为原图的 1%。";
+  if(x<0||y<0||Math.max(x+w,y+h)>1.000001)return "方框超出原图边界。";
+  const other=zones.findIndex(({rect:[a,b,c,d]},j)=>i!==j&&x<a+c&&x+w>a&&y<b+d&&y+h>b);
+  return other<0?"":"与第 "+(other+1)+" 个热点重叠。";
+}
+function paint(){
+  const [left,top,w,h]=view.imageFrame,[vw,vh]=view.viewport,changed=dirty();
+  const errors=zones.map((z,i)=>problem(i));
+  const invalid=errors.findIndex(Boolean);
+  $("boxes").replaceChildren();
+  const scroll=$("list").scrollTop;
+  $("list").replaceChildren();
+  zones.forEach(({action,rect:[x,y,a,b]},i)=>{
+    const selected=i===index;
+    const hit=element("button",$("boxes"));
+    hit.className="hit"+(selected?" active":"")+(errors[i]?" invalid":"");
+    hit.dataset.id=i;
+    hit.setAttribute("aria-label","热点 "+(i+1)+" "+names[action]);
+    hit.setAttribute("aria-pressed",selected);
+    place(hit,left+w*x,top+h*y,w*a,h*b);
+    element("b",hit,i+1);
+    if(selected)element("i",hit).className="knob";
+    hit.onclick=e=>{if(!e.detail){index=i;paint();focusZone();}};
+    const row=element("button",$("list"));
+    row.className=(selected?"current ":"")+(errors[i]?"bad":"");
+    row.setAttribute("aria-pressed",selected);
+    row.onclick=()=>{index=i;adding=false;paint();focusZone();};
+    element("span",row,String(i+1).padStart(2,"0"));
+    element("span",row,names[action]);
+    const outside=left+w*x<-.1||top+h*y<-.1||left+w*(x+a)>vw+.1||top+h*(y+b)>vh+.1;
+    const region=view.controls[i];
+    element("small",row,errors[i]?"检查":outside?"裁切":!changed&&!region.visible?"被挡住":action);
+    if(!changed&&$("show").checked&&region.visible){
+      const mark=element("div",$("boxes"));
+      mark.className="marker";
+      place(mark,...region.bounds);
+    }
+  });
+  $("list").scrollTop=scroll;
+  $("action").value=zones[index].action;
+  fields.forEach((field,i)=>field.value=round(zones[index].rect[i]*100));
+  $("count").textContent=zones.length+" / 16";
+  $("undo").disabled=!stack.length;
+  $("reset").disabled=!changed;
+  $("remove").disabled=zones.length<=1;
+  $("add").disabled=zones.length>=16&&!adding;
+  $("add").textContent=adding?"取消框选":"＋ 添加热点";
+  $("add").setAttribute("aria-pressed",adding);
+  stage.classList.toggle("draw",adding);
+  $("show").disabled=changed;
+  $("tip").textContent=adding?"在画面上拖出新区域，再选择点击动作。按 Esc 取消。":"拖动方框移动，拖右下角调整大小。方向键微调，按住 Shift 加快。";
+  $("download").disabled=invalid>=0||!!drag;
+  $("status").className=invalid>=0?"error":"muted";
+  const bad=errors[index]?index:invalid;
+  $("status").textContent=invalid>=0?"第 "+(bad+1)+" 个热点"+errors[bad]:changed?"草稿已修改。重新出图后可查看新的按钮位置。":"坐标按原图左上角计算。";
+}
+function focusZone(){
+  const hit=document.querySelector(".hit.active");
+  if(hit)hit.focus({preventScroll:true});
+}
+function undo(){
+  if(!stack.length||drag)return;
+  ({zones,index}=stack.pop());adding=false;paint();
+}
+$("undo").onclick=undo;
+$("reset").onclick=()=>{remember();index=0;zones=clone(pristine);adding=false;paint();};
+$("action").onchange=()=>{remember();zones[index].action=$("action").value;paint();};
+$("add").onclick=()=>{adding=!adding;paint();};
+$("show").onchange=paint;
+$("remove").onclick=()=>{
+  if(zones.length<=1)return;
+  remember();zones.splice(index,1);index=Math.min(index,zones.length-1);adding=false;paint();
+};
+function shift(original,dx,dy){
+  const [x,y,w,h]=original;
+  return [round(clip(x+dx,0,1-w)),round(clip(y+dy,0,1-h)),w,h];
+}
+stage.addEventListener("pointerdown",e=>{
+  if(e.button||drag)return;
+  const target=e.target.closest(".hit");
+  if(!adding&&!target)return;
+  e.preventDefault();
+  const [x,y]=pointer(e);
+  if(target)index=Number(target.dataset.id);
+  remember();
+  if(adding){
+    if(zones.length>=16){stack.pop();return;}
+    index=zones.length;zones.push({action:"menu",rect:[x,y,0,0]});
+  }
+  drag={id:e.pointerId,x,y,origin:zones[index].rect,draw:adding,resize:e.target.classList.contains("knob")};
+  stage.setPointerCapture(e.pointerId);
+  paint();
+});
+function move(e){
+  if(!drag||drag.id!==e.pointerId)return;
+  const [x,y]=pointer(e),[a,b,w,h]=drag.origin;
+  const dx=x-drag.x,dy=y-drag.y;
+  // A plain click must not round higher precision coordinates in the source.
+  if(!drag.draw&&dx===0&&dy===0){zones[index].rect=drag.origin;paint();return;}
+  let rect;
+  if(drag.draw)rect=[Math.min(x,a),Math.min(y,b),Math.abs(dx),Math.abs(dy)];
+  else if(drag.resize)rect=[a,b,clip(w+dx,.01,1-a),clip(h+dy,.01,1-b)];
+  else rect=shift(drag.origin,dx,dy);
+  zones[index].rect=rect.map(round);
+  paint();
+}
+stage.addEventListener("pointermove",move);
+function finish(cancel){
+  if(!drag)return;
+  if(drag.draw&&Math.min(...zones[index].rect.slice(2))<.01)cancel=true;
+  drag=null;
+  adding=false;
+  if(cancel){undo();return;}
+  if(JSON.stringify(stack.at(-1)?.zones)===JSON.stringify(zones))stack.pop();
+  paint();focusZone();
+}
+stage.addEventListener("pointerup",e=>{if(drag?.id===e.pointerId){move(e);finish(false);}});
+stage.addEventListener("lostpointercapture",()=>finish(true));
+stage.addEventListener("pointercancel",()=>finish(true));
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"){if(drag)finish(true);else{adding=false;paint();}return;}
+  if(drag||e.target.matches("input,select"))return;
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){e.preventDefault();undo();return;}
+  if(!e.target.matches(".hit"))return;
+  const step=e.shiftKey ? .01 : .001;
+  const delta={ArrowLeft:[-step,0],ArrowRight:[step,0],ArrowUp:[0,-step],ArrowDown:[0,step]}[e.key];
+  if(!delta)return;
+  e.preventDefault();index=Number(e.target.dataset.id);remember();
+  zones[index].rect=shift(zones[index].rect,...delta);paint();focusZone();
+});
+$("download").onclick=()=>{
+  if(drag||zones.some((z,i)=>problem(i)))return;
+  const data=JSON.stringify(zones,null,2)+"\n";
+  const link=element("a",document.body);
+  const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));
+  link.href=url;link.download="zones.json";link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  $("status").textContent="已请求下载。请用导出的 zones.json 替换素材目录中的同名文件。";
+};
+changeView(views.find(v=>v.file==="day-scene.png")||views[0]);
+</script>
+</body>
+</html>

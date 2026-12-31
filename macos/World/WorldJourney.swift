@@ -98,6 +98,7 @@ struct WorldJourney {
             let destination:String?
             switch zone.action {
             case .folder,.chest:destination="com.apple.finder"
+            case .compass:destination=(view.exampleBrowserID ?? zone.action.bundleID)?.lowercased()
             case .light,.desktop,.applications,.downloads,.sceneMenu:destination=nil
             default: destination=zone.action.bundleID?.lowercased()
             }
@@ -235,6 +236,8 @@ extension WorldCanvas {
                 for (i,point) in journey.landmarks.enumerated(){
                     fixed(.route(i),.init(x:901,y:180+CGFloat(i)*h,width:316,height:h-2),point.label)
                 }
+            }else if hotbar{
+                hotbarControls(fixed)
             }else if transit{
                 transitControls(fixed)
             }else{
@@ -299,6 +302,10 @@ extension WorldCanvas {
     func handleJourneyKey(_ event:NSEvent)->Bool{
         guard event.modifierFlags.intersection([.command,.control,.option]).isEmpty else{return false}
         let key=event.charactersIgnoringModifiers?.lowercased() ?? ""
+        if hotbar && (surface == .scene || surface == .menu) && (key=="e" || key=="9") {
+            if !event.isARepeat {choose(.book)}
+            return true
+        }
         if key=="b" || event.keyCode==11 {if !event.isARepeat{choose(.book)};return true}
         if surface == .menu{return handleMenuKey(event)}
         if surface == .settings && broadcast {

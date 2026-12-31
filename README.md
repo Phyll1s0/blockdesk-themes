@@ -1,20 +1,41 @@
-# <img src="docs/scene-icon.png" width="46" alt=""> 景匣 ScenePack
+# <img src="docs/scene-icon.png" width="44" alt=""> 景匣 ScenePack
 
-把 Mac 桌面变成能点的场景。在璃月港点船打开浏览器，按 `B` 翻应用图鉴。换到星港总站，同一个键会打开车站的应用仓库。
+在 Mac 桌面点一下灯，天就暗了。点木箱打开访达，点小屋的门打开菜单。常用的几个应用就在手边，图标还是你熟悉的样子。
 
-这个 Mac 分支正在试用[新版频道界面](docs/channel-ui.md)。可以[单独打开试用窗口](demo/channel/#在-mac-上试操作)，保留现在的桌面。下方的 1.10.3 下载仍是正式版。
+[逛主题馆](https://phyll1s0.github.io/scene-pack-themes/) · [下载景匣正式版](#安装景匣) · [试试麦灯谷](#先在窗口里试) · [做自己的主题](#做自己的主题) · [暂停或还原](#怎么关掉)
 
-[在线逛主题馆](https://phyll1s0.github.io/scene-pack-themes/) · [安装景匣](#安装景匣) · [看 25 秒演示](demo/channel/screens/preview.mp4) · [自己做主题](#做自己的主题) · [使用指南](docs/guide.md)
+[![麦灯谷的黄昏，河岸、亮灯的小屋和底部快捷栏](docs/creator/dusk-scene.webp)](examples/lantern-valley/)
 
-| [璃月 · 千帆归港](https://phyll1s0.github.io/scene-pack-themes/liyue/) | [七号线 · 星港总站](https://phyll1s0.github.io/scene-pack-themes/starport/) |
+**这里是 Mac 试用分支。** [麦灯谷主题包](https://raw.githubusercontent.com/Phyll1s0/scene-pack/feat/mac-scene-workbench/examples/lantern-valley/Lantern-Valley.scenepack)约 12.4 MB，含清晨、白天、黄昏和夜晚。正式版 1.10.3 可以读这个包，用原来的网格显示应用。想看图中的物品栏、新菜单和右侧常用栏，先试下面的窗口。
+
+## 先在窗口里试
+
+准备一台装有 Xcode 命令行工具的 Mac，在终端运行下面四行。窗口里有麦灯谷、星港总站和方块原野，关闭就结束。它只用示例应用，不接管桌面、Dock 或锁屏。
+
+```sh
+git clone --depth 1 --branch feat/mac-scene-workbench https://github.com/Phyll1s0/scene-pack.git scene-pack-trial
+cd scene-pack-trial
+bash demo/channel/try.sh "$HOME/景匣试用.app"
+open "$HOME/景匣试用.app"
+```
+
+| 点门或按 `Esc` | 按 `E` 或 `B` 看应用 |
 | --- | --- |
-| [![璃月港的黄昏，红帆、灯笼和应用快捷栏](https://phyll1s0.github.io/scene-pack-themes/images/liyue/dusk-scene.webp)](https://phyll1s0.github.io/scene-pack-themes/liyue/) | [![星港总站的黄昏，橙色列车和频道菜单入口](demo/channel/screens/station-dusk-scene.webp)](https://phyll1s0.github.io/scene-pack-themes/starport/) |
+| ![居中主菜单和时段选择](docs/creator/day-menu.webp) | ![应用背包保留 Mac 图标，下面是可编辑的快捷位](docs/creator/day-inventory.webp) |
 
-点图在浏览器里试菜单、地图和轮盘。预览用的是示例应用，不会更改你的电脑。
+<img src="docs/creator/rail.png" width="48" align="right" alt="麦灯谷的右侧常用栏">
+
+- 点底部空格添加应用，右键换一个。前八格是快捷位，第九格打开背包。
+- 点任一应用模拟打开，或按 `⌘R` 试右侧常用栏。点顶部箭头回到场景，点底部箭头收起。
+- 点窗口的「切换主题」，也可以按 `⌘]` 和 `⌘[`。换到星港总站，再按 `Esc`、`B` 和 `Tab`，看看同一组操作怎样变成频道、仓库和分区轮盘。
+
+[用自己的包对照试](demo/channel/#在-mac-上试操作) · [看 25 秒的星港演示](demo/channel/screens/preview.mp4) · [在浏览器里逛璃月港](https://phyll1s0.github.io/scene-pack-themes/liyue/) · [两轮 Skill 试做记录](docs/skill-trial.md)
+
+<br clear="right">
 
 ## 安装景匣
 
-[下载 1.10.3 · Apple 芯片版](https://github.com/Phyll1s0/scene-pack/releases/download/v1.10.3/ScenePack-Mac-arm64.zip) · [创作 Skill](https://github.com/Phyll1s0/scene-pack/releases/download/v1.10.3/scene-pack.zip) · [SHA-256 校验值](https://github.com/Phyll1s0/scene-pack/releases/download/v1.10.3/SHA256SUMS) · [版本说明](https://github.com/Phyll1s0/scene-pack/releases/tag/v1.10.3)
+[下载 1.10.3 · Apple 芯片版](https://github.com/Phyll1s0/scene-pack/releases/download/v1.10.3/ScenePack-Mac-arm64.zip) · [1.10.3 配套 Skill](https://github.com/Phyll1s0/scene-pack/releases/download/v1.10.3/scene-pack.zip) · [SHA-256 校验值](https://github.com/Phyll1s0/scene-pack/releases/download/v1.10.3/SHA256SUMS) · [版本说明](https://github.com/Phyll1s0/scene-pack/releases/tag/v1.10.3)
 
 需要 macOS 14 或更新版本。景匣用 `/usr/bin/python3` 读取主题，要求 Python 3.9 或更新版本。如果还没有 Xcode 命令行工具，先运行 `xcode-select --install` 并等安装完成。
 
@@ -66,7 +87,28 @@ bash install.sh
 
 先把一张横向 PNG 命名为 `day.png`，放进空文件夹。在景匣首页点 **做主题**，选中这个文件夹，就能存出第一份 `.scenepack`。以后可以加夜景、热点、图标或视频。只分享一组配色也行。
 
-[素材怎么放](skills/scene-pack/references/guide.md) · [自定义菜单和图鉴](skills/scene-pack/references/worlds.md) · [创作 Skill](skills/scene-pack/) · [投稿到主题馆](https://github.com/Phyll1s0/scene-pack-themes/blob/main/CONTRIBUTING.md)
+### 从一个能点的样例开始
+
+在上面的试用分支目录运行。只想做主题时，不需要安装景匣。
+
+```sh
+tool=skills/scene-pack/scripts/scene.py
+python3 "$tool" init 小屋 --world
+python3 "$tool" make 小屋 小屋.scenepack
+python3 "$tool" inspect 小屋.scenepack
+python3 "$tool" preview 小屋.scenepack 小屋预览 --trial
+open 小屋预览/zones.html
+```
+
+![同一张场景里的物件范围和实际按钮位置，右边可以改动作或坐标](docs/creator/hotspots.webp)
+
+换掉四张底图，在 `zones.html` 拖框选物件。导出 `zones.json` 放回素材目录，用新名字重新打包和出图。要交给朋友试点，可以把预览目录中的 `ScenePack-Trial.zip` 发给对方。里面含主题画面，分享前记得检查素材。
+
+- **只想换背景和可点击物件**，第一行创作命令用 `init 小屋 --world --minimal`，保留 Mac 应用原图标，略去应用配色和装饰图。
+- **想知道两份包差在哪**，运行 `python3 "$tool" inspect 新.scenepack --against 旧.scenepack`。可以看到哪些组件多了、少了，哪些文件内容有变化。
+- **给 Codex 用这版 Skill**，运行 `bash pack/build.sh --skill-only ./skill-out`。解压生成的 `scene-pack.zip`，把完整的 `scene-pack` 文件夹放在 `~/.codex/skills/` 下。已有同名版本时先备份。
+
+[四时段创作和出图](skills/scene-pack/references/first-world.md) · [素材怎么放](skills/scene-pack/references/guide.md) · [自定义菜单和图鉴](skills/scene-pack/references/worlds.md) · [创作 Skill](skills/scene-pack/) · [投稿到主题馆](https://github.com/Phyll1s0/scene-pack-themes/blob/main/CONTRIBUTING.md)
 
 ## 开发
 
