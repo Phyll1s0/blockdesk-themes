@@ -97,6 +97,12 @@ struct Landing:View {
                 Text(art.name).font(.system(size:33,weight:.semibold)).lineLimit(1).minimumScaleFactor(0.52)
             }.shadow(color:.black.opacity(0.36),radius:7)
             Spacer(minLength:5)
+            Button{m.showWorld()}label:{
+                Label("应用图鉴",systemImage:"square.grid.2x2.fill")
+                    .font(.system(size:14,weight:.semibold)).padding(.horizontal,17).frame(height:38)
+                    .background(.ultraThinMaterial,in:Capsule())
+                    .overlay(Capsule().stroke(.white.opacity(0.42)))
+            }.help("从当前桌面进入，按主题陈列和启动本机应用。")
             Button{m.editor=art}label:{
                 Label("编辑桌面",systemImage:"slider.horizontal.3")
                     .font(.system(size:14,weight:.semibold)).padding(.horizontal,17).frame(height:38)

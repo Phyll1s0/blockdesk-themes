@@ -63,7 +63,7 @@ enum DockPiece:Equatable {
         case .cabinet:return "访达"
         case .home:
             return "景匣桌面"
-        case .all:return Skin.current.tape ? "启动台" : "全部应用与设置"
+        case .all:return "应用图鉴"
         case .fold:return "收起工具栏"
         case .unfold:return "展开工具栏"
         }

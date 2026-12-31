@@ -1,0 +1,60 @@
+# 在 Mac 上进入一套主题
+
+从[这个分支的源码安装](../README.md#安装景匣)景匣 1.8。在首页点「应用图鉴」，或在景匣桌面按 ⌃⌥A。先试试内置的[方块原野](../examples/skinpack-v4/Blockwild-Wayfarer-v4.scenepack)。点应用可以直接打开，右键能把它放进下方的快捷栏。换到[纸间花园](../examples/original-worlds/garden/garden-v4.scenepack)，再切回来，原来的八个位置会记住。
+
+## 想换多少，由你选
+
+| 操作 | 结果 |
+| --- | --- |
+| 点主题名、拖入本地包、切换时段 | 在图鉴里试用。桌面和锁屏保持原样 |
+| 点「应用到桌面」 | 切换景匣的桌面、图鉴和随包提供的主题栏。会按本机偏好启动桌面与隐藏系统 Dock。可以勾选下次直接切换 |
+| 在当前图鉴里撤销 | 还原刚才的快速切换。离开图鉴后可以在景匣的记录里撤销 |
+| 点「更多设置」 | 核对整套主题的其他内容。可以单独选应用配色、终端、浏览器、文件和视频。下次在主题库点「启用」可沿用选择 |
+| 在景匣首页点「恢复原貌」 | 停用景匣效果，关闭登录自启和自动展开，保留主题库和编辑 |
+
+自动进入的设置在「自动化与锁屏」。打开「登录后自动启动」，将「自动展开应用图鉴」选为「登录和解锁后」。登录是开始新的用户会话，解锁是回到现有会话。可以分别开启。已有开门短片会先播放，图鉴在下面准备。想停用自动展开，选「仅手动打开」。主题文件不能开启这些开关。
+
+## 两个平台共享什么
+
+[Linux 的试验](https://github.com/Phyll1s0/scene-pack/blob/d5e4747fb26f09deb0ce5618bf9a91668845fe3c/docs/SKINPACK-NEXT.md)可以在独立的 Sway 会话内安排桌面、面板、应用列表和工作区。[实测截图](https://github.com/Phyll1s0/scene-pack/actions/runs/52806412047)来自测试用的合成器。Mac 这边用 AppKit 画景匣的窗口、上沿和 Dock，保留系统菜单。图鉴通过 [NSWorkspace](https://developer.apple.com/documentation/appkit/nsworkspace) 打开本机查到的应用。图标、位置和搜索都留在本机。
+
+两边用同一份 [v4 规范](https://github.com/Phyll1s0/scene-pack/blob/d5e4747fb26f09deb0ce5618bf9a91668845fe3c/docs/skinpack-v4.md)和[校验代码](../pack/skinpack_v4.py)。文件仍叫 `.scenepack`。外层写 `scene.pack/4`，内部放一份 `base.scenepack`、清单与引用的静态 PNG。已有 v1 到 v3 包可直接打开。底包带桌面即可在图鉴中预览。图案可在多个时段复用，无需复制视频。
+
+### 查看 Mac 兼容情况
+
+在景匣的预览页点「v4 兼容情况」，或用 `scenepack plan` 看每项的 `state`。下表说的是 v4 外层。底包里原有的功能可以单独启用。
+
+| 组件 | Mac 1.8 的处理 |
+| --- | --- |
+| `desktop` | 底包有桌面且只声明背景时为 `native`。支持清晨、白天、黄昏、夜晚的本地时间表。指定其他样式时为 `partial` |
+| `launcher`、`app-icons` | `partial`。图鉴读取主题的部分颜色、间距、外形、图案和图标。优先用作者画的图标，未指定时可用本机图标 |
+| `dock`、`panel` | `partial`。景匣读取 Dock 底图和上沿徽记，其他几何与交互取决于底包及本机设置 |
+| `terminal`、`file-manager`、`lock`、`entry` | `preserved`。保留外层声明。终端、访达、锁屏、验证后短片各自走底包的导入流程 |
+| `toolkit`、`window`、`notification`、`control-center`、`boot`、`greeter` | `preserved`。保留作者数据，不更换第三方窗口、系统通知、控制中心、引导和身份验证界面 |
+
+如底包没有桌面，依赖桌面的项目也只保留。作者写了 `required: true` 且本机无法完整实现时，景匣允许预览和收藏，阻止应用。文件在预览后被替换时也会要求重新核对。完整分享和原画短片保留外层。仅配色只导出色板。
+
+[AppKit 外观](https://developer.apple.com/documentation/appkit/nsapplication/appearance)作用于本应用的控件。要改变别的软件内部，需要它提供接口，例如 [VS Code 配色](https://code.visualstudio.com/docs/configure/themes)和 [Chrome 主题](https://developer.chrome.com/docs/extensions/develop/ui/themes)。登录启动走 [Mac 登录项](https://developer.apple.com/documentation/servicemanagement/smappservice)。[FileVault 开机验证](https://support.apple.com/guide/security/volume-encryption-with-filevault-sec4c6dc1b6e/web)仍由系统处理。景匣不保存登录密码。
+
+## 给作者和测试者
+
+[用现有主题做一份四时段包](../skills/scene-pack/references/worlds.md)。以下命令只检查样例和提取预览，最后一条只查看本机的自动展开设置。
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+file=examples/original-worlds/orbit/orbit-v4.scenepack
+scenepack check "$file"
+scenepack world "$file" "$(mktemp -d)"
+scenepack arrival
+```
+
+在装有 Xcode 命令行工具的 Mac 上，从仓库根目录运行下面的测试。原生测试会创建独立的偏好设置和临时应用。它检查应用启动、时段、搜索、快捷栏、切换和撤销，不会把你的当前桌面换成测试主题。
+
+```sh
+out="$(mktemp -d)"
+bash pack/build.sh "$out"
+bash tests/worlds.sh "$out/景匣.app"
+python3 -IB tests/world_native.py "$out/景匣.app"
+python3 -B -m unittest discover -s tests -p 'test_skinpack_v4.py'
+python3 -B -m unittest discover -s tests -p 'scene_world.py'
+```

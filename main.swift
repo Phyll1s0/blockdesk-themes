@@ -10,6 +10,15 @@ func fail(_ text:String)->Never{
     exit(2)
 }
 let mode=args.dropFirst().first ?? ""
+if mode=="--inventory-arrival" {
+    guard (2...3).contains(args.count),geteuid() != 0 else{fail("请使用当前普通账户。")}
+    if args.count==3{
+        guard let value=InventoryArrival(rawValue:args[2]) else{fail("请选择 off、login、unlock 或 both。")}
+        guard value.store() else{fail("未能保存图鉴设置。")}
+    }
+    print(InventoryArrival.current.rawValue)
+    exit(0)
+}
 if ["--gate-state","--gate-off","--gate-on"].contains(mode) {
     guard args.count==2,geteuid() != 0 else{fail("请使用当前普通账户。")}
     let desired = mode=="--gate-on"

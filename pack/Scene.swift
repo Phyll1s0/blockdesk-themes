@@ -38,6 +38,7 @@ struct Plan:Decodable{
     let rows:[Item]
     let format:String?
     let style:AppStyles?
+    let roles:[MacWorldRole]?
 }
 struct Recent:Decodable,Identifiable{let id,name,state:String;let keys:[String];let admin:Bool;let chromeKey,saverKey:String?;let nativeLock:Bool?}
 struct ResultInfo:Decodable{
@@ -84,6 +85,7 @@ func fresh() throws ->URL{
             prefs.set(keys.sorted(),forKey:"SceneAppDefaultsV1");prefs.set(look,forKey:"SceneAppLookV1")
         }
     }
+    var worldWindow:WorldWindow?
     @Published var plan:Plan?
     @Published var active="desktop"
     @Published var frame=0
@@ -401,6 +403,7 @@ func fresh() throws ->URL{
     }
     func apply(){
         guard let p=plan,let file=current,!selected.isEmpty,selected.isSubset(of:ready) else{return}
+        guard p.permits(selected) else{error="有必需的 v4 外观未满足。请查看兼容情况。";return}
         let keys=p.rows.filter{selected.contains($0.key)}.map{$0.key}
         let native=keys.contains("lock") && p.rows.contains{$0.key=="lock" && $0.nativeLock == true}
         let elevated = !native && p.rows.contains{$0.key=="lock" && keys.contains("lock") && $0.status=="ready" && $0.userSaver != true}
@@ -610,7 +613,11 @@ struct Preview:View{
                     Button{m.barEditor=true}label:{Label("调整上下栏图案",systemImage:"photo.on.rectangle.angled")}.buttonStyle(.link)
                 }
                 if let design=row.designFile, row.key=="desktop"{
-                    Button{m.editPreview(design)}label:{Label("编辑这套桌面",systemImage:"slider.horizontal.3")}.buttonStyle(.link)
+                    HStack(spacing:13){
+                        Button{m.showWorld(file:m.current,expected:plan.digest)}label:{Label("进入应用图鉴",systemImage:"square.grid.2x2.fill")}.buttonStyle(.link)
+                        Button{m.editPreview(design)}label:{Label("编辑桌面",systemImage:"slider.horizontal.3")}.buttonStyle(.link)
+                        if let roles=plan.roles{WorldSupport(roles:roles)}
+                    }
                 }
                 if row.userSaver==true && row.folder != nil{
                     Button("打开墙纸设置，选择屏保"){
@@ -709,7 +716,7 @@ struct Content:View{
                             Button{m.apply()}label:{
                                 Text(m.selected.isEmpty ? "请选择组件":"应用所选  ·  \(m.selected.count)").font(.system(size:14,weight:.semibold)).frame(minWidth:133,minHeight:38)
                                 .foregroundStyle(m.selected.isEmpty ? Color.secondary:ink).background(m.selected.isEmpty ? .white.opacity(0.07):accent,in:RoundedRectangle(cornerRadius:11))
-                            }.buttonStyle(.plain).disabled(m.selected.isEmpty)
+                            }.buttonStyle(.plain).disabled(m.selected.isEmpty || !plan.permits(m.selected))
                         }
                     }.padding(.horizontal,26).padding(.top,43).padding(.bottom,24).frame(width:404)
                 }
@@ -764,6 +771,7 @@ struct Content:View{
     func applicationDidFinishLaunching(_ n:Notification){
         let main=NSMenu();let appMenu=NSMenu();let entry=NSMenuItem();entry.submenu=appMenu;main.addItem(entry)
         appMenu.addItem(withTitle:"打开主题包…",action:#selector(openFile),keyEquivalent:"o").target=self
+        appMenu.addItem(withTitle:"应用图鉴",action:#selector(openWorld),keyEquivalent:"i").target=self
         appMenu.addItem(withTitle:"预览潮汐电台",action:#selector(openSample),keyEquivalent:"").target=self
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle:"恢复 Mac 原貌",action:#selector(deactivate),keyEquivalent:"").target=self
@@ -782,7 +790,11 @@ struct Content:View{
         window.setContentSize(NSSize(width:920,height:600))
         window.center();window.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)
         m.refresh()
+        if CommandLine.arguments.contains("--worlds"){
+            DispatchQueue.main.async{self.openWorld()}
+        }
     }
+    @objc func openWorld(){m.showWorld(file:m.plan?.rows.contains(where:{$0.key=="desktop"})==true ? m.current:nil,expected:m.plan?.digest)}
     @objc func openSample(){m.sample()}
     @objc func deactivate(){m.off()}
     @objc func resetThemes(){m.uninstall(themesOnly:true)}
@@ -790,11 +802,11 @@ struct Content:View{
     @objc func openFile(){m.choose()}
     func application(_ application:NSApplication,open urls:[URL]){m.receive(urls);window?.makeKeyAndOrderFront(nil)}
     func windowShouldClose(_ sender:NSWindow)->Bool{
-        if !m.busy.isEmpty { NSSound.beep();return false }
+        if !m.busy.isEmpty || m.worldWindow?.writing==true { NSSound.beep();return false }
         return true
     }
     func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply {
-        m.busy.isEmpty && m.editor==nil && !m.links && !m.barEditor && !m.fileArtEditor && !m.filesEditor && m.stylePage==nil ? .terminateNow:.terminateCancel
+        m.worldWindow?.writing != true && m.busy.isEmpty && m.editor==nil && !m.links && !m.barEditor && !m.fileArtEditor && !m.filesEditor && m.stylePage==nil ? .terminateNow:.terminateCancel
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool{true}
     func applicationWillTerminate(_ n:Notification){m.clearCache();m.discardDraft()}

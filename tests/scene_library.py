@@ -212,6 +212,7 @@ class Pause(unittest.TestCase):
         self.login='enabled'
         self.gate='on'
         self.finder=True
+        self.inventory="both"
         self.wall=False
         def host(*a):
             self.calls.append(a[0])
@@ -223,6 +224,10 @@ class Pause(unittest.TestCase):
             if a==('--login-set','off'):
                 self.login='notRegistered'
                 return self.login
+            if a==('--inventory-arrival',):return self.inventory
+            if a==('--inventory-arrival','off'):
+                self.inventory='off'
+                return self.inventory
             if a==('--gate-state',):return self.gate
             if a==('--gate-off',):
                 self.gate='off'
@@ -230,6 +235,7 @@ class Pause(unittest.TestCase):
             raise AssertionError(a)
         def stop(exe):
             self.finder=False
+        ctx.enter_context(patch.object(lifecycle.desktop,'host_version',return_value=(0,18,0)))
         ctx.enter_context(patch.object(lifecycle.desktop,'call',side_effect=host))
         ctx.enter_context(patch.object(lifecycle.finder,'_live',side_effect=lambda:dict(running=self.finder)))
         self.guard=ctx.enter_context(patch.object(lifecycle.finder,'_managed'))
@@ -275,9 +281,10 @@ class Pause(unittest.TestCase):
         result=lifecycle.off(True)
         self.assertTrue(result['complete'])
         self.assertEqual({row['key'] for row in result['checks'] if row['state']=='pending'},
-                         {'login','gate','desktop','finder'})
+                         {'login','gate','desktop','finder','inventory'})
         self.assertFalse(self.state.exists())
         self.assertEqual((self.host,self.login,self.gate,self.finder),('running','enabled','on',True))
+        self.assertEqual(self.inventory,'both')
         result=lifecycle.off()
         self.assertTrue(result['complete'])
         self.assertEqual((self.host,self.login,self.gate,self.finder),('stopped','notRegistered','off',False))
@@ -285,6 +292,7 @@ class Pause(unittest.TestCase):
         self.assertTrue(all(r['state']=='clear' for r in again['checks']))
         self.assertEqual(self.calls.count('--login-set'),1)
         self.assertEqual(self.calls.count('--gate-off'),1)
+        self.assertEqual(self.inventory,'off')
         self.term.assert_not_called()
 
     def test_newest_first_unchanged_journals_and_report_chrome(self):

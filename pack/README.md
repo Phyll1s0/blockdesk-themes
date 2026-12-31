@@ -1,6 +1,6 @@
 # 景匣 ScenePack
 
-景匣 1.7 可以打开 v1、v2 和 v3 的 `.scenepack`。九个组件各自可选。只放一张图也能打包。制作时按[素材清单](../skills/scene-pack/references/guide.md)命名，导入时先预览，再选择实际要改的部分。
+景匣 1.8 可以打开 v1 到 v4 的 `.scenepack`。九个组件各自可选。只放一张图也能打包。制作时按[素材清单](../skills/scene-pack/references/guide.md)命名，导入时先预览，再选择实际要改的部分。
 
 ## 在 Mac 上试用
 

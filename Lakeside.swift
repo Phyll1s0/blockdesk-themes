@@ -7,6 +7,7 @@ final class LakeWorld:NSView{
     let lakeTargets:[LakePoint]
     var hasNightLight:Bool { lakeTargets.contains { $0.item == .light } }
     let picture:NSImage
+    var timedPicture:NSImage?
     var menuHeight:CGFloat=25{didSet{if oldValue != menuHeight{needsDisplay=true}}}
     var showsTrim=true{didSet{if oldValue != showsTrim{needsDisplay=true}}}
     var backgroundOnly=false
@@ -281,7 +282,7 @@ final class LakeWorld:NSView{
     }
     override func draw(_ dirtyRect:NSRect){
         NSGraphicsContext.current?.imageInterpolation = .high
-        let picture = night ? (skin.nightImage ?? self.picture) : self.picture
+        let picture = timedPicture ?? (night ? (skin.nightImage ?? self.picture) : self.picture)
         let r=plate
         if r.minY>0,let ctx=NSGraphicsContext.current?.cgContext{
             lakeColor(skin.base).setFill();bounds.fill()

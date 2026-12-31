@@ -135,6 +135,7 @@ struct AutomationPanel:View {
     @StateObject private var library=LockLibrary()
     @ViewState private var openGallery=false
     @AppStorage(GateSettings.key) private var gateEnabled=false
+    @AppStorage(InventoryArrival.key) private var inventoryMode=InventoryArrival.off.rawValue
     @ViewState private var gateError:String?
     @ViewState private var previewing=false
     @ViewState private var gateEditor:LockGallery.Clip?
@@ -374,6 +375,22 @@ struct AutomationPanel:View {
                     Divider()
                 }
                 loginRow.disabled(job != nil)
+                Divider()
+                HStack(spacing:12){
+                    Image(systemName:"square.grid.2x2.fill").foregroundStyle(accent).frame(width:25)
+                    VStack(alignment:.leading,spacing:3){
+                        Text("自动展开应用图鉴").font(.system(size:13,weight:.semibold))
+                        let wantsLogin=InventoryArrival(rawValue:inventoryMode)?.loginEnabled==true
+                        Text(wantsLogin && login != .enabled ? "登录时展开需要打开上面的自动启动。" : "验证成功后显示。按 Esc 回到原来的窗口。")
+                            .font(.system(size:12)).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Picker("自动展开应用图鉴",selection:$inventoryMode){
+                        ForEach(InventoryArrival.allCases,id:\.rawValue){ value in
+                            Text(value.title).tag(value.rawValue)
+                        }
+                    }.labelsHidden().frame(width:162)
+                }
                 Divider()
                 row("sparkles","桌面与 Dock","切换主题时自动载入上次的编辑。",motion)
             }.padding(.horizontal,8)

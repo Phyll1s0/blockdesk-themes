@@ -73,6 +73,10 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var savedWallTargets:[String]{prefs.stringArray(forKey:"BackdropDisplays") ?? []}
     private var wallCache:[String:Data]=[:]
     private var cabinet:LakeCabinet?
+    private var inventoryWindow:WorldWindow?
+    private var recipe:WorldRecipe?
+    private var currentMoment:WorldPhase?
+    private var worldTheme:WorldTheme?
     private var clockTimer:Timer?
     private var pointerTimer:Timer?
     private var tick=0
@@ -85,6 +89,10 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let ws=NSWorkspace.shared
     private var quiet:Bool{ws.accessibilityDisplayShouldReduceMotion}
     private var gate=GateLatch()
+    private var inventoryLatch=GateLatch()
+    private var arrivalSequence=0
+    private var inventoryEvent:String?
+    private var preparedApps:[LakeApp]?
     private var loginLaunch=false
     private var sleepReasons=Set<Notification.Name>()
     private var motionEnabled:Bool{LiveDesign.value.appearance.enabled}
@@ -132,7 +140,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         DistributedNotificationCenter.default().addObserver(self,selector:#selector(reportMotion(_:)),name:DesktopMotion.request,object:nil)
         DistributedNotificationCenter.default().addObserver(self,selector:#selector(syncMotion(_:)),name:DesktopMotion.changed,object:nil)
         let pointer=Timer(timeInterval:1.0/30.0,repeats:true){[weak self] _ in
-            guard let s=self,!s.paused else{return}
+            guard let s=self,!s.paused,s.inventoryWindow==nil else{return}
             let pt=NSEvent.mouseLocation,time=ProcessInfo.processInfo.systemUptime
             s.rails.forEach{$0.poll(pt,time)}
             s.focusTrim.update(time,allowed:s.sleepReasons.isEmpty && !s.loggingOut && !s.present)
@@ -152,6 +160,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             NotificationCenter.default.addObserver(self,selector:#selector(motion),name:name,object:nil)
         }
         enableDock = !CommandLine.arguments.contains("--no-system-change") && !prefs.bool(forKey:"PreserveSystemDock")
+        recipe=WorldRecipe.active(for:LiveDesign.base)
         configure()
         if enableDock{hideSystemDock(retry:true)}
         if loginLaunch{
@@ -177,7 +186,8 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc private func changedSkin(_ n:Notification){
         DispatchQueue.main.async{[weak self] in
-            guard let s=self,let next=SkinStore.get(),next.source != Skin.current.source else{return}
+            guard let s=self,let next=SkinStore.get() else{return}
+            if next.source==Skin.current.source && WorldRecipe.active(for:next)?.id==s.recipe?.id{return}
             s.activateSkin(next)
         }
     }
@@ -188,6 +198,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             rails.forEach{$0.hide()};rails.removeAll()
             wallCache.removeAll()
             LiveDesign.select(new);wallpaper=scene
+            recipe=WorldRecipe.active(for:new)
             configure()
             NSLog("Lake theme applied (%@)",new.scene)
         }catch{warn(error.localizedDescription)}
@@ -325,7 +336,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             return noErr
         },1,&event,context,&receiver)
         guard result==noErr else{return}
-        for (i,code) in [kVK_ANSI_L,kVK_ANSI_1,kVK_ANSI_2,kVK_ANSI_3,kVK_ANSI_4,kVK_ANSI_D].enumerated(){
+        for (i,code) in [kVK_ANSI_L,kVK_ANSI_1,kVK_ANSI_2,kVK_ANSI_3,kVK_ANSI_4,kVK_ANSI_D,kVK_ANSI_A].enumerated(){
             var key:EventHotKeyRef?
             let id=EventHotKeyID(signature:0x4C414B45,id:UInt32(i))
             if RegisterEventHotKey(UInt32(code),UInt32(controlKey|optionKey),id,GetApplicationEventTarget(),0,&key)==noErr{keys[i]=key}
@@ -335,6 +346,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         if id==0{toggle();return}
         if paused{return}
         if id==5{fold();return}
+        if id==6{showInventory();return}
         if items.indices.contains(id-1){open(items[id-1])}
     }
     private func makeRail(_ screen:NSScreen)->WorkRail{
@@ -346,12 +358,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             case .cabinet:s.openFolder(FinderPlaces.desktop,on:dock.display)
             case .home:s.toggle()
             case .all:
-                let launchpad=URL(fileURLWithPath:"/System/Applications/Launchpad.app")
-                if Skin.current.tape && FileManager.default.fileExists(atPath:launchpad.path) {
-                    if s.present{s.lower()}
-                    s.rails.forEach{$0.dismiss()}
-                    if !s.ws.open(launchpad){s.openFolder(FinderPlaces.applications)}
-                }else{dock.popup(s.appMenu(),piece:item)}
+                s.showInventory(on:dock.display)
             case .fold,.unfold:s.fold()
             }
         }
@@ -368,9 +375,49 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         rail.shelf.addApp={ [weak self] url in self?.add(url) }
         return rail
     }
+    private func showInventory(on screen:NSScreen?=nil){
+        MainActor.assumeIsolated{presentInventory(on:screen)}
+    }
+    @MainActor private func presentInventory(on screen:NSScreen?,arrival:String?=nil,behindGate:Bool=false){
+        guard !paused,let theme=worldTheme else{return}
+        if let opened=inventoryWindow,opened.isVisible {
+            if arrival==nil{opened.close()}
+            return
+        }
+        cabinet?.close()
+        focusTrim.hide()
+        rails.forEach{$0.dismiss()}
+        let url=Self.importerURL
+        let engine=url.flatMap{Bundle(url:$0)}.flatMap{WorldEngine.bundled($0)}
+        let controller=WorldWindow(theme:theme,engine:engine,catalog:catalog,allowSwitch:canUpdateBackdrop,prepared:arrival==nil ? nil:preparedApps)
+        controller.onClose={ [weak self] in
+            guard let self else{return}
+            self.inventoryWindow=nil
+            self.refresh(true)
+            if self.present{self.mainWindow.makeKeyAndOrderFront(nil)}
+        }
+        if let url {
+            controller.review={ file in
+                let workspace=NSWorkspace.shared
+                if let file {workspace.open([file],withApplicationAt:url,configuration:NSWorkspace.OpenConfiguration(),completionHandler:nil)}
+                else {workspace.openApplication(at:url,configuration:NSWorkspace.OpenConfiguration(),completionHandler:nil)}
+            }
+        }
+        inventoryWindow=controller
+        controller.show(on:screen,behindGate:behindGate)
+        inventoryEvent=arrival ?? "manual"
+        preparedApps=nil
+    }
     private func configure(){
         guard let screen=NSScreen.screens.first else{return}
         let f=screen.frame
+        let base=LiveDesign.value.rendering(LiveDesign.base)
+        let visual=WorldTheme(skin:base,recipe:recipe,scene:wallpaper)
+        worldTheme=visual
+        let dark=canUpdateBackdrop ? SystemAppearance.isDark : (world?.night ?? false)
+        let moment=visual.automaticPhase(systemDark:dark)
+        currentMoment=moment
+        if recipe != nil {Skin.current=visual.rendering(moment)}
         lastFrame=f
         let win=LakeDeskWindow(contentRect:f,styleMask:.borderless,backing:.buffered,defer:false)
         win.title=Skin.current.name;win.backgroundColor=lakeColor(Skin.current.base);win.hasShadow=false
@@ -383,7 +430,8 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         view.showsTrim=showsTrim
         view.previewOnly = !canUpdateBackdrop
         view.localLight=LiveDesign.value.localLight
-        view.tune(LiveDesign.value.appearance.tuning,systemDark:canUpdateBackdrop ? SystemAppearance.isDark : (world?.night ?? false))
+        view.timedPicture=recipe?.image("desktop","background",moment)
+        view.tune(LiveDesign.value.appearance.tuning,systemDark:recipe==nil ? dark:moment.dark)
         view.hit={ [weak self] in self?.use($0) }
         view.context={ [weak self] e,v,k in self?.context(e,v,k) }
         view.clickSky={ [weak self] in
@@ -401,7 +449,11 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         Skin.current.barNight=view.night
         NotificationCenter.default.addObserver(self,selector:#selector(motion),name:NSWindow.didChangeOcclusionStateNotification,object:win)
         if !paused{
-            if present{win.level = .normal;win.makeKeyAndOrderFront(nil)}
+            if present{
+                win.level = .normal
+                if inventoryWindow != nil {win.orderBack(nil)}
+                else{win.makeKeyAndOrderFront(nil)}
+            }
             else{win.orderFrontRegardless()}
         }
         old?.orderOut(nil)
@@ -433,16 +485,40 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         return canUpdateBackdrop && !paused && !loggingOut && !quiet && !conserve && motionEnabled && GateSettings.enabled
     }
     @MainActor private func showLoginArrival(retries:Int){
-        let enabled=allowsArrival && sleepReasons.isEmpty && (try? EntryChoice.read()?.atLogin)==true &&
-            (try? DesktopLogin.read()) == .enabled
+        let movie=allowsArrival && (try? EntryChoice.read()?.atLogin)==true
+        let inventory=allowsInventory && InventoryArrival.current.loginEnabled
+        let enabled=(movie || inventory) && sleepReasons.isEmpty && (try? DesktopLogin.read()) == .enabled
         switch LoginArrival.action(isLogin:loginLaunch,allowed:enabled,session:GateSession.current,retries:retries){
         case .wait:
             DispatchQueue.main.asyncAfter(deadline:.now()+0.2){[weak self] in self?.showLoginArrival(retries:retries-1)}
         case .skip:loginLaunch=false
         case .play:
             loginLaunch=false
-            GatePlayback.shared.play(on:screens)
+            arrive("login",movie:movie,inventory:inventory)
         }
+    }
+    private var allowsInventory:Bool{canUpdateBackdrop && !paused && !loggingOut}
+    @MainActor private func arrive(_ event:String,movie:Bool,inventory:Bool){
+        guard GateSession.current == .desktop,sleepReasons.isEmpty else{return}
+        let token=arrivalSequence
+        var playing=false
+        if movie{
+            // Submit the opaque opening before showing the normal-level
+            // inventory. It becomes interactive when the movie clears.
+            playing=GatePlayback.shared.play(on:screens,prepared:event=="unlock"){[weak self] _ in
+                guard let self,self.arrivalSequence==token else{return}
+                self.inventoryWindow?.gateFinished()
+            }
+        }
+        guard inventory,allowsInventory else{preparedApps=nil;return}
+        let reveal={ [weak self] in
+            guard let self,self.arrivalSequence==token,self.allowsInventory,self.sleepReasons.isEmpty,
+                  GateSession.current == .desktop else{return}
+            let mode=InventoryArrival.current
+            guard event=="login" ? mode.loginEnabled:mode.unlockEnabled else{return}
+            self.presentInventory(on:self.screens.first,arrival:event,behindGate:GatePlayback.shared.playing)
+        }
+        if playing{DispatchQueue.main.async{reveal()}}else{reveal()}
     }
     @objc private func lockChanged(_ note:Notification){
         guard Thread.isMainThread else{
@@ -452,18 +528,36 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         MainActor.assumeIsolated{handleLockEvent(note.name)}
     }
     @MainActor private func handleLockEvent(_ event:Notification.Name){
-        guard event==GateLatch.lock || gate.armed else{return}
+        guard event==GateLatch.lock || gate.armed || inventoryLatch.armed else{return}
         loginLaunch=false
-        let show=gate.observe(event,session:GateSession.current,enabled:allowsArrival)
+        let session=GateSession.current
+        let show=gate.observe(event,session:session,enabled:allowsArrival)
+        let inventory=inventoryLatch.observe(event,session:session,enabled:allowsInventory && InventoryArrival.current.unlockEnabled)
         if event==GateLatch.lock{
+            arrivalSequence+=1
+            inventoryWindow?.close(restore:false)
+            inventoryEvent=nil
             focusTrim.hide()
             GatePlayback.shared.stop()
-            // Warm the pipeline while locked. No window is created here.
+            // No display window is created while locked. Cache only the local
+            // launch list so scanning applications cannot delay the movie.
             if gate.armed{GatePlayback.shared.prepare()}
-        }else if show && sleepReasons.isEmpty{
-            GatePlayback.shared.play(on:screens,prepared:true)
+            preparedApps=inventoryLatch.armed ? catalog.inventory():nil
+        }else if show || inventory{
+            completeUnlock(token:arrivalSequence,movie:show,inventory:inventory,attempts:15)
         }else{
+            preparedApps=nil
             GatePlayback.shared.stop()
+        }
+    }
+    @MainActor private func completeUnlock(token:Int,movie:Bool,inventory:Bool,attempts:Int){
+        guard token==arrivalSequence,GateSession.current == .desktop else{return}
+        if sleepReasons.isEmpty{
+            arrive("unlock",movie:movie && allowsArrival,inventory:inventory)
+        }else if attempts>0{
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.06){[weak self] in
+                self?.completeUnlock(token:token,movie:movie,inventory:inventory,attempts:attempts-1)
+            }
         }
     }
     @objc private func screenActivity(_ note:Notification) {
@@ -506,6 +600,10 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         report.menuBadge=nativeMenu.showsBadge
         report.menuInset=world.map{Double($0.menuHeight)}
         if canUpdateBackdrop && Thread.isMainThread {
+            report.inventoryMode=InventoryArrival.current.rawValue
+            report.inventoryVisible=MainActor.assumeIsolated{inventoryWindow?.isVisible ?? false}
+            report.inventoryEvent=inventoryEvent
+            report.worldPhase=recipe==nil ? nil:currentMoment?.rawValue
             report.unlockGate=GateSettings.enabled
             if report.unlockGate==true{
                 report.gateFrames=MainActor.assumeIsolated{GatePlayback.shared.presentedFrames}
@@ -523,7 +621,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         let previousDesign=LiveDesign.value
         do{try LiveDesign.reload()}catch{NSLog("Scene settings: %@",error.localizedDescription);return}
         let design=LiveDesign.value
-        if design.changesRendering(comparedWith:previousDesign){
+        if design.changesRendering(comparedWith:previousDesign) || (recipe != nil && design.appearance.tuning.look != previousDesign.appearance.tuning.look){
             cabinet?.close();cabinet=nil
             rails.forEach{$0.hide()};rails.removeAll()
             wallCache.removeAll()
@@ -552,7 +650,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.toolTip="点空白处可荡起涟漪。桌面不可见、低电量或开启「减少动态效果」时自动暂停。"
     }
     private func refresh(_ force:Bool=false){
-        guard !paused else{return}
+        guard !paused,inventoryWindow==nil else{return}
         let displays=screens
         let scale=DockScale.current()
         let list=catalog.list()
@@ -564,6 +662,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             var labels:[String:String]=[:]
             for (i,a) in list.prefix(4).enumerated() where keys[i+1] != nil{labels[a.id]=a.title+"   ⌃⌥"+String(i+1)}
             if keys[0] != nil {labels["#home"]=(present ? "返回应用":Skin.current.name)+"   ⌃⌥L"}
+            if keys[6] != nil {labels["#all"]="应用图鉴   ⌃⌥A"}
             if keys[5] != nil {labels["#fold"]="收起 Dock   ⌃⌥D";labels["#unfold"]="展开 Dock   ⌃⌥D"}
             rail.labels=labels
             rail.refresh(list,screen:screen,size:scale.points,active:present,cabinet:cabinet?.window.isVisible==true,force:force,system:scale.followsSystem)
@@ -581,7 +680,13 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func timeChanged(){
         if canUpdateBackdrop && !paused && sleepReasons.isEmpty{focusTrim.reload()}
         guard !paused else{return}
-        if canUpdateBackdrop && world?.tuning.look == .auto { syncAppearance(dark:SystemAppearance.isDark) }
+        if let recipe {
+            if world?.tuning.look == .auto && recipe.phase() != currentMoment {
+                rails.forEach{$0.hide()};rails.removeAll()
+                wallCache.removeAll()
+                configure()
+            }
+        }else if canUpdateBackdrop && world?.tuning.look == .auto { syncAppearance(dark:SystemAppearance.isDark) }
         tick += 1
         syncNative()
         if tick%4==0{refresh()}
@@ -630,6 +735,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
     private func pause(){
+        MainActor.assumeIsolated{inventoryWindow?.close()}
         focusTrim.hide()
         paused=true
         motion()
@@ -676,11 +782,15 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             else{warn("预览模式不会更改系统外观。")}
             return
         }
-        if world.tuning.look != .auto || world.localLight {
+        if recipe != nil || world.tuning.look != .auto || world.localLight {
             var next=world.tuning
             next.look=world.night ? .day:.night
             do {
                 try LiveDesign.update{$0.appearance.tuning=next}
+                if recipe != nil{
+                    rails.forEach{$0.hide()};rails.removeAll()
+                    wallCache.removeAll();configure();return
+                }
                 world.tune(next,systemDark:SystemAppearance.isDark)
                 updateBarLight()
             } catch {warn(error.localizedDescription)}
@@ -707,7 +817,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch item {
         case .folder,.chest,.desktop:openFolder(FinderPlaces.desktop)
         case .downloads:openFolder(FinderPlaces.downloads)
-        case .applications:openFolder(FinderPlaces.applications)
+        case .applications:showInventory()
         case .light:toggleAppearance()
         default:
             guard let id=item.bundleID else{return}
@@ -828,7 +938,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     private func appMenu()->NSMenu{
         let m=NSMenu()
-        pick("浏览应用程序",in:m){ [weak self] in self?.use(.applications)}
+        pick("浏览应用程序文件夹",in:m){ [weak self] in self?.openFolder(FinderPlaces.applications)}
         pick("固定其他应用…",in:m){[weak self] in self?.selectApp()}
         let more=NSMenu()
         for a in items{
@@ -877,6 +987,10 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
                     if let error=error{self?.warn(error.localizedDescription)}
                 }
             }
+        }
+        if !paused{
+            let hint=keys[6] == nil ? "":"     ⌃⌥A"
+            pick("应用图鉴"+hint,in:m){[weak self] in self?.showInventory()}
         }
         m.addItem(skinsMenu())
         addMotionSwitch(m)
@@ -949,10 +1063,11 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         }catch{warn(error.localizedDescription)}
     }
     private func help(){
-        warn("从左到右，前四格可用 ⌃⌥1–4 切换。右键可固定、移除或正常退出运行中的应用，左右拖动可排序。点文件夹或按空格，用访达打开桌面。按住 ⌥ 点文件夹可临时使用主题视图。\n\n其他应用在前台时，指针贴屏幕底边可唤出 Dock，移开自动收起。按 ⌃⌥D 临时显示或收起，⌃⌥L 进出景匣桌面。点 Mac 菜单栏里的景匣徽记或右键桌面即可换主题，桌面上沿的淡纹和菜单栏徽记可以分别关闭。按 Esc 返回之前的应用。暂停或退出会恢复系统程序坞设置。")
+        warn("点 Dock 的图鉴或按 ⌃⌥A 搜索和启动应用。右键加入快捷栏，Esc 返回。\n\n从左到右，前四格可用 ⌃⌥1–4 切换。右键可固定、移除或正常退出运行中的应用，左右拖动可排序。点文件夹或按空格，用访达打开桌面。按住 ⌥ 点文件夹可临时使用主题视图。\n\n其他应用在前台时，指针贴屏幕底边可唤出 Dock，移开自动收起。按 ⌃⌥D 临时显示或收起，⌃⌥L 进出景匣桌面。点 Mac 菜单栏里的景匣徽记或右键桌面即可换主题，桌面上沿的淡纹和菜单栏徽记可以分别关闭。按 Esc 返回之前的应用。暂停或退出会恢复系统程序坞设置。")
     }
     func applicationWillTerminate(_ notification:Notification){
         paused=true;present=false
+        inventoryWindow?.close()
         focusTrim.stop()
         GatePlayback.shared.stop()
         syncDesktopEdge()

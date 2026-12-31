@@ -306,6 +306,32 @@ enum GateSettings {
     }
 }
 
+/// Local policy. A theme, including a required v4 role, cannot opt the user in.
+enum InventoryArrival:String, CaseIterable {
+    case off, login, unlock, both
+    static let key="InventoryArrivalV1"
+    var loginEnabled:Bool{self == .both || self == .login}
+    var unlockEnabled:Bool{self == .both || self == .unlock}
+    var title:String{
+        switch self{
+        case .off:return "仅手动打开"
+        case .login:return "仅登录后"
+        case .unlock:return "仅解锁后"
+        case .both:return "登录和解锁后"
+        }
+    }
+    private static let domain="studio.scenepack.importer" as CFString
+    static var current:Self{
+        _=CFPreferencesAppSynchronize(domain)
+        let raw=CFPreferencesCopyAppValue(key as CFString,domain) as? String
+        return Self(rawValue:raw ?? "") ?? .off
+    }
+    func store()->Bool{
+        CFPreferencesSetAppValue(Self.key as CFString,rawValue as CFString,Self.domain)
+        return CFPreferencesAppSynchronize(Self.domain) && Self.current==self
+    }
+}
+
 enum GateSession {
     case locked,desktop,unknown
     static func state(_ session:[String:Any]?)->Self{

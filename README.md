@@ -1,5 +1,11 @@
 # 景匣 ScenePack
 
+**Mac 1.8 开发分支**　[从源码安装](#安装景匣)后，点首页的「应用图鉴」。下方 1.7 下载包没有图鉴，也不能读取 v4 外层。
+
+把常用应用放进游戏风格的物品格。点图标打开本机软件，右键放进快捷栏。切到另一套主题时，背景、物品格、图标和快捷栏跟着换。先在图鉴里试，再点「应用到桌面」。要一起调整软件内部配色、访达或锁屏，点「更多设置」。
+
+试试 [方块原野](examples/skinpack-v4/Blockwild-Wayfarer-v4.scenepack)、[轨道天文台](examples/original-worlds/orbit/orbit-v4.scenepack)、[纸间花园](examples/original-worlds/garden/garden-v4.scenepack) 和 [黄铜工坊](examples/original-worlds/atelier/atelier-v4.scenepack)。这四个示例随应用安装。[怎样画自己的图鉴](skills/scene-pack/references/worlds.md) · [Linux 和 Mac 各能换到哪一步](docs/mac-worlds.md)
+
 [下载景匣 1.7.0 · Apple 芯片](https://github.com/Phyll1s0/scene-pack/releases/download/v1.7.0/ScenePack-Mac-arm64.zip) · [试用潮汐电台](https://github.com/Phyll1s0/scene-pack/releases/download/v1.7.0/Tidal-Radio.scenepack) · [离线演示](https://github.com/Phyll1s0/scene-pack/releases/download/v1.7.0/Tidal-Radio.html) · [下载创作 Skill](https://github.com/Phyll1s0/scene-pack/releases/download/v1.7.0/scene-pack.zip)
 
 景匣让你在 Mac 上做一套自己的桌面。试试「潮汐电台」。桌面上沿有一条淡淡的电台波形，Dock 里有一座小灯塔，点它就回到桌面。换成水城，波形可以变成桥拱，灯塔可以换成提灯。
@@ -16,13 +22,13 @@
 
 **用下载包**　解压后将 `景匣.app` 拖到「应用程序」。桌面、主题库和编辑器都在这一个应用里。如果 macOS 拦截了下载的应用，可以从源码编译。
 
-**从源码安装**　运行下面四行。最后一行会打开内置主题的预览。
+**从源码安装**　以下命令安装 Mac 1.8 开发版，然后打开应用图鉴。
 
 ```sh
-git clone --depth 1 https://github.com/Phyll1s0/scene-pack.git
+git clone --depth 1 --branch codex/mac-world-inventory https://github.com/Phyll1s0/scene-pack.git
 cd scene-pack
 bash install.sh --with-skill
-~/.local/bin/scenepack demo
+~/.local/bin/scenepack inventory
 ```
 
 - 不用 Codex 时可以省去 `--with-skill`。只看安装位置用 `bash install.sh --dry-run`。请用普通账户安装。
@@ -148,7 +154,7 @@ bash install.sh --with-skill
 
 ## 构建与检查
 
-景匣 1.7 读取 v1、v2 和 v3。包内用 ZIP 存放素材、JSON 清单和校验信息。校验能发现损坏，无法证明作者身份。只打开可信来源的文件。包内不能携带安装命令或可执行脚本。
+景匣 1.8 读取 v1 到 v4。v4 在原底包之外增加分时背景、组件样式和图鉴图案，仍使用 `.scenepack` 后缀。包内用 ZIP 存放素材、JSON 清单和校验信息。校验能发现损坏，无法证明作者身份。只打开可信来源的文件。包内不能携带安装命令或可执行脚本。
 
 ```sh
 bash pack/build.sh .build/importer

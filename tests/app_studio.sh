@@ -42,7 +42,7 @@ sed '/^MainActor.assumeIsolated {/,$d' pack/Scene.swift >"$scratch/main.swift"
 cat tests/app_studio.swift >>"$scratch/main.swift"
 swiftc -j 5 -target "$(uname -m)-apple-macosx14.0" -swift-version 5 "$scratch/main.swift" \
     pack/{ShareMedia,CreatorUI,Landing,AppStudio,extract,ThemeLibrary,Tuning,Movie,Automation,LockGallery,GateEditor}.swift \
-    pack/Studio*.swift pack/adapters/MarkArt.swift {DesktopMotion,DesktopLogin,UnlockGate,GateClip,SceneDesign,Skin,DockDrawing,OrbitRail,TapeRail,HeaderArt}.swift \
+    pack/Studio*.swift pack/adapters/MarkArt.swift World*.swift {AppCatalog,DesktopMotion,DesktopLogin,UnlockGate,GateClip,SceneDesign,Skin,DockDrawing,OrbitRail,TapeRail,HeaderArt}.swift \
     pack/Chrome*.swift -o "$copy/Contents/MacOS/Scene"
 codesign --force --sign - --timestamp=none --identifier "$domain" "$copy"
 export HOME="$scratch/home" CFFIXED_USER_HOME="$scratch/home" SCENEPACK_STUDIO_DOMAIN="$domain"
@@ -51,7 +51,7 @@ export HOME="$scratch/home" CFFIXED_USER_HOME="$scratch/home" SCENEPACK_STUDIO_D
 echo 'PASS · desktop settings were written to a disposable test domain'
 helper="$copy/Contents/Helpers/SceneDesktop.app/Contents"
 # Only versions which declare the new command dispatcher may be probed.
-if [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$helper/Info.plist")" = 0.17.0 ]]; then
+if [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$helper/Info.plist")" =~ ^0\.(17|18)\.0$ ]]; then
     for flag in --future-query --verify --icons; do
         if "$helper/MacOS/Workshop" "$flag" >"$scratch/stdout" 2>"$scratch/stderr"; then
             echo "Unexpected success for $flag" >&2;exit 1

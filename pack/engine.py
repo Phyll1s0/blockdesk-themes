@@ -1,6 +1,7 @@
 """Local-only transaction log. Each adapter operates on a single validated role."""
 import time, base64, contextlib, datetime, hashlib, json, os, re, secrets, shutil, sys
 from pathlib import Path
+import worldpack
 from archive import VIDEO_KEYS,member,FILES,FINDER_DARK,NAMES,dump,need,skin
 from adapters import items,bars,entry,aerial, apps, appfiles, chrome, desktop, finder, lock, saver, terminal
 MODULES=dict(items=items,bars=bars,entry=entry,apps=apps,desktop=desktop,finder=finder,terminal=terminal,chrome=chrome,
@@ -14,6 +15,10 @@ def save(path,data):
     os.replace(tmp,path)
 def arguments(k,m,root):
     path=root/member(m['components'],k)
+    if k=='desktop' and worldpack.WORLD in m:
+        recipe=root/worldpack.RECIPE
+        if not recipe.exists():worldpack.stage(m,root)
+        return (path,recipe)
     return (path,m['components'][k]) if k in ('chrome','terminal','entry') else (path,)
 def selected(m,only):
     need(only and set(only)<=set(m['components']) and len(only)==len(set(only)),'选择中有重复项或包内没有的组件')
@@ -102,7 +107,15 @@ def plan(m,root,keys,thumbs=None,*,scope=None,native=False,targets=None,look="da
                     with night.open('xb') as f:f.write(base64.b64decode(obj['nightPng'],validate=True))
                     row['gallery']=[str(p),str(night)]
         rows.append(row)
-    return dict(format=m.get('format','scene.pack/1'),name=m['name'],version=m['version'],id=m['id'],author=m.get('author',''),license=m.get('license',''),digest=fingerprint(m),rows=rows)
+    info=worldpack.public(m)
+    plan=dict(format=info.get('format','scene.pack/1'),name=info['name'],version=info['version'],id=info['id'],author=info.get('author',''),license=info.get('license',''),digest=fingerprint(m),rows=rows)
+    if worldpack.WORLD in m:
+        plan['roles']=worldpack.support(m)
+        if thumbs and 'desktop' in keys:
+            src=root/worldpack.RECIPE
+            if not src.exists():worldpack.stage(m,root)
+            with src.open('rb') as f,(thumbs/worldpack.RECIPE).open('xb') as out:shutil.copyfileobj(f,out)
+    return plan
 @contextlib.contextmanager
 def exclusive():
     import fcntl
@@ -184,7 +197,11 @@ def undo(token):
         restored=[key for step in r['steps'] if step['key']=='apps'
                   for key in step.get('receipt',{}).get('changes',{})]
         return dict(message=' '.join(notes) or '无需撤销',transaction=token,restoredTargets=restored)
-def apply(m,root,keys,expected=None,*,scope=None,expected_desktop=None,native=False,remember=None,replace=False,snapshot=None,targets=None,look="dark"):
+def apply(m,root,keys,expected=None,*,scope=None,expected_desktop=None,native=False,remember=None,replace=False,snapshot=None,targets=None,look="dark",quick=False):
+    if quick:
+        need(expected and remember and not replace and 'desktop' in keys and set(keys)<={'desktop','bars'},
+             '图鉴只能切换已预览的景匣桌面和主题栏。')
+    worldpack.can_apply(m,keys)
     if expected:need(expected==fingerprint(m),'预览后主题包已改变，请重新打开。')
     need(not scope or 'items' in keys,'请同时选择文件外观。')
     if 'apps' in keys:
@@ -209,7 +226,7 @@ def apply(m,root,keys,expected=None,*,scope=None,expected_desktop=None,native=Fa
         if 'lock' in want and not native and MODULES['lock'] is not saver:
             need(sys.stdin.isatty(),'需要在本机终端确认锁屏缓存授权。')
         if remember:key=library.keep(remember,m,root)
-        clips=[(m['name'],root/member(m['components'],'lock'))] if native and 'lock' in want else None
+        clips=[(worldpack.public(m)['name'],root/member(m['components'],'lock'))] if native and 'lock' in want else None
         result=(_transaction(m,root,want,clips,scope=scope,bar_target=bar_target,targets=targets,look=look) if want else
                 dict(message='所选组件已就位，没有写入或申请权限。',changed=[],rows=rows))
         # Never stop the previous theme before the new, complete selection
@@ -228,7 +245,7 @@ def apply(m,root,keys,expected=None,*,scope=None,expected_desktop=None,native=Fa
         if remember:
             try:
                 # A file list never becomes a standing authorization.
-                if set(keys)-{'items'}:library.remember(key,[k for k in keys if k!='items'],replace,native,targets,look)
+                if set(keys)-{'items'} and not (quick and library.card(key)['selected']):library.remember(key,[k for k in keys if k!='items'],replace,native,targets,look)
                 result['saved']=key
             except Exception as e:
                 issues.append('选择未记住，请重新预览。'+str(e))
@@ -236,13 +253,13 @@ def apply(m,root,keys,expected=None,*,scope=None,expected_desktop=None,native=Fa
             folder=next((r.get('folder') for r in rows if r['key']=='chrome'),None)
             folders=result.get('folders') or ([folder] if folder else [])
             if folders and re.fullmatch('[a-f0-9]{20}',Path(folders[0]).name):
-                result.update(chromeKey=Path(folders[0]).name,name=m['name'])
+                result.update(chromeKey=Path(folders[0]).name,name=worldpack.public(m)['name'])
         if targets:
             result['targets']=targets
         if replace or remember:
             result['complete']=not issues
             result['problems']=issues
-            result['message']='已应用「'+m['name']+'」的'+'、'.join(r['name'] for r in rows)+'。'
+            result['message']='已应用「'+worldpack.public(m)['name']+'」的'+'、'.join(r['name'] for r in rows)+'。'
             if result.get('cleared'):
                 result['message']+='已还原'+'、'.join(result['cleared'])+'。'
             transition=next((r for r in rows if r['key']=='entry'),{})
@@ -284,7 +301,7 @@ def select_wallpaper(identifier):
 def _transaction(m,root,want,clips,picked=0,*,scope=None,bar_target=None,targets=None,look="dark"):
     token=datetime.datetime.now().strftime('%Y%m%d-%H%M%S-')+secrets.token_hex(5)
     directory=HISTORY/token;directory.mkdir(mode=0o700)
-    record=dict(created_ns=time.time_ns(),state='applying',name=m['name'],pack=m['id'],digest=fingerprint(m),steps=[])
+    record=dict(created_ns=time.time_ns(),state='applying',name=worldpack.public(m)['name'],pack=worldpack.public(m)['id'],digest=fingerprint(m),steps=[])
     save(directory/'receipt.json',record)
     try:
         for k in want:
@@ -297,6 +314,8 @@ def _transaction(m,root,want,clips,picked=0,*,scope=None,bar_target=None,targets
                 r=apps.apply(root/FILES[k],targets,look,folder)
             elif k=='items':
                 r=items.apply(root/FILES[k],scope,folder)
+            elif k=='desktop' and worldpack.WORLD in m:
+                r=MODULES[k].apply(root/FILES[k],folder,world=root/worldpack.RECIPE)
             elif k=='bars':
                 r=bars.apply(root/FILES[k],folder,target=bar_target)
             elif k=='lock' and clips:

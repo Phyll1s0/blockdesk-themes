@@ -24,6 +24,14 @@ func testGate()throws{
         precondition(!latch.observe(L.unlock,session:.desktop,enabled:end))
         precondition(!latch.armed)
     }
+    for mode in InventoryArrival.allCases{
+        var inv = GateLatch()
+        precondition(mode.loginEnabled == (mode == .both || mode == .login))
+        precondition(!inv.observe(L.unlock,session:.desktop,enabled:mode.unlockEnabled))
+        precondition(!inv.observe(L.lock,session:.locked,enabled:mode.unlockEnabled))
+        precondition(inv.observe(L.unlock,session:.desktop,enabled:mode.unlockEnabled) == (mode == .both || mode == .unlock))
+        precondition(!inv.observe(L.unlock,session:.desktop,enabled:mode.unlockEnabled))
+    }
     let key=UUID().uuidString
     func index(_ id:String,_ kind:String)throws->[String:Any]{
         let config=try PropertyListSerialization.data(fromPropertyList:["assetID":id],format:.binary,options:0)

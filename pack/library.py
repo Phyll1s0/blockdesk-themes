@@ -17,13 +17,15 @@ import engine
 import palette
 import uninstall
 from adapters import appfiles
-from archive import FILES, MIB, NAMES, digest, need, read
+from archive import FILES, MIB, NAMES, digest, need
+import worldpack
+from worldpack import read
 
 KEY = re.compile('[a-f0-9]{64}')
 PACK = 'theme.scenepack'
 META = 'card.json'
 COVER = 'cover.png'
-LIMIT = 850*MIB
+LIMIT = worldpack.v4.LIMIT_ARCHIVE
 ERROR = '主题库里的副本有变化，已保留文件。请重新打开原主题包。'
 
 
@@ -52,7 +54,7 @@ def card(key):
     _private(folder,True)
     stored=uninstall._read(folder/META)
     m=stored['manifest']
-    archive.inventory(m)
+    worldpack.validate_card(m)
     need(engine.fingerprint(m)==key and type(stored['updated']) is int,ERROR)
     items=stored['selected']
     need(isinstance(items,list) and (not items or engine.selected(m,items)==items), ERROR)
@@ -72,11 +74,12 @@ def card(key):
     swatches=stored.get('swatches',[])
     need(isinstance(swatches,list) and len(swatches) in (0,5) and
          all(isinstance(x,str) and re.fullmatch(r'#[0-9a-fA-F]{6}',x) for x in swatches),ERROR)
-    return dict(key=key,targets=targets,look=look,name=m['name'],version=m['version'],author=m.get('author',''),
+    info=worldpack.public(m)
+    return dict(key=key,targets=targets,look=look,name=info['name'],version=info['version'],author=info.get('author',''),
                 swatches=swatches,videoSeconds=stored.get('videoSeconds') if type(stored.get('videoSeconds')) in (float,int) and 0<stored.get('videoSeconds')<=600 else None,
                 components=[k for k in NAMES if k in m['components']],selected=items,
                 replace=stored['replace'],native=stored['native'],updated=stored['updated'],
-                size=size,hasCover=bool(cover),desktopID=m['files'].get(FILES['desktop'],{}).get('sha256'))
+                size=size,hasCover=bool(cover),worldID=worldpack.identity(m),desktopID=m['files'].get(FILES['desktop'],{}).get('sha256'))
 
 
 def listing():

@@ -18,6 +18,7 @@ final class LakeCatalog {
         "com.todesk.business.client":"ToDesk 企业主控", "com.tencent.WeWorkMac":"企业微信",
         "com.microsoft.VSCode":"VS Code", "com.apple.finder":"访达", "com.tencent.xinWeChat":"微信",
         "com.apple.Terminal":"终端", "com.apple.Notes":"备忘录", "com.apple.mail":"邮件",
+        "com.apple.Music":"音乐", "com.apple.Photos":"照片", "com.apple.Preview":"预览",
         "com.apple.reminders":"提醒事项", "com.apple.freeform":"无边记",
         "com.apple.systempreferences":"系统设置", "com.apple.ScreenContinuity":"iPhone 镜像"
     ]
@@ -116,6 +117,43 @@ final class LakeCatalog {
                                   pinned: false, active: id == front))
         }
         return result
+    }
+
+    /// Build a shallow local inventory. Never scan arbitrary user folders or
+    /// accept a launch target from an imported theme. Moved, running and
+    /// pinned apps can supplement the standard Applications folders.
+    func inventory() -> [LakeApp] {
+        let live = list()
+        var result = [String:LakeApp]()
+        let fs = FileManager.default
+        func include(_ url: URL) {
+            guard let item = identify(url), result[item.id] == nil else { return }
+            let state = live.first { $0.id == item.id }
+            result[item.id] = LakeApp(id:item.id,title:item.title,url:item.url,
+                                     isRunning:state?.isRunning ?? false,pinned:state?.pinned ?? false,
+                                     active:state?.active ?? false)
+        }
+        func browse(_ dir: URL, nested: Bool) {
+            let keys: [URLResourceKey] = [.isDirectoryKey,.isPackageKey,.isSymbolicLinkKey]
+            guard let files = try? fs.contentsOfDirectory(at:dir, includingPropertiesForKeys:keys,
+                                                          options:.skipsHiddenFiles) else { return }
+            for file in files {
+                if file.pathExtension.lowercased() == "app" { include(file); continue }
+                guard !nested, let attrs = try? file.resourceValues(forKeys:Set(keys)),
+                      attrs.isDirectory == true, attrs.isPackage != true,
+                      attrs.isSymbolicLink != true else { continue }
+                browse(file,nested:true)
+            }
+        }
+        for app in live { include(app.url) }
+        for dir in [URL(fileURLWithPath:"/Applications"),URL(fileURLWithPath:"/System/Applications"),
+                    fs.homeDirectoryForCurrentUser.appendingPathComponent("Applications")] {
+            browse(dir,nested:false)
+        }
+        for id in ["com.apple.finder","com.apple.Safari","com.openai.codex"] {
+            if result[id] == nil, let url=workspace.urlForApplication(withBundleIdentifier:id) { include(url) }
+        }
+        return Array(result.values)
     }
 
     private func save() {

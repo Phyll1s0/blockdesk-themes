@@ -1,0 +1,144 @@
+import AppKit
+
+// Offscreen native UI tests. The inventory launch callback is a recorder.
+// All preferences and rendered output are kept in an isolated test folder.
+@main struct WorldRender {
+    @MainActor static func main() throws {
+        let arguments=CommandLine.arguments
+        let root=URL(fileURLWithPath:arguments[1])
+        let out=URL(fileURLWithPath:arguments[2])
+        let app=NSApplication.shared
+        app.setActivationPolicy(.prohibited)
+        let key="studio.scenepack.tests."+UUID().uuidString
+        let defaults=UserDefaults(suiteName:key)!
+        defer{defaults.removePersistentDomain(forName:key)}
+        let inventory=WorldInventory(defaults:defaults)
+        let list=LakeCatalog(defaults:defaults).inventory()
+        precondition(Set(list.map(\.id)).count == list.count && !list.isEmpty)
+        print("Installed apps",list.count)
+        let window=NSWindow(contentRect:NSRect(origin:.zero,size:WorldCanvas.artboard),
+                            styleMask:.borderless,backing:.buffered,defer:false)
+        window.isReleasedWhenClosed=false
+        let files=try FileManager.default.contentsOfDirectory(at:root,includingPropertiesForKeys:nil)
+            .filter {FileManager.default.fileExists(atPath:$0.appendingPathComponent("verified.blockskin").path)}
+        for folder in files.sorted(by:{$0.path < $1.path}) {
+            let theme=try WorldTheme.read(folder,file:folder)
+            inventory.update(list,theme:theme.id)
+            let canvas=WorldCanvas(theme:theme,inventory:inventory,systemDark:true)
+            window.contentView=canvas
+            canvas.canApply=true
+            canvas.canReview=true
+            var launch=""
+            canvas.onOpen={ app in launch=app.id }
+            for phase in theme.phases {
+                canvas.setLight(phase)
+                if let recipe=theme.recipe {
+                    let time=recipe.phases[phase.rawValue]!.start.split(separator:":").map{Int($0)!}
+                    precondition(recipe.phase(at:time[0]*60+time[1]) == phase)
+                }
+                for (key,r) in canvas.liveControls {
+                    precondition(canvas.bounds.contains(r),"out of bounds: \(key)")
+                    for (other,s) in canvas.liveControls where key != other {
+                        precondition(!r.intersects(s),"overlap \(key) vs \(other)")
+                    }
+                }
+                if !arguments.contains("--skip-images"){
+                    canvas.layoutSubtreeIfNeeded()
+                    guard let image=canvas.bitmapImageRepForCachingDisplay(in:canvas.bounds) else {fatalError("capture")}
+                    canvas.cacheDisplay(in:canvas.bounds,to:image)
+                    try image.representation(using:.png,properties:[:])!.write(
+                        to:out.appendingPathComponent(folder.lastPathComponent+"-"+phase.rawValue+".png"))
+                }
+            }
+            let pos=canvas.rect(canvas.position(.app(0)))
+            guard let button=canvas.subviews.first(where:{$0 is NSButton && $0.frame==pos}) as? NSButton else{
+                fatalError("missing accessibility button")
+            }
+            button.performClick(nil)
+            precondition(launch==inventory.selectedID)
+            for dims in [NSSize(width:960,height:560),NSSize(width:1728,height:1080),NSSize(width:1920,height:950)]{
+                window.setContentSize(dims)
+                canvas.layoutSubtreeIfNeeded()
+                for (key,r) in canvas.liveControls {
+                    precondition(canvas.bounds.contains(canvas.rect(r)),"resize \(key)")
+                }
+            }
+            window.setContentSize(WorldCanvas.artboard)
+            inventory.find("not-a-local-app-789890")
+            precondition(inventory.matches.isEmpty && inventory.pages == 1)
+            canvas.sync()
+            precondition(canvas.liveControls[.launch]==nil)
+            inventory.find("finder")
+            precondition(inventory.matches.contains{$0.id == "com.apple.finder"})
+            inventory.find("访达")
+            precondition(inventory.matches.contains{$0.id == "com.apple.finder"})
+            inventory.find("")
+            let before=inventory.favoritesIDs
+            let first=inventory.selected!
+            canvas.choose(.star)
+            let after=inventory.favoritesIDs
+            precondition(before != after)
+            inventory.update(list,theme:theme.id)
+            precondition(inventory.favoritesIDs == after)
+            inventory.update(list,theme:"other")
+            precondition(inventory.favoritesIDs == before)
+            inventory.update(list,theme:theme.id)
+            precondition(inventory.favoritesIDs == after)
+            precondition(inventory.toggle(first))
+            inventory.go(inventory.pages-1)
+            precondition(inventory.visible.count>0 && inventory.selected == inventory.visible.first)
+            canvas.choose(.group(.live))
+            precondition(inventory.matches.allSatisfy{$0.isRunning})
+            canvas.choose(.group(.favorite))
+            precondition(inventory.matches == inventory.favorites)
+            print("PASS",folder.lastPathComponent,theme.phases.count,"phase(s)")
+        }
+        precondition(!files.isEmpty)
+        if let path=ProcessInfo.processInfo.environment["SCENEPACK_WORLD_ENGINE"] {
+            let engine=WorldEngine(resources:URL(fileURLWithPath:path))
+            precondition(engine.examples.count==4)
+            for example in engine.examples{
+                let theme=try engine.load(example)
+                precondition(theme.recipe != nil && theme.supported && theme.digest?.count==64)
+            }
+            let theme=try engine.load(engine.examples[0])
+            let browser=WorldWindow(theme:theme,engine:engine,defaults:defaults,allowSwitch:false)
+            precondition(browser.canvas.theme.name==engine.examples[0].name)
+            browser.canvas.choose(.nextWorld)
+            let limit=Date().addingTimeInterval(10)
+            while !browser.canvas.busy.isEmpty && Date()<limit {
+                RunLoop.current.run(until:Date().addingTimeInterval(0.025))
+            }
+            precondition(browser.canvas.theme.name==engine.examples[1].name)
+            browser.canvas.choose(.previousWorld)
+            precondition(browser.canvas.theme.name==engine.examples[0].name)
+            precondition(!browser.canvas.canApply && !browser.isVisible)
+            print("PASS · built-in packages in the installed bridge and real next / previous buttons")
+            if let probe=ProcessInfo.processInfo.environment["SCENEPACK_OPEN_PROBE"]{
+                let path=URL(fileURLWithPath:probe)
+                precondition(path.pathExtension=="app" && path.lastPathComponent=="SceneAppTest.app")
+                let catalog=LakeCatalog(defaults:defaults)
+                try catalog.add(path)
+                let tester=WorldWindow(theme:theme,engine:nil,catalog:catalog,defaults:defaults,allowSwitch:false)
+                tester.canvas.inventory.find("SceneAppTest")
+                tester.canvas.sync()
+                guard tester.canvas.inventory.matches.count==1,let chosen=tester.canvas.inventory.selected,
+                      chosen.url.resolvingSymlinksInPath().path==path.resolvingSymlinksInPath().path,
+                      chosen.id==Bundle(url:path)?.bundleIdentifier else{
+                    throw Skin.Invalid("未识别测试应用。候选数 \(tester.canvas.inventory.matches.count) , 路径 \(tester.canvas.inventory.selected?.url.path ?? "none") / \(path.path)")
+                }
+                let location=tester.canvas.rect(tester.canvas.position(.app(0)))
+                let cell=tester.canvas.subviews.first{$0 is NSButton && $0.frame==location} as! NSButton
+                cell.performClick(nil)
+                let marker=path.deletingLastPathComponent().appendingPathComponent("opened")
+                let deadline=Date().addingTimeInterval(8)
+                while !FileManager.default.fileExists(atPath:marker.path) && Date()<deadline {
+                    RunLoop.current.run(until:Date().addingTimeInterval(0.03))
+                }
+                let value=try String(contentsOf:marker,encoding:.utf8)
+                precondition(value=="ok")
+                print("PASS · native button opened a disposable app through NSWorkspace")
+            }
+        }
+    }
+}

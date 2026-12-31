@@ -1,0 +1,176 @@
+"""Cross-platform envelope and read-only inventory boundary on macOS."""
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'pack'))
+import archive, engine, pack, worldpack, library, distribute
+import skinpack_v4 as v4
+
+BLOCK = ROOT/'examples/skinpack-v4/Blockwild-Wayfarer-v4.scenepack'
+ORBIT = ROOT/'examples/original-worlds/orbit/orbit-v4.scenepack'
+BASE = ROOT/'linux/demo/Blockwild-Wayfarer.scenepack'
+
+
+class MacWorld(unittest.TestCase):
+    def setUp(self):
+        folder=tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.tmp=Path(folder.name).resolve()
+        state=self.tmp/'Library/Application Support/Blockdesk Workshop/Packs'
+        for p in [patch.dict(os.environ,HOME=str(self.tmp)),patch.multiple(engine,STATE=state,HISTORY=state/'transactions'),
+                  patch('subprocess.Popen',side_effect=AssertionError('no native probes in these tests')),
+                  patch.object(library,'_cover',return_value=None)]:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def cli(self,*args):
+        with patch.object(sys,'argv',['pack.py',*map(str,args)]):
+            return pack.run(pack.args())
+
+    def load(self,path,folder):
+        target=self.tmp/folder
+        target.mkdir()
+        return worldpack.read(path,target)
+
+    def edit_outer(self,src,output,mutate):
+        with zipfile.ZipFile(src) as z,zipfile.ZipFile(output,'x') as out:
+            for item in z.namelist():
+                data=z.read(item)
+                if item=='manifest.json':
+                    row=archive.parse(data)
+                    mutate(row)
+                    data=archive.dump(row)
+                out.writestr(item,data)
+
+    def test_open_preview_every_sample_without_install(self):
+        examples=[BLOCK,*ROOT.glob('examples/original-worlds/*/*-v4.scenepack')]
+        self.assertEqual(len(examples),4)
+        for i,file in enumerate(examples):
+            out=self.tmp/str(i)
+            out.mkdir()
+            result=self.cli('world',file,out)
+            self.assertIn(len(result['roles']),(13,15))
+            self.assertEqual(result['components'],['desktop','bars'])
+            self.assertFalse(any(r['blocked'] for r in result['roles']))
+            recipe=json.loads((out/worldpack.RECIPE).read_bytes())
+            self.assertEqual(recipe['desktopID'],archive.digest(out/'verified.blockskin'))
+            self.assertEqual(set(recipe['phases']),set(v4.PHASES))
+            for name in recipe['images']:
+                self.assertTrue(v4.ASSET_PATH.fullmatch(name))
+            self.assertFalse(any(p.suffix in ('.mov','.mp4','.scenepack') for p in out.iterdir()))
+            self.assertNotIn('/Users/',json.dumps(recipe))
+        self.assertFalse(engine.STATE.exists())
+        self.assertFalse(library.root().exists())
+
+    def test_exact_round_trip_and_color_projection(self):
+        raw=self.tmp/'project'
+        self.cli('unpack',ORBIT,raw)
+        self.assertFalse((raw/worldpack.OUTER).exists())
+        copy=self.tmp/'copy.scenepack'
+        self.cli('build',raw,copy)
+        self.assertEqual(copy.read_bytes(),ORBIT.read_bytes())
+        before=self.load(ORBIT,'before')
+        colors=self.tmp/'colors.scenepack'
+        result=distribute.write_copy(ORBIT,colors,mode='colors',expected=engine.fingerprint(before))
+        self.assertEqual(result['format'],archive.FMT2)
+        self.assertEqual(zipfile.ZipFile(colors).namelist().count('base.scenepack'),0)
+        self.assertEqual(set(self.load(colors,'colors')['components']),{'apps'})
+
+    def test_full_copy_keeps_roles_and_assets(self):
+        for mode in ['full','lite','clip']:
+            file=self.tmp/(mode+'.scenepack')
+            result=distribute.write_copy(BLOCK,file,mode=mode)
+            self.assertEqual(result['format'],v4.FMT)
+            data=self.load(file,mode)
+            self.assertEqual(result['digest'],engine.fingerprint(data))
+            orig=v4.validate(BLOCK)
+            self.assertEqual(worldpack.public(data)['components'],orig['components'])
+            with zipfile.ZipFile(file) as new,zipfile.ZipFile(BLOCK) as old:
+                for slot in orig['files']:
+                    if slot!=v4.BASE:self.assertEqual(new.read(slot),old.read(slot))
+
+    def test_same_base_distinct_world_digest(self):
+        initial=self.load(BLOCK,'original')
+        alt=self.tmp/'second.scenepack'
+        self.edit_outer(BLOCK,alt,lambda d:d['components']['launcher']['style'].update(spacing=18))
+        second=self.load(alt,'alternate')
+        self.assertEqual(worldpack.base(initial),worldpack.base(second))
+        self.assertNotEqual(engine.fingerprint(initial),engine.fingerprint(second))
+        self.assertNotEqual(worldpack.identity(initial),worldpack.identity(second))
+        self.assertRaises(ValueError,self.cli,'use-world',alt,'--expect',engine.fingerprint(initial))
+        self.assertFalse(engine.STATE.exists())
+        self.assertFalse(library.root().exists())
+
+    def test_required_boot_is_visible_but_blocks_every_write(self):
+        item=self.tmp/'mandatory.scenepack'
+        self.edit_outer(BLOCK,item,lambda d:d['components']['boot'].update(required=True))
+        row=self.load(item,'check')
+        self.assertEqual([r['key'] for r in worldpack.support(row) if r['blocked']],['boot'])
+        with self.assertRaisesRegex(ValueError,'boot'):
+            self.cli('use-world',item,'--expect',engine.fingerprint(row))
+        with self.assertRaisesRegex(ValueError,'boot'):
+            self.cli('apply',item,'--only','terminal')
+        self.assertFalse(engine.STATE.exists())
+        saved=library.add(item)
+        self.assertEqual(library.card(saved['key'])['selected'],[])
+        self.assertEqual((library.path(saved['key'])/library.PACK).read_bytes(),item.read_bytes())
+
+    def test_legacy_keeps_unchanged_identity(self):
+        data=self.load(BASE,'base')
+        self.assertEqual(worldpack.identity(data),data['files'][archive.FILES['desktop']]['sha256'])
+        self.assertFalse(worldpack.support(data))
+        out=self.tmp/'manual'
+        out.mkdir()
+        result=self.cli('world',BASE,out)
+        self.assertEqual(engine.fingerprint(data),result['digest'])
+        self.assertFalse((out/'World.json').exists())
+        self.assertFalse(engine.STATE.exists())
+
+    def test_no_downgrade_of_damaged_or_nested_world(self):
+        bad=self.tmp/'tainted.scenepack'
+        self.edit_outer(BLOCK,bad,lambda d:d['files'][v4.BASE].update(sha256='0'*64))
+        self.assertRaises(ValueError,self.load,bad,'bad')
+        self.assertEqual(list((self.tmp/'bad').iterdir()),[])
+        def nested(d):
+            d['files'][v4.BASE]=dict(bytes=BLOCK.stat().st_size,sha256=archive.digest(BLOCK))
+        other=self.tmp/'nested.scenepack'
+        self.edit_outer(BLOCK,other,nested)
+        final=self.tmp/'invalid.scenepack'
+        with zipfile.ZipFile(other) as src,zipfile.ZipFile(final,'x') as dest:
+            for name in src.namelist():
+                dest.writestr(name,BLOCK.read_bytes() if name==v4.BASE else src.read(name))
+        self.assertRaises(ValueError,self.load,final,'nested')
+
+    def test_quick_apply_scope_and_existing_choices(self):
+        row=self.load(BLOCK,'base')
+        key=engine.fingerprint(row)
+        library.add(BLOCK)
+        library.remember(key,['desktop','terminal'],False,False)
+        def check_plan(m,root,keys,*args,**kwargs):
+            self.assertEqual(keys,['desktop','bars'])
+            return dict(rows=[dict(name=k,key=k,status='same') for k in keys])
+        with patch.object(engine,'plan',side_effect=check_plan):
+            response=self.cli('use-world',BLOCK,'--expect',key)
+            self.assertEqual(response['changed'],[])
+            self.assertEqual(library.card(key)['selected'],['desktop','terminal'])
+        self.assertRaises(ValueError,engine.apply,row,self.tmp/'base',['desktop','terminal'],key,remember=BLOCK,quick=True)
+
+    def test_missing_or_reused_preview_out_is_rejected(self):
+        out=self.tmp/'out'
+        out.mkdir()
+        marker=out/'keep'
+        marker.write_text('unchanged')
+        self.assertRaises(ValueError,self.cli,'world',BLOCK,out)
+        self.assertEqual(marker.read_text(),'unchanged')
+        self.assertEqual(list(out.iterdir()),[marker])
+
+
+if __name__=='__main__':
+    unittest.main()
