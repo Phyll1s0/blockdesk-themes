@@ -38,6 +38,16 @@ class SkillTests(unittest.TestCase):
             # A second init must report the engine's refusal to overwrite the folder.
             self.assertIn('error', self.run_cli(skill, 'init', folder, expected_status=1))
 
+    @unittest.skipUnless(os.name == 'nt', 'Windows command dispatch')
+    def test_windows_rejects_mac_integrations_before_reading_posix_state(self):
+        for skill in self.roots:
+            for args in [('connection', 'google'), ('google', '--prepare'), ('wallpaper', 'restore')]:
+                with self.subTest(command=args):
+                    error = self.run_cli(skill, *args, expected_status=1)['error']
+                    self.assertIn('Mac', error)
+                    self.assertNotIn('geteuid', error)
+        self.assertFalse((self.home / 'Library').exists())
+
     def test_bundled_references_and_prompt(self):
         for skill in self.roots:
             for file in [skill / 'SKILL.md', *sorted((skill / 'references').glob('*.md'))]:
