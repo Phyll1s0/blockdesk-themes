@@ -7,7 +7,9 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 import argparse,json,shutil,tempfile,traceback
 import videos
 from archive import member,version,FMT3,VIDEO_KEYS
-from archive import FMT,FMT2,FILES,FINDER_DARK,NAMES,META,inventory,parse,need,read,build,skin,dump
+from archive import FMT,FMT2,FILES,FINDER_DARK,NAMES,META,inventory,parse,need,build,skin,dump
+import worldpack
+from worldpack import read
 def create(a):
     c={};sources={}
     for k,rel in FILES.items():
@@ -106,6 +108,9 @@ def run(a):
             f=a.dir/META
             need(not f.is_symlink() and f.stat().st_size<=65536,'清单异常')
             m=parse(f.read_bytes())
+            if isinstance(m,dict) and m.get('format') in worldpack.v4.FORMATS:
+                m=worldpack.build(a.dir,m,a.out)
+                return dict(message='已生成 '+str(a.out),components=list(m['components']))
             paths={k:a.dir/k for k in inventory(m)}
             need(all(not p.parent.is_symlink() for p in paths.values()),'项目中不允许目录链接')
             m=build(m,paths,a.out)
@@ -150,6 +155,13 @@ def run(a):
         return dict(folder=str(verify_export(a.key)))
     with tempfile.TemporaryDirectory() as tmp:
         root=Path(tmp);m=read(a.file,root)
+        if cmd=='use-world':
+            import engine
+            need('desktop' in m['components'],'这套主题没有桌面。')
+            keys=engine.selected(m,[k for k in ('desktop','bars') if k in m['components']])
+            return engine.apply(m,root,keys,a.expect,remember=a.file,quick=True)
+        if cmd=='world':
+            return worldpack.preview(m,root,a.dir,a.expect)
         if cmd=='review-items':
             import engine
             need('items' in m['components'] and (not a.expect or engine.fingerprint(m)==a.expect),'文件外观已变化，请重新打开主题。')
@@ -165,6 +177,9 @@ def run(a):
             return dict(name=out.name)
         if cmd=='unpack':
             need(not a.dir.exists() and not a.dir.is_symlink(),'请指定新的目录')
+            if worldpack.WORLD in m:
+                shutil.copytree(root/worldpack.OUTER,a.dir)
+                return dict(message='已解包外层和原底包至 '+str(a.dir))
             (root/META).write_bytes(dump(m))
             shutil.copytree(root,a.dir)
             return dict(message='已解包至 '+str(a.dir))
@@ -175,6 +190,8 @@ def run(a):
                 if sys.platform=='darwin':
                     report+='。'+NAMES[k]+' · '+videos.validate(root/member(m['components'],k),k,m['components'][k])
                 else:report+='。'+NAMES[k]+'需在 Mac 上另行检查。'
+            if worldpack.WORLD in m:
+                return dict(message=report,manifest=worldpack.public(m),base=worldpack.base(m),roles=worldpack.support(m))
             return dict(message=report,manifest=m)
         keys=engine.selected(m,a.only if a.only else list(m['components']))
         if cmd=='plan':
@@ -228,6 +245,13 @@ def args():
             a.add_argument('--item-review')
             a.add_argument('--remember',action='store_true',help='在本机保存副本并记住所选组件')
             a.add_argument('--replace',action='store_true',help='切换桌面后停用未选的景匣访达、终端与系统墙纸效果')
+    a=sub.add_parser('use-world',allow_abbrev=False,help='只切换已核对的桌面、应用图鉴和主题栏')
+    a.add_argument('file',type=Path)
+    a.add_argument('--expect',required=True)
+    a=sub.add_parser('world',allow_abbrev=False,help='提取经校验的桌面和应用图鉴供景匣预览')
+    a.add_argument('file',type=Path)
+    a.add_argument('dir',type=Path)
+    a.add_argument('--expect')
     a=sub.add_parser('review-items',allow_abbrev=False,help='查看这个本地文件夹里哪些图标或标签会改变，不写入')
     a.add_argument('file',type=Path)
     a.add_argument('folder',type=Path)

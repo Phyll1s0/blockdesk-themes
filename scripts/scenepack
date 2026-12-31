@@ -26,10 +26,14 @@ case "${1:-help}" in
   scenepack share 原包.scenepack 新包.scenepack --bars bars.json --items items.json --mode full
   scenepack review-items 文件.scenepack 目标文件夹 --mode both  先核对图标和标签
   scenepack google --prepare                    准备 Google 配色扩展，需在 Chrome 加载一次
+  scenepack world 文件.scenepack 空目录       只提取已验证的桌面图鉴，返回 digest
+  scenepack use-world 文件.scenepack --expect 摘要  只换景匣的桌面、应用图鉴和主题栏
   scenepack plan 文件.scenepack               查看在这台 Mac 上会改什么
   scenepack apply 文件.scenepack --only apps --targets vscode --look dark
   scenepack apply 文件.scenepack --only finder terminal
   scenepack apply 文件.scenepack --native-lock --only lock  用包内视频作 macOS 27 的锁屏和系统墙纸
+  scenepack inventory                        打开应用图鉴
+  scenepack arrival [off|login|unlock|both]  查看或设置登录、解锁展开图鉴
   scenepack status                           查看桌面动画状态
   scenepack off                              恢复 Mac 原貌，保留主题和所有安装记录
   scenepack off --dry-run                    只检查要停止的效果
@@ -56,6 +60,11 @@ HELP
     if (( $# != 2 )) || [[ ! -f "$2" || "$2" != *.scenepack ]]; then echo '请选择本地 .scenepack 文件。' >&2; exit 2; fi
     exec /usr/bin/open -a "$app" -- "$2" ;;
   demo) exec /usr/bin/open -a "$app" "$example" ;;
+  inventory)
+    if "$desktop" --inventory-request; then exit 0; else result=$?; fi
+    if [[ "$result" != 3 ]]; then exit "$result"; fi
+    exec /usr/bin/open -a "$app" --args --worlds ;;
+  arrival) shift; exec "$desktop" --inventory-arrival "$@" ;;
   status) exec "$desktop" --motion-status ;;
   tune)
     shift
@@ -68,7 +77,7 @@ parser = argparse.ArgumentParser(prog="scenepack tune", allow_abbrev=False,
 choices = {"look": ("auto", "day", "night"), "style": ("mixed", "stars", "bubbles")}
 limits = {"density": (0.25, 2), "speed": (0.5, 2)}
 switches = ("ripple", "glow")
-parser.add_argument("--look", choices=choices["look"], help="跟随系统、白天或夜晚")
+parser.add_argument("--look", choices=choices["look"], help="自动按主题时间或系统外观、固定白天、固定夜晚")
 parser.add_argument("--style", choices=choices["style"], help="混合、星光或气泡")
 parser.add_argument("--density", type=float, metavar="0.25–2", help="浮光密度")
 parser.add_argument("--speed", type=float, metavar="0.5–2", help="动画速度")

@@ -40,7 +40,7 @@ struct DesktopInspector:View {
     private var selected:Int{min(selection,max(0,value.zones.count-1))}
     private var field:WritableKeyPath<SceneColors,Int>{SceneColors.colors[colorIndex].field}
     private var hexColor:String{SceneColors.hex(value.colors[keyPath:field])}
-    private var actions:[LakeItem]{[.folder,.light,.compass,.terminal,.camera,.clock,.book,.gear,.downloads,.desktop,.applications,.mail,.radio,.assistant,.phone,.arcade,.chest]}
+    private var actions:[LakeItem]{[.folder,.light,.compass,.terminal,.camera,.clock,.book,.gear,.downloads,.desktop,.applications,.sceneMenu,.mail,.radio,.assistant,.phone,.arcade,.chest]}
     private var issueText:String?{
         if let invalid{return invalid}
         if !hex.isEmpty && SceneColors.parse(hex)==nil{return "颜色需要 6 位十六进制数字，例如 #7DDEFA。"}

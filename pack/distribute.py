@@ -2,7 +2,9 @@
 from pathlib import Path
 import tempfile
 
-from archive import FMT3, FILES, LIMITS, build, dump, inventory, need, read, skin
+from archive import FMT3, FILES, LIMITS, build, dump, inventory, need, skin
+import worldpack
+from worldpack import read
 import palette
 import videos
 from archive import member,version,VIDEO_KEYS
@@ -56,6 +58,8 @@ def write_copy(src,dest,mode='full',colors=None,expected=None,*,upgrade=False,ba
         m=read(src,root)
         need(not expected or engine.fingerprint(m)==expected,'原主题有变化，请重新预览。')
         data=palette.load(colors) if colors else palette.from_pack(m,root)
+        original=m
+        m=worldpack.base(m)
         m.pop('aliases',None)
         m.pop('files')
         c=m['components']
@@ -89,8 +93,13 @@ def write_copy(src,dest,mode='full',colors=None,expected=None,*,upgrade=False,ba
         target.parent.mkdir(exist_ok=True)
         target.write_bytes(dump(data))
         sources={name:paths.get(name,root/name) for name in inventory(m)}
-        final=build(m,sources,dest)
-        return dict(message='已另存新版主题，原包保留。',path=str(dest),format=final['format'],mode=mode,clip=clip,
+        if worldpack.WORLD in original and mode!='colors':
+            rebuilt = root/'edited.scenepack'
+            final = build(m,sources,rebuilt)
+            final[worldpack.WORLD]=worldpack.rebuild(original,root,rebuilt,dest)
+        else:
+            final=build(m,sources,dest)
+        return dict(message='已另存新版主题，原包保留。',path=str(dest),format=worldpack.public(final)['format'],mode=mode,clip=clip,
                     **videos.inspect(final,root,details=False),
                     bytes=dest.stat().st_size,originalBytes=src.stat().st_size,
                     digest=engine.fingerprint(final),components=list(final['components']),
@@ -102,6 +111,6 @@ def inspect(src):
         root=Path(tmp)
         m=read(src,root)
         data=palette.from_pack(m,root)
-        return dict(format=m['format'],colors=data,contrast=palette.audit(data),digest=engine.fingerprint(m),
+        return dict(format=worldpack.public(m)['format'],colors=data,contrast=palette.audit(data),digest=engine.fingerprint(m),
                     bytes=src.stat().st_size,**videos.inspect(m,root),
                     components=list(m['components']),derived='apps' not in m['components'])

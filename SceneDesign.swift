@@ -3,6 +3,7 @@ import CryptoKit
 
 enum LakeItem: String, CaseIterable, Codable {
     case compass, mail, folder, book, camera, clock, gear, terminal, chest, desktop, applications, light, downloads, arcade, phone, radio, assistant
+    case sceneMenu="menu"
     static let belt:[LakeItem] = [.compass,.mail,.folder,.book,.camera,.clock,.gear]
     var name:String {
         switch self {
@@ -17,6 +18,7 @@ enum LakeItem: String, CaseIterable, Codable {
         case .chest: return "访达"
         case .desktop: return "桌面"
         case .applications: return "应用程序"
+        case .sceneMenu: return "主菜单"
         case .light: return "系统外观"
         case .downloads: return "下载"
         case .arcade: return "云·绝区零"
@@ -152,6 +154,7 @@ extension LakeItem {
         case .chest:return "shippingbox.fill"
         case .desktop:return "desktopcomputer"
         case .applications:return "square.grid.2x2.fill"
+        case .sceneMenu:return "sidebar.left"
         case .light:return "sun.max.fill"
         case .downloads:return "arrow.down.circle.fill"
         case .arcade:return "gamecontroller.fill"
@@ -191,14 +194,14 @@ struct SceneColors: Codable, Equatable {
 struct SceneBars:Codable,Equatable {
     // nil means inherit. A partial import must leave every other control alone.
     var top,dock,mark,indicator:String?
-    var topFit,dockFit:String?
+    var topFit,dockFit,appIcons:String?
     var topCap,dockCap,iconScale:Int?
     var art:[String:String]?
     // A .scenepack may provide just one control. Treat the rest as inherited.
     func overlay(_ patch:SceneBars?) -> SceneBars{
         guard let patch else{return self}
         var value=self
-        for path:WritableKeyPath<Self,String?> in [\.top,\.dock,\.mark,\.indicator,\.topFit,\.dockFit,\.accent,\.signal]{
+        for path:WritableKeyPath<Self,String?> in [\.top,\.dock,\.mark,\.indicator,\.topFit,\.dockFit,\.appIcons,\.accent,\.signal]{
             if let v=patch[keyPath:path]{value[keyPath:path]=v}
         }
         for path:WritableKeyPath<Self,Int?> in [\.topCap,\.dockCap,\.iconScale,\.opacity]{
@@ -222,6 +225,7 @@ struct SceneBars:Codable,Equatable {
         ["classic","glass","jewels","minimal"].contains(dock ?? "classic") &&
         ["auto","moon","star","none"].contains(mark ?? "auto") &&
         ["auto","dash","dot","diamond"].contains(indicator ?? "auto") &&
+        ["system","theme"].contains(appIcons ?? "theme") &&
         (40...100).contains(opacity ?? 100) &&
         [accent,signal].compactMap{$0}.allSatisfy{$0.count==7 && $0.first=="#" && SceneColors.parse($0) != nil}
     }

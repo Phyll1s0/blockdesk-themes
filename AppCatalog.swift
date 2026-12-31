@@ -1,7 +1,7 @@
 import AppKit
 
-/// Read the original Dock once to seed the shelf. All user edits belong to this
-/// app alone. A running copy wins over the stored path when an app is moved.
+/// Private pins stay intact when the user opts into mirroring native pins.
+/// A running copy wins over the stored path when an app is moved.
 final class LakeCatalog {
     private struct Pin: Codable {
         let id: String
@@ -13,11 +13,13 @@ final class LakeCatalog {
     private let settings: UserDefaults
     private let workspace = NSWorkspace.shared
     private var pins: [Pin] = []
+    private var nativePins:[Pin]?
     private static let names = [
         "com.openai.chat":"ChatGPT", "com.google.Chrome":"Chrome",
         "com.todesk.business.client":"ToDesk 企业主控", "com.tencent.WeWorkMac":"企业微信",
         "com.microsoft.VSCode":"VS Code", "com.apple.finder":"访达", "com.tencent.xinWeChat":"微信",
-        "com.apple.Terminal":"终端", "com.apple.Notes":"备忘录", "com.apple.mail":"邮件",
+        "com.apple.clock":"时钟", "com.apple.Terminal":"终端", "com.apple.Notes":"备忘录", "com.apple.mail":"邮件",
+        "com.apple.Music":"音乐", "com.apple.Photos":"照片", "com.apple.Preview":"预览",
         "com.apple.reminders":"提醒事项", "com.apple.freeform":"无边记",
         "com.apple.systempreferences":"系统设置", "com.apple.ScreenContinuity":"iPhone 镜像"
     ]
@@ -59,9 +61,21 @@ final class LakeCatalog {
         return pin
     }
 
-    private func initialPins() -> [Pin] {
-        let original = UserDefaults.standard.persistentDomain(forName: "com.apple.dock")
-        let tiles = original?["persistent-apps"] as? [[String: Any]] ?? []
+    func mirror(_ tiles:[[String:Any]]?) {
+        nativePins=tiles.map{initialPins(native:$0)}
+    }
+    func candidate(_ url:URL)throws->LakeApp {
+        var target=url
+        if url.isFileURL,(try? url.resourceValues(forKeys:[.isAliasFileKey]).isAliasFile)==true{
+            target=try URL(resolvingAliasFileAt:url,options:[.withoutUI,.withoutMounting])
+        }
+        guard let pin=identify(target) else{
+            throw NSError(domain:"LakeCatalog",code:1,userInfo:[NSLocalizedDescriptionKey:"请选择可运行的 Mac 应用程序。"])
+        }
+        return LakeApp(id:pin.id,title:pin.title,url:pin.url,isRunning:false,pinned:false,active:false)
+    }
+    private func initialPins(native:[[String:Any]]?=nil) -> [Pin] {
+        let tiles = native ?? (UserDefaults.standard.persistentDomain(forName: "com.apple.dock")?["persistent-apps"] as? [[String:Any]] ?? [])
         var result = [Pin]()
         func include(_ id: String, url: URL? = nil, name: String? = nil) {
             guard !result.contains(where: { $0.id == id }),
@@ -69,7 +83,8 @@ final class LakeCatalog {
                   !result.contains(where: { $0.id == pin.id }) else { return }
             result.append(pin)
         }
-        for id in settings.stringArray(forKey:"PreferredApplications") ?? [] { include(id) }
+        if native != nil {include("com.apple.finder")}
+        else{for id in settings.stringArray(forKey:"PreferredApplications") ?? [] { include(id) }}
         for tile in tiles {
             guard let data = tile["tile-data"] as? [String: Any] else { continue }
             let locator = data["file-data"] as? [String: Any]
@@ -78,7 +93,7 @@ final class LakeCatalog {
                     name: data["file-label"] as? String)
         }
         include("com.apple.finder")
-        for id in settings.stringArray(forKey:"AdditionalApplications") ?? [] { include(id) }
+        if native==nil {for id in settings.stringArray(forKey:"AdditionalApplications") ?? [] { include(id) }}
         return result
     }
 
@@ -99,7 +114,7 @@ final class LakeCatalog {
             if live[app.id] == nil || process.isActive { live[app.id] = app }
         }
         var result = [LakeApp](), seen = Set<String>()
-        for pin in pins {
+        for pin in nativePins ?? pins {
             let app = live[pin.id]
             var url = app?.url ?? pin.url
             if app == nil && !FileManager.default.fileExists(atPath: url.path) {
@@ -116,6 +131,43 @@ final class LakeCatalog {
                                   pinned: false, active: id == front))
         }
         return result
+    }
+
+    /// Build a shallow local inventory. Never scan arbitrary user folders or
+    /// accept a launch target from an imported theme. Moved, running and
+    /// pinned apps can supplement the standard Applications folders.
+    func inventory() -> [LakeApp] {
+        let live = list()
+        var result = [String:LakeApp]()
+        let fs = FileManager.default
+        func include(_ url: URL) {
+            guard let item = identify(url), result[item.id] == nil else { return }
+            let state = live.first { $0.id == item.id }
+            result[item.id] = LakeApp(id:item.id,title:item.title,url:item.url,
+                                     isRunning:state?.isRunning ?? false,pinned:state?.pinned ?? false,
+                                     active:state?.active ?? false)
+        }
+        func browse(_ dir: URL, nested: Bool) {
+            let keys: [URLResourceKey] = [.isDirectoryKey,.isPackageKey,.isSymbolicLinkKey]
+            guard let files = try? fs.contentsOfDirectory(at:dir, includingPropertiesForKeys:keys,
+                                                          options:.skipsHiddenFiles) else { return }
+            for file in files {
+                if file.pathExtension.lowercased() == "app" { include(file); continue }
+                guard !nested, let attrs = try? file.resourceValues(forKeys:Set(keys)),
+                      attrs.isDirectory == true, attrs.isPackage != true,
+                      attrs.isSymbolicLink != true else { continue }
+                browse(file,nested:true)
+            }
+        }
+        for app in live { include(app.url) }
+        for dir in [URL(fileURLWithPath:"/Applications"),URL(fileURLWithPath:"/System/Applications"),
+                    fs.homeDirectoryForCurrentUser.appendingPathComponent("Applications")] {
+            browse(dir,nested:false)
+        }
+        for id in ["com.apple.finder","com.apple.Safari","com.openai.codex"] {
+            if result[id] == nil, let url=workspace.urlForApplication(withBundleIdentifier:id) { include(url) }
+        }
+        return Array(result.values)
     }
 
     private func save() {
@@ -149,15 +201,8 @@ final class LakeCatalog {
     }
 
     func add(_ url: URL) throws {
-        var target = url
-        if url.isFileURL, (try? url.resourceValues(forKeys: [.isAliasFileKey]).isAliasFile) == true {
-            target = try URL(resolvingAliasFileAt: url, options: [.withoutUI, .withoutMounting])
-        }
-        guard let pin = identify(target) else {
-            throw NSError(domain: "LakeCatalog", code: 1, userInfo: [
-                NSLocalizedDescriptionKey:"请选择可运行的 Mac 应用程序。景匣桌面可从菜单栏进入。"
-            ])
-        }
+        let app=try candidate(url)
+        let pin=Pin(id:app.id,url:app.url,title:app.title)
         if let index = pins.firstIndex(where: { $0.id == pin.id }) { pins[index] = pin }
         else { pins.append(pin) }
         save()

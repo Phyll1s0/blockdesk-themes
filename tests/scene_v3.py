@@ -153,6 +153,21 @@ class Portable(PrivateHome):
         (self.parts/'bars.json').write_text('{"iconScale":54}')
         with self.assertRaises(ValueError):self.cli('make',self.parts,self.other)
 
+    def test_native_icons_preserve_pack_art_and_reject_unknown_policies(self):
+        shutil.copy(CITY/'bars/bar-codex.png',self.parts/'bar-app.org.example.writer.png')
+        spec=self.parts/'bars.json'
+        spec.write_text('{"appIcons":"system"}')
+        self.cli('make',self.parts,self.out)
+        self.assertEqual(self.manifest(self.out)['components'],{'bars':{'art':['app.org.example.writer']}})
+        out=self.home/'export'
+        self.cli('unpack',self.out,out)
+        self.assertEqual(json.loads((out/'desktop/bars.json').read_text())['appIcons'],'system')
+        self.assertTrue((out/barart.rel('app.org.example.writer')).is_file())
+        spec.write_text('{"appIcons":"unknown"}')
+        with self.assertRaises(ValueError):self.cli('make',self.parts,self.other)
+        spec.write_text('{"appIcons":"theme"}')
+        self.cli('make',self.parts,self.other)
+
     def test_manifest_rejects_paths_duplicates_unknown_behaviour(self):
         for options in [{'bars':{'art':['home','home']}},{'bars':{'art':['../file']}},
                         {'items':{'icons':['.ssh']}},{'items':{'path':'/etc'}},

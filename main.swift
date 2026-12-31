@@ -10,6 +10,23 @@ func fail(_ text:String)->Never{
     exit(2)
 }
 let mode=args.dropFirst().first ?? ""
+if mode=="--inventory-request" {
+    guard args.count==2,geteuid() != 0 else{fail("请使用当前普通账户。")}
+    guard GateSession.current == .desktop else{fail("请先解锁 Mac。")}
+    let managers=NSRunningApplication.runningApplications(withBundleIdentifier:"studio.scenepack.importer")
+    guard managers.contains(where:{!$0.isTerminated && $0.isFinishedLaunching}) else{exit(3)}
+    DistributedNotificationCenter.default().postNotificationName(WorldWindow.request,object:nil,userInfo:nil,deliverImmediately:true)
+    exit(0)
+}
+if mode=="--inventory-arrival" {
+    guard (2...3).contains(args.count),geteuid() != 0 else{fail("请使用当前普通账户。")}
+    if args.count==3{
+        guard let value=InventoryArrival(rawValue:args[2]) else{fail("请选择 off、login、unlock 或 both。")}
+        guard value.store() else{fail("未能保存图鉴设置。")}
+    }
+    print(InventoryArrival.current.rawValue)
+    exit(0)
+}
 if ["--gate-state","--gate-off","--gate-on"].contains(mode) {
     guard args.count==2,geteuid() != 0 else{fail("请使用当前普通账户。")}
     let desired = mode=="--gate-on"
@@ -228,17 +245,6 @@ if mode=="--finder-folders"{
     }catch{fail(error.localizedDescription)}
 }
 guard let picture=try? Skin.current.picture() else{fail("缺少景匣桌面底图")}
-func artData(size:NSSize, paint:()->Void)throws ->Data{
-    let w=Int(size.width),h=Int(size.height)
-    guard let b=NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:w,pixelsHigh:h,bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0),
-          let gc=NSGraphicsContext(bitmapImageRep:b) else{throw CocoaError(.fileWriteUnknown)}
-    NSGraphicsContext.saveGraphicsState()
-    NSGraphicsContext.current=gc;gc.imageInterpolation = .high
-    gc.cgContext.clear(CGRect(origin:.zero,size:size));paint()
-    gc.flushGraphics();NSGraphicsContext.restoreGraphicsState()
-    guard let data=b.representation(using:.png,properties:[:]) else{throw CocoaError(.fileWriteUnknown)}
-    return data
-}
 func writeArt(_ file:URL, size:NSSize, paint:()->Void)throws {
     try artData(size:size,paint:paint).write(to:file,options:.withoutOverwriting)
 }

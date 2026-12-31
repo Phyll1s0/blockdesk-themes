@@ -55,6 +55,16 @@ struct BarControls:View {
                     .fixedSize(horizontal:false,vertical:true).font(.caption).foregroundStyle(.secondary)
             }
             Divider()
+            if let source=supplied?.appIcons {
+                Text(source=="system" ? "主题包保留了 Mac 应用原图标。":"主题包使用了自带的应用图标。")
+                    .font(.caption).foregroundStyle(.secondary)
+            }else{
+                Picker("应用图标",selection:Binding(get:{value?.appIcons ?? ""},set:{set(\.appIcons,$0.isEmpty ? nil:$0)})){
+                    Text("沿用").tag("")
+                    Text("Mac 原图").tag("system")
+                    Text("主题图").tag("theme")
+                }.pickerStyle(.segmented)
+            }
             if supplied?.opacity==nil{
                 HStack{
                     Text("不透明度")

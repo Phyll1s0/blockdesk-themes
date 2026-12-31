@@ -1,6 +1,8 @@
 # 景匣 ScenePack
 
-景匣 1.7 可以打开 v1、v2 和 v3 的 `.scenepack`。九个组件各自可选。只放一张图也能打包。制作时按[素材清单](../skills/scene-pack/references/guide.md)命名，导入时先预览，再选择实际要改的部分。
+景匣 1.8.5 可以打开 v1 到 v5 的 `.scenepack`。v5 的工具栏和窗口可在图鉴里试用。必需布局若未完整支持，只能预览和收藏。九个组件各自可选。只放一张图也能打包。制作时按[素材清单](../skills/scene-pack/references/guide.md)命名，导入时先预览，再选择实际要改的部分。
+
+主菜单可由桌面热点 `menu` 打开。作者能为 `launcher` 提供头像和分时近景。[查看清单写法和快捷轮盘操作](../skills/scene-pack/references/worlds.md#给主菜单换一张近景)。查看 `world` 的输出时，`available` 是包内组件，`components` 是快速切换范围。按上次选择启用会额外检查本机保存的版本和组件。
 
 ## 在 Mac 上试用
 

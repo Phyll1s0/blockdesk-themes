@@ -30,6 +30,19 @@ struct Skin {
         return try? Skin.read(u)
     }()
     var modern:Bool{scene != "lake"}
+    // Both the desktop and the scene use the same source coordinates. A
+    // phase variant may differ from the base image by a pixel or two.
+    func desktopSource(_ size:NSSize)->NSSize {
+        modern ? (scene=="embedded" ? size:NSSize(width:1672,height:941)):NSSize(width:1585,height:992)
+    }
+    func desktopPlate(_ source:NSSize,in bounds:NSRect)->NSRect {
+        guard source.width>0,source.height>0 else{return bounds}
+        let cover=max(bounds.width/source.width,bounds.height/source.height)
+        // Preserve the left-hand console of the original orbital panorama.
+        let scale=scene=="orbit" ? min(cover,bounds.width/1552):cover
+        return NSRect(x:bounds.minX,y:bounds.midY-source.height*scale/2,
+                      width:source.width*scale,height:source.height*scale)
+    }
     static let lake=Skin(name:"湖畔小屋",scene:"lake",base:0x241408,surface:0x52301c,accent:0xffda95,signal:0x75fad0,ink:0xfff9df,customImage:nil,targets:nil,source:Data("lake".utf8))
     static let orbit=Skin(name:"轨道空间站",scene:"orbit",base:0x071421,surface:0x142B41,accent:0x52E9FF,signal:0xA397FF,ink:0xE3FAFF,customImage:nil,targets:nil,source:Data("orbit".utf8))
     static var current=lake

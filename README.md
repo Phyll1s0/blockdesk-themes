@@ -1,8 +1,20 @@
 # 景匣 ScenePack
 
-> 新实验分支 [SkinPack Next](docs/SKINPACK-NEXT.md)：可扩展 v4 包格式、三套原创世界生成、一键原生预览及受控应用适配。旧 Mac 1.7 仍用 v3。
+> **统一 Linux 实验分支**：[Linux 使用说明](linux/README.md) · [World Session](linux/WORLD_SESSION.md) · [SkinPack Next](docs/SKINPACK-NEXT.md) · [v5 Layout](docs/skinpack-v5.md)。保留原生 Qt 四时相、Plasma/登录背景实验、私有 Wayland 桌面、受控应用配色与一键导入/恢复。
 
-> Linux 实验分支：新增四时相原生 Qt 预览、按时间驱动的 Plasma/登录背景组件和独立 Wayland 桌面原型（headless 真合成器 CI 通过；实体图形会话待验证）。保留 GNOME 静态、通用应用适配和主题导出。[Linux 使用说明](linux/README.md) · [World Session](linux/WORLD_SESSION.md) · [四时相 demo](linux/demo/Blockwild-Clock-Contact-Sheet.jpg)。以下是完整 macOS 1.7 版本。
+**Mac 1.8.5 开发分支**　[从源码安装](#安装景匣)后，点首页的「应用图鉴」。支持 v1 到 v4 主题和 v5 布局的交互预览。下方 1.7 下载包没有图鉴，也不能读取 v4 或 v5 外层。
+
+想开门就看到场景，点图鉴上方的主题名，勾选 **这套主题先进入场景**。点画面里的物件就能打开应用。关掉或最小化最后一个窗口，会回到原来的场景。主动切去别的软件时，景匣会留在后台。这个行为可以按主题单独关闭。
+
+在场景里按 **B** 打开全部应用。默认先排八个快捷位，再排正在运行的应用，其余按名称排。换个排序，这套主题会记住。按 **Esc** 回场景，再按一次展开主菜单。点铅笔调界面大小。主题作者也可以把画面里的一位向导设为[主菜单的入口](skills/scene-pack/references/worlds.md#给主菜单换一张近景)。
+
+按 **Tab** 打开轮盘。点空格里的「＋」，搜到应用后点一下就保存。右键已有图标可以替换、交换或清空这一格。按 **M** 看地图，工作时按 **⌃⌥A** 随时回来。[查看操作和设计参考](docs/mac-game-ui.md)
+
+想把四个常用应用留在右边，点主题名，勾选 **在其他应用右侧保留常用栏**。上面的箭头回到场景，下面的箭头收起。底部 Dock 如果也想跟着 Mac 排列，在景匣菜单的「Dock 与显示器」里开启双向同步。之后固定、移除和拖动也会更新 Mac。[查看右侧常用栏与退出行为](docs/mac-worlds.md#右侧常用栏和底部-dock)
+
+换主题前，点主菜单里的 **主题组件**。这里能看到包里有哪些内容。「仅换桌面」会更新景匣桌面、图鉴和包内主题栏。要一起换访达、终端或锁屏，点「选择组件」。保存过这些选择后，下次可以在这里按上次选择启用。文件外观每次都要自己选目标。
+
+试试 [方块原野](examples/skinpack-v4/Blockwild-Wayfarer-v4.scenepack)、[轨道天文台](examples/original-worlds/orbit/orbit-v4.scenepack)、[纸间花园](examples/original-worlds/garden/garden-v4.scenepack) 和 [黄铜工坊](examples/original-worlds/atelier/atelier-v4.scenepack)。这四个示例随应用安装。[怎样画自己的图鉴](skills/scene-pack/references/worlds.md) · [Linux 和 Mac 各能换到哪一步](docs/mac-worlds.md)
 
 [下载景匣 1.7.0 · Apple 芯片](https://github.com/Phyll1s0/scene-pack/releases/download/v1.7.0/ScenePack-Mac-arm64.zip) · [试用潮汐电台](https://github.com/Phyll1s0/scene-pack/releases/download/v1.7.0/Tidal-Radio.scenepack) · [离线演示](https://github.com/Phyll1s0/scene-pack/releases/download/v1.7.0/Tidal-Radio.html) · [下载创作 Skill](https://github.com/Phyll1s0/scene-pack/releases/download/v1.7.0/scene-pack.zip)
 
@@ -20,13 +32,13 @@
 
 **用下载包**　解压后将 `景匣.app` 拖到「应用程序」。桌面、主题库和编辑器都在这一个应用里。如果 macOS 拦截了下载的应用，可以从源码编译。
 
-**从源码安装**　运行下面四行。最后一行会打开内置主题的预览。
+**从源码安装**　以下命令安装 Mac 1.8.5 开发版，然后打开应用图鉴。
 
 ```sh
-git clone --depth 1 https://github.com/Phyll1s0/scene-pack.git
+git clone --depth 1 --branch feat/mac-world-inventory https://github.com/Phyll1s0/scene-pack.git
 cd scene-pack
 bash install.sh --with-skill
-~/.local/bin/scenepack demo
+~/.local/bin/scenepack inventory
 ```
 
 - 不用 Codex 时可以省去 `--with-skill`。只看安装位置用 `bash install.sh --dry-run`。请用普通账户安装。
@@ -140,7 +152,7 @@ bash install.sh --with-skill
 
 ## 撤销和卸载
 
-- 想回到原来的 Mac，点首页 **恢复原貌**。景匣会停止桌面和登录启动、恢复系统 Dock，并逐项检查已应用的效果。点「详情」查看保留项与冲突。原主题、视频和编辑都会保留。
+- 想回到原来的 Mac，点首页 **恢复原貌**。景匣会停止桌面和登录启动、恢复系统 Dock 的显示设置，并逐项检查已应用的效果。通过双向同步主动整理的固定项会保留。点「详情」查看保留项与冲突。原主题、视频和编辑都会保留。
 - 只想退回上一次，点「撤销最近一次」。如果只想暂时停掉桌面，在「更多」里选「仅停止桌面」。
 - 想移除应用，先在 Chrome 里移除扩展并切回原主题，再选「更多 → 卸载景匣」查看清单。自己手动导入到其他软件的外观也请在原软件切回。安装器能核验的文件会移到废纸篓，自备素材和后来改过的文件会保留。
 
@@ -152,7 +164,7 @@ bash install.sh --with-skill
 
 ## 构建与检查
 
-景匣 1.7 读取 v1、v2 和 v3。包内用 ZIP 存放素材、JSON 清单和校验信息。校验能发现损坏，无法证明作者身份。只打开可信来源的文件。包内不能携带安装命令或可执行脚本。
+景匣 1.8 读取 v1 到 v4。v4 在原底包之外增加分时背景、组件样式和图鉴图案，仍使用 `.scenepack` 后缀。包内用 ZIP 存放素材、JSON 清单和校验信息。校验能发现损坏，无法证明作者身份。只打开可信来源的文件。包内不能携带安装命令或可执行脚本。
 
 ```sh
 bash pack/build.sh .build/importer
@@ -171,8 +183,3 @@ bash tests/header.sh
 构建请使用新目录。应用界面测试会复制应用，给测试版与桌面组件单独的偏好设置标识。连接测试需要 Node.js，使用本地样本。安装 Python 的 `jsonschema` 后，测试还会检查格式定义、两套示例和不合规输入。想继续了解实现，可看[设计参考与实测](docs/research.md)、[导入器说明](pack/README.md)、[创作 Skill](skills/scene-pack/SKILL.md)、[包格式](skills/scene-pack/references/format.md)、[清单 Schema](skills/scene-pack/references/manifest.schema.json)以及[图案绘制源码](examples/BarArtwork.swift)。
 
 [MIT 许可](LICENSE)适用于本项目可授权的代码、文档和原创素材。第三方角色、商标和应用图标归各自权利人所有。项目与相关游戏官方无关联。
-
-
-### Linux 生态会话实验（独立分支）
-
-[One pack, one world](linux/ECOSYSTEM.md)：已有 ScenePack v1/v2/v3/.blockskin → 四时相原生会话、GTK layer-shell 热键栏与应用目录、跨应用可逆配色。该实验不改变 macOS 安装方式，也不替换 Linux 的主桌面或登录认证。

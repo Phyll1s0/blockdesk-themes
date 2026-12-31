@@ -39,6 +39,16 @@ def _login(preview):
     return True
 
 
+def _inventory(preview):
+    if (desktop.host_version() or ()) < (0,18,0):
+        return False
+    mode=desktop.call('--inventory-arrival')
+    need(mode in ('off','login','unlock','both'),'无法读取图鉴设置。')
+    if mode!='off' and not preview:
+        need(desktop.call('--inventory-arrival','off')=='off','请在景匣中关闭图鉴自动展开。')
+    return mode!='off'
+
+
 def _gate(preview):
     status = desktop.call('--gate-state')
     need(status in ('on', 'off'), '无法读取解锁开关。')
@@ -197,6 +207,7 @@ def suspend(*,preview=False,limit=None,keep_apps=()):
             checks.append(dict(key=key,name=name,state='attention',detail=str(exc)[:240] or '请重新检查。'))
     check('login','登录自启动',_login)
     check('gate','解锁开门',_gate)
+    check('inventory','自动展开应用图鉴',_inventory)
     if limit is not None and 'entry' in limit:
         check('entry','解锁动画',engine.entry.pause)
     check('desktop','桌面与 Dock',_desktop)

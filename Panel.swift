@@ -2,7 +2,7 @@ import AppKit
 
 // Independent non-activating panels. All transparent space used by labels is
 // in a separate click-through window, so app windows keep their input focus.
-private final class RailPanel:NSPanel {
+final class RailPanel:NSPanel {
     override var canBecomeKey:Bool{false}
     override var canBecomeMain:Bool{false}
     override func constrainFrameRect(_ frameRect:NSRect,to screen:NSScreen?)->NSRect{frameRect}
@@ -64,13 +64,13 @@ final class WorkRail {
         floatingHint.setFrame(NSRect(x:round(x),y:panel.frame.maxY+1,width:width,height:52),display:true)
         bubble.needsDisplay=true;floatingHint.orderFrontRegardless()
     }
-    func refresh(_ list:[LakeApp], screen:NSScreen, size:CGFloat, active:Bool, cabinet:Bool, force:Bool=false,system:Bool=false){
+    func refresh(_ list:[LakeApp], screen:NSScreen, size:CGFloat, active:Bool, cabinet:Bool, force:Bool=false,system:Bool=false,mirrored:Bool=false){
         display=screen
         home=active
         let f=screen.frame
         let available=DockScale.available(f.width,system:system)
         shelf.reduce=NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        shelf.configure(list,available:available,requested:size,folded:false,system:system)
+        shelf.configure(list,available:available,requested:size,folded:false,system:system,mirrored:mirrored)
         shelf.atHome=active;shelf.folderOpen=cabinet
         let w=shelf.frame.width,h=shelf.frame.height
         // If the native Dock has been brought back manually, avoid covering it.
