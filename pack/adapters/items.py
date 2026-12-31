@@ -22,7 +22,6 @@ HIDDEN=bytes(8)+b'\x40'+bytes(23)
 LIMIT=100
 ERROR='文件外观的恢复记录异常，已保留文件。'
 DRIFT='文件夹或文件已变动，请重新核对范围。'
-READ_FLAGS=os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC
 
 
 def _run(*args):
@@ -104,7 +103,9 @@ def _safe(info,folder):
 @contextmanager
 def _open(name,parent=None,*,folder=False,identity=None):
     if parent is not None:need(_name(name) or name==ICON,DRIFT)
-    fd=os.open(name,READ_FLAGS|(os.O_DIRECTORY if folder else 0),dir_fd=parent)
+    # Portable commands import this adapter but never open Finder items.
+    flags=os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC
+    fd=os.open(name,flags|(os.O_DIRECTORY if folder else 0),dir_fd=parent)
     try:
         info=os.fstat(fd)
         need(_safe(info,folder) and (identity is None or _identity(info)==identity),DRIFT)

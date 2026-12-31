@@ -55,6 +55,9 @@ def create(a):
             return build(m,sources,a.out)
     return build(m,sources,a.out)
 def run(a):
+    if os.name == 'nt' and a.command in ('library', 'switch', 'wear', 'apply', 'use-world',
+                                         'review-items', 'undo', 'off', 'uninstall'):
+        raise ValueError('主题库和系统外观操作需要 Mac 版景匣。可用 check 检查主题包，或用 plan 预览组件。')
     if a.command=='uninstall' and not a.dry_run:
         import companion
         state,detail=companion.invoke('restore')
