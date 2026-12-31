@@ -1,0 +1,359 @@
+{
+  "format": "scene.pack/5",
+  "id": "starbridge",
+  "name": "Starbridge · Orbital Station",
+  "version": "1.0.0",
+  "author": "ScenePack",
+  "license": "MIT",
+  "base": "base.scenepack",
+  "phases": {
+    "dawn": "05:30",
+    "day": "08:00",
+    "dusk": "17:00",
+    "night": "20:00"
+  },
+  "components": {
+    "desktop": {
+      "required": true,
+      "variants": {
+        "dawn": {
+          "assets": {
+            "background": "assets/starbridge-dawn.png"
+          }
+        },
+        "day": {
+          "assets": {
+            "background": "assets/starbridge-day.png"
+          }
+        },
+        "dusk": {
+          "assets": {
+            "background": "assets/starbridge-dusk.png"
+          }
+        },
+        "night": {
+          "assets": {
+            "background": "assets/starbridge-night.png"
+          }
+        }
+      }
+    }
+  },
+  "ui": {
+    "format": "scene.layout/1",
+    "required": true,
+    "entry": "command",
+    "surfaces": {
+      "station": {
+        "presentation": "edge",
+        "edge": "right",
+        "width": 238,
+        "height": 690,
+        "title": "Starbridge · Station",
+        "style": {
+          "shape": "rounded",
+          "border": 1,
+          "radius": 14,
+          "colors": {
+            "background": "base",
+            "foreground": "ink",
+            "accent": "accent",
+            "border": "accent",
+            "indicator": "signal"
+          }
+        },
+        "root": {
+          "type": "column",
+          "children": [
+            {
+              "type": "image",
+              "asset": "assets/starbridge-crest.png",
+              "width": 64,
+              "height": 64,
+              "align": "center"
+            },
+            {
+              "type": "label",
+              "role": "title",
+              "text": "STARBRIDGE",
+              "align": "center"
+            },
+            {
+              "type": "label",
+              "role": "eyebrow",
+              "text": "ORBITAL STATION 07",
+              "align": "center"
+            },
+            {
+              "type": "column",
+              "children": [
+                {
+                  "type": "label",
+                  "role": "eyebrow",
+                  "text": "LOCAL CLOCK"
+                },
+                {
+                  "type": "label",
+                  "role": "title",
+                  "bind": "clock.local"
+                },
+                {
+                  "type": "label",
+                  "role": "muted",
+                  "bind": "world.phase"
+                }
+              ],
+              "gap": 5,
+              "padding": 12,
+              "role": "surface"
+            },
+            {
+              "type": "button",
+              "label": "Command palette",
+              "action": {
+                "id": "open",
+                "surface": "command"
+              },
+              "role": "accent",
+              "id": "open-command",
+              "icon": "assets/starbridge-search.png",
+              "icon_size": 24
+            },
+            {
+              "type": "button",
+              "label": "Terminal",
+              "action": {
+                "id": "terminal"
+              },
+              "role": "body",
+              "id": "terminal",
+              "icon": "assets/starbridge-terminal.png",
+              "icon_size": 24
+            },
+            {
+              "type": "spacer",
+              "expand": true
+            },
+            {
+              "type": "label",
+              "role": "eyebrow",
+              "text": "WORKSPACE"
+            },
+            {
+              "type": "row",
+              "children": [
+                {
+                  "type": "button",
+                  "label": "1",
+                  "action": {
+                    "id": "workspace",
+                    "number": 1
+                  },
+                  "role": "body",
+                  "id": "workspace-1"
+                },
+                {
+                  "type": "button",
+                  "label": "2",
+                  "action": {
+                    "id": "workspace",
+                    "number": 2
+                  },
+                  "role": "body",
+                  "id": "workspace-2"
+                },
+                {
+                  "type": "button",
+                  "label": "3",
+                  "action": {
+                    "id": "workspace",
+                    "number": 3
+                  },
+                  "role": "body",
+                  "id": "workspace-3"
+                }
+              ],
+              "gap": 4,
+              "padding": 0
+            },
+            {
+              "type": "label",
+              "role": "muted",
+              "bind": "workspace.active"
+            },
+            {
+              "type": "button",
+              "label": "Follow clock",
+              "action": {
+                "id": "follow_clock"
+              },
+              "role": "body",
+              "id": "follow-clock",
+              "icon": "assets/starbridge-clock.png",
+              "icon_size": 24
+            }
+          ],
+          "gap": 10,
+          "padding": 12
+        }
+      },
+      "command": {
+        "presentation": "window",
+        "width": 700,
+        "height": 490,
+        "title": "Starbridge · Command palette",
+        "style": {
+          "shape": "rounded",
+          "border": 1,
+          "radius": 14,
+          "colors": {
+            "background": "base",
+            "foreground": "ink",
+            "accent": "accent",
+            "border": "accent",
+            "indicator": "signal"
+          }
+        },
+        "root": {
+          "type": "column",
+          "children": [
+            {
+              "type": "row",
+              "children": [
+                {
+                  "type": "image",
+                  "asset": "assets/starbridge-search.png",
+                  "width": 48,
+                  "height": 48
+                },
+                {
+                  "type": "column",
+                  "children": [
+                    {
+                      "type": "label",
+                      "role": "eyebrow",
+                      "text": "MISSION CONTROL"
+                    },
+                    {
+                      "type": "label",
+                      "role": "title",
+                      "text": "Command palette"
+                    }
+                  ],
+                  "gap": 4,
+                  "padding": 0
+                },
+                {
+                  "type": "spacer",
+                  "expand": true
+                },
+                {
+                  "type": "button",
+                  "label": "Close",
+                  "action": {
+                    "id": "close"
+                  },
+                  "role": "body",
+                  "id": "close"
+                }
+              ],
+              "gap": 12,
+              "padding": 0
+            },
+            {
+              "type": "label",
+              "role": "muted",
+              "text": "Find an installed application"
+            },
+            {
+              "type": "search",
+              "label": "Search apps",
+              "id": "query"
+            },
+            {
+              "type": "collection",
+              "source": "apps.installed",
+              "arrangement": "list",
+              "label": "Matching applications",
+              "id": "app-results",
+              "expand": true
+            },
+            {
+              "type": "row",
+              "children": [
+                {
+                  "type": "label",
+                  "role": "eyebrow",
+                  "text": "WORLD TIME"
+                },
+                {
+                  "type": "button",
+                  "label": "Dawn",
+                  "action": {
+                    "id": "preview_phase",
+                    "phase": "dawn"
+                  },
+                  "role": "body",
+                  "id": "phase-dawn"
+                },
+                {
+                  "type": "button",
+                  "label": "Day",
+                  "action": {
+                    "id": "preview_phase",
+                    "phase": "day"
+                  },
+                  "role": "body",
+                  "id": "phase-day"
+                },
+                {
+                  "type": "button",
+                  "label": "Dusk",
+                  "action": {
+                    "id": "preview_phase",
+                    "phase": "dusk"
+                  },
+                  "role": "body",
+                  "id": "phase-dusk"
+                },
+                {
+                  "type": "button",
+                  "label": "Night",
+                  "action": {
+                    "id": "preview_phase",
+                    "phase": "night"
+                  },
+                  "role": "body",
+                  "id": "phase-night"
+                },
+                {
+                  "type": "spacer",
+                  "expand": true
+                },
+                {
+                  "type": "button",
+                  "label": "Auto",
+                  "action": {
+                    "id": "follow_clock"
+                  },
+                  "role": "accent",
+                  "id": "auto"
+                }
+              ],
+              "gap": 6,
+              "padding": 8,
+              "role": "surface"
+            },
+            {
+              "type": "label",
+              "role": "muted",
+              "text": "Type to filter  ·  ↑ ↓ to select  ·  Enter to launch  ·  Esc to close"
+            }
+          ],
+          "gap": 12,
+          "padding": 20
+        }
+      }
+    }
+  }
+}

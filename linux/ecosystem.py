@@ -97,7 +97,7 @@ def source(file):
         if file.suffix.lower()==".scenepack":
             try: import skinpack_v4
             except ImportError: skinpack_v4=None
-            if skinpack_v4 is not None and skinpack_v4.identify(original)=="scene.pack/4":
+            if skinpack_v4 is not None and skinpack_v4.identify(original) in skinpack_v4.FORMATS:
                 extracted=root/"v4";extracted.mkdir()
                 advanced=skinpack_v4.read(original,extracted)
                 package=extracted/"base.scenepack"
@@ -159,6 +159,36 @@ def plan(package,raw,manifest,source_digest,phase,apps=(),targets=None,descripto
         report["native_dock"]=dock
         report["native_wallpapers"]=wallpapers
         report["schedule"]=skinpack_v4.phase_schedule(advanced)
+        if advanced["format"]==skinpack_v4.FMT5:
+            import layout_schema
+            ui=advanced["ui"]
+            required_layout=ui.get("required",True)
+            assets=layout_schema.validate(ui)
+            dock_required=advanced["components"].get("dock",{}).get("required",False)
+            active=sys.platform.startswith("linux") and (required_layout or not dock_required)
+            detail=("SceneLayout tree uses one declared edge and window surfaces in a private GTK/Sway session; "
+                    "geometry is bounded and reflows/clamps to available space, and the renderer may choose a readable contrast fallback. "
+                    "App launches use trusted installed-entry IDs only after explicit user interaction. Native execution still needs a successful runtime probe.")
+            if active:
+                report["native_layout"]=ui
+                report["native_layout_assets"]={name:advanced["files"][name] for name in sorted(assets)}
+                for row in report["components"]:
+                    if row["component"]=="bars":
+                        row["detail"]="Native Sway status panel and SceneLayout authored edge; legacy GTK hotbar is not used."
+                    if row["component"]=="v4:dock":
+                        row["status"]="unsupported" if dock_required else "superseded"
+                        row["detail"]="Legacy dock style/assets not applied: replaced by SceneLayout authored edge. Required legacy dock conflicts with custom layout."
+                if dock_required and "dock" not in required:
+                    required.append("dock")
+            else:
+                detail=("Native SceneLayout unavailable on this platform." if not sys.platform.startswith("linux")
+                        else "Optional custom layout deferred to the required legacy dock; that dock retains its own capability limits.")
+                if required_layout:
+                    required.append("layout")
+                else:
+                    detail+=" Optional layout omitted; legacy renderer used where supported."
+            report["components"].append(dict(component="v5:layout",source="pack",required=required_layout,
+                    status="native-session" if active else "unsupported",detail=detail))
     report["digest"]=digest_obj(report)
     return report,phases
 
@@ -243,7 +273,7 @@ def install_icon_data(path,phases):
 
 def prepare_into(path,package,raw,manifest,original_digest,phase,full_export=True):
     report,phases=plan(package,raw,manifest,original_digest,phase)
-    require(not report.get("required_unsupported"),"Required v4 components unsupported: "+", ".join(report.get("required_unsupported",[])))
+    require(not report.get("required_unsupported"),"Required components unsupported: "+", ".join(report.get("required_unsupported",[])))
     # Called only on an exclusively created private destination.
     dest=path/"source.scenepack"
     snapshot_file(package,dest,MAX)
@@ -259,12 +289,22 @@ def prepare_into(path,package,raw,manifest,original_digest,phase,full_export=Tru
         world_scene.atomic_json(path/"assets"/"world.json",source_info)
         advanced_assets=path/"assets"/"v4-dock";advanced_assets.mkdir()
         for row in report["native_dock"].values():
-            for relative in row["assets"].values():
+            for relative in row.get("assets",{}).values():
                 name=Path(relative).name
                 dest_asset=advanced_assets/name
                 if not dest_asset.exists():
                     shutil.copyfile(manifest["_v4_assets"]/name,dest_asset)
         snapshot_file(manifest["_portable"],path/"portable.scenepack")
+    if report.get("native_layout") is not None:
+        world_scene.atomic_json(path/"assets"/"layout.json",report["native_layout"])
+        art_dir=path/"assets"/"layout-art"
+        art_dir.mkdir()
+        for relative,expected in report["native_layout_assets"].items():
+            name=Path(relative).name
+            dst=art_dir/name
+            shutil.copyfile(manifest["_v4_assets"]/name,dst)
+            require(dst.stat().st_size==expected["bytes"] and archive.digest(dst)==expected["sha256"],
+                    "Imported layout asset failed verified digest.")
     art=path/"assets"/"bar-art"; art.mkdir()
     import barart
     if "bars" in manifest["components"]:
@@ -286,6 +326,8 @@ def prepare_into(path,package,raw,manifest,original_digest,phase,full_export=Tru
                         "icon_themes":icons,"app_themes":"app-themes" if full_export else None,
                         "plasma_preview":"native" if full_export else None,
                         "chrome":"chrome" if full_export and "chrome" in manifest["components"] else None}
+    if report.get("native_layout") is not None:
+        report["generated"].update(layout="assets/layout.json",layout_art="assets/layout-art")
     report["source_pack"]="portable.scenepack" if manifest.get("_v4") else "source.scenepack"
     if manifest.get("_v4"): report["normalized_pack"]="source.scenepack"
     report["generated_files"]={str(x.relative_to(path)):archive.digest(x) for x in path.rglob("*")
@@ -298,6 +340,8 @@ def prepare(file,path,phase="day",full_export=True):
     path=Path(path).absolute()
     require(path.resolve()==path and not os.path.lexists(path),"Choose a new non-symlink directory.")
     with source(file) as inputs:
+        approval,_=plan(*inputs,phase)
+        require(not approval.get("required_unsupported"),"Required components unsupported: "+", ".join(approval.get("required_unsupported",[])))
         path.mkdir(mode=0o700)
         identity=path.stat()
         try: return prepare_into(path,*inputs,phase,full_export)
@@ -341,7 +385,7 @@ def main(argv):
     with source(args.file) as inputs:
         report,phases=plan(*inputs,args.phase,args.apps,targets,args.adapter)
         if args.command=="plan": return report
-        require(not report.get("required_unsupported"),"Unsupported required v4 components.")
+        require(not report.get("required_unsupported"),"Unsupported required components.")
         require(args.apps and report["digest"]==args.expect and report["apps"]["ready"],
                 "Select apps explicitly and supply exact fresh ecosystem plan digest.")
         return {"source_sha256":report["source_sha256"],"phase":args.phase,

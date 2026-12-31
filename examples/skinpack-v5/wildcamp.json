@@ -1,0 +1,365 @@
+{
+  "format": "scene.pack/5",
+  "id": "wildcamp",
+  "name": "Wildcamp · Lantern Valley",
+  "version": "1.0.0",
+  "author": "ScenePack",
+  "license": "MIT",
+  "base": "base.scenepack",
+  "phases": {
+    "dawn": "05:30",
+    "day": "08:00",
+    "dusk": "17:00",
+    "night": "20:00"
+  },
+  "components": {
+    "desktop": {
+      "required": true,
+      "variants": {
+        "dawn": {
+          "assets": {
+            "background": "assets/wildcamp-dawn.png"
+          }
+        },
+        "day": {
+          "assets": {
+            "background": "assets/wildcamp-day.png"
+          }
+        },
+        "dusk": {
+          "assets": {
+            "background": "assets/wildcamp-dusk.png"
+          }
+        },
+        "night": {
+          "assets": {
+            "background": "assets/wildcamp-night.png"
+          }
+        }
+      }
+    }
+  },
+  "ui": {
+    "format": "scene.layout/1",
+    "required": true,
+    "entry": "inventory",
+    "surfaces": {
+      "hotbar": {
+        "presentation": "edge",
+        "edge": "bottom",
+        "width": 1000,
+        "height": 100,
+        "title": "Wildcamp · Hotbar",
+        "style": {
+          "shape": "pixel",
+          "border": 2,
+          "radius": 0,
+          "colors": {
+            "background": "base",
+            "foreground": "ink",
+            "accent": "accent",
+            "border": "accent",
+            "indicator": "signal"
+          }
+        },
+        "root": {
+          "type": "row",
+          "children": [
+            {
+              "type": "image",
+              "asset": "assets/wildcamp-crest.png",
+              "width": 52,
+              "height": 52
+            },
+            {
+              "type": "column",
+              "children": [
+                {
+                  "type": "label",
+                  "role": "title",
+                  "text": "WILDCAMP"
+                },
+                {
+                  "type": "label",
+                  "role": "eyebrow",
+                  "text": "LANTERN VALLEY"
+                }
+              ],
+              "gap": 2,
+              "padding": 0
+            },
+            {
+              "type": "spacer",
+              "expand": true
+            },
+            {
+              "type": "button",
+              "label": "Inventory",
+              "action": {
+                "id": "open",
+                "surface": "inventory"
+              },
+              "role": "accent",
+              "id": "open-inventory",
+              "icon": "assets/wildcamp-inventory.png",
+              "icon_size": 32
+            },
+            {
+              "type": "button",
+              "label": "Terminal",
+              "action": {
+                "id": "terminal"
+              },
+              "role": "body",
+              "id": "terminal",
+              "icon": "assets/wildcamp-terminal.png",
+              "icon_size": 32
+            },
+            {
+              "type": "button",
+              "label": "World time",
+              "action": {
+                "id": "follow_clock"
+              },
+              "role": "body",
+              "id": "follow-clock",
+              "icon": "assets/wildcamp-clock.png",
+              "icon_size": 30
+            },
+            {
+              "type": "spacer",
+              "expand": true
+            },
+            {
+              "type": "column",
+              "children": [
+                {
+                  "type": "label",
+                  "role": "eyebrow",
+                  "text": "TRAIL MARKERS"
+                },
+                {
+                  "type": "row",
+                  "children": [
+                    {
+                      "type": "button",
+                      "label": "1",
+                      "action": {
+                        "id": "workspace",
+                        "number": 1
+                      },
+                      "role": "body",
+                      "id": "workspace-1"
+                    },
+                    {
+                      "type": "button",
+                      "label": "2",
+                      "action": {
+                        "id": "workspace",
+                        "number": 2
+                      },
+                      "role": "body",
+                      "id": "workspace-2"
+                    },
+                    {
+                      "type": "button",
+                      "label": "3",
+                      "action": {
+                        "id": "workspace",
+                        "number": 3
+                      },
+                      "role": "body",
+                      "id": "workspace-3"
+                    }
+                  ],
+                  "gap": 3,
+                  "padding": 0
+                }
+              ],
+              "gap": 4,
+              "padding": 0
+            },
+            {
+              "type": "column",
+              "children": [
+                {
+                  "type": "label",
+                  "role": "eyebrow",
+                  "bind": "world.phase"
+                },
+                {
+                  "type": "label",
+                  "role": "title",
+                  "bind": "clock.local"
+                }
+              ],
+              "gap": 2,
+              "padding": 0
+            }
+          ],
+          "gap": 10,
+          "padding": 10
+        }
+      },
+      "inventory": {
+        "presentation": "window",
+        "width": 760,
+        "height": 500,
+        "title": "Wildcamp · Inventory",
+        "style": {
+          "shape": "pixel",
+          "border": 2,
+          "radius": 0,
+          "colors": {
+            "background": "base",
+            "foreground": "ink",
+            "accent": "accent",
+            "border": "accent",
+            "indicator": "signal"
+          }
+        },
+        "root": {
+          "type": "column",
+          "children": [
+            {
+              "type": "row",
+              "children": [
+                {
+                  "type": "image",
+                  "asset": "assets/wildcamp-inventory.png",
+                  "width": 60,
+                  "height": 60
+                },
+                {
+                  "type": "column",
+                  "children": [
+                    {
+                      "type": "label",
+                      "role": "eyebrow",
+                      "text": "TRAVEL PACK"
+                    },
+                    {
+                      "type": "label",
+                      "role": "title",
+                      "text": "Inventory"
+                    },
+                    {
+                      "type": "label",
+                      "role": "muted",
+                      "text": "Choose an installed application to open."
+                    }
+                  ],
+                  "gap": 3,
+                  "padding": 0
+                },
+                {
+                  "type": "spacer",
+                  "expand": true
+                },
+                {
+                  "type": "button",
+                  "label": "Close",
+                  "action": {
+                    "id": "close"
+                  },
+                  "role": "body",
+                  "id": "close"
+                }
+              ],
+              "gap": 12,
+              "padding": 8,
+              "role": "surface"
+            },
+            {
+              "type": "label",
+              "role": "eyebrow",
+              "text": "EQUIPMENT  ·  INSTALLED APPS"
+            },
+            {
+              "type": "collection",
+              "source": "apps.installed",
+              "arrangement": "grid",
+              "columns": 4,
+              "label": "Installed applications",
+              "id": "app-grid",
+              "expand": true
+            },
+            {
+              "type": "row",
+              "children": [
+                {
+                  "type": "label",
+                  "role": "eyebrow",
+                  "text": "DAYLIGHT"
+                },
+                {
+                  "type": "button",
+                  "label": "Dawn",
+                  "action": {
+                    "id": "preview_phase",
+                    "phase": "dawn"
+                  },
+                  "role": "body",
+                  "id": "phase-dawn"
+                },
+                {
+                  "type": "button",
+                  "label": "Day",
+                  "action": {
+                    "id": "preview_phase",
+                    "phase": "day"
+                  },
+                  "role": "body",
+                  "id": "phase-day"
+                },
+                {
+                  "type": "button",
+                  "label": "Dusk",
+                  "action": {
+                    "id": "preview_phase",
+                    "phase": "dusk"
+                  },
+                  "role": "body",
+                  "id": "phase-dusk"
+                },
+                {
+                  "type": "button",
+                  "label": "Night",
+                  "action": {
+                    "id": "preview_phase",
+                    "phase": "night"
+                  },
+                  "role": "body",
+                  "id": "phase-night"
+                },
+                {
+                  "type": "spacer",
+                  "expand": true
+                },
+                {
+                  "type": "button",
+                  "label": "Auto",
+                  "action": {
+                    "id": "follow_clock"
+                  },
+                  "role": "accent",
+                  "id": "auto"
+                }
+              ],
+              "gap": 7,
+              "padding": 6,
+              "role": "surface"
+            },
+            {
+              "type": "label",
+              "role": "muted",
+              "text": "Arrow keys to choose  ·  Enter to open  ·  Esc to return"
+            }
+          ],
+          "gap": 12,
+          "padding": 16
+        }
+      }
+    }
+  }
+}

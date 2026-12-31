@@ -106,6 +106,10 @@ def config(path,phase,c,size):
         "bindsym $mod+Shift+Left move left","bindsym $mod+Shift+Right move right",
         "bindsym $mod+Shift+e exit",
     ]
+    if (path/"assets/layout.json").is_file():
+        # Trusted fixed app id/title prefix, not a regular expression from the pack.
+        lines.extend(['for_window [app_id="^scenepack.layout-window$"] floating enable',
+                      'for_window [title="^ScenePack layout · "] floating enable'])
     for i in range(1,10):
         lines.extend([f"bindsym $mod+{i} workspace number {i}",f"bindsym $mod+Shift+{i} move container to workspace number {i}"])
     lines.extend(["bar {","    id scene","    position top","    height 30","    font pango:DejaVu Sans 10",
@@ -199,19 +203,29 @@ def run_session(args):
     need(SAFE_PATH.fullmatch(str(SCRIPT)) and SAFE_PATH.fullmatch(sys.executable),"use a checkout path containing safe characters")
     req={"mode":"preview","time":args.time} if args.time else {"mode":"auto"}
     snap=scene.snapshot(req)
-    path.mkdir(mode=0o700)
     if ecosystem_mode:
         import ecosystem
         with ecosystem.source(args.pack) as inputs:
+            # Untrusted package and required component support are checked before
+            # creating the destination. Remove only our own fresh failed directory.
             advanced=inputs[2].get("_v4")
             if advanced:
                 import skinpack_v4
                 values=skinpack_v4.phase_schedule(advanced)
                 schedule=tuple((p,scene.parse_time(values[p])) for p in scene.PHASES)
                 snap=scene.snapshot(req,schedule=schedule)
-            report=ecosystem.prepare_into(path,*inputs,snap["phase"])
+            reviewed,_=ecosystem.plan(*inputs,snap["phase"])
+            need(not reviewed.get("required_unsupported"),"Required component unsupported.")
+            path.mkdir(mode=0o700)
+            identity=path.stat()
+            try:report=ecosystem.prepare_into(path,*inputs,snap["phase"])
+            except BaseException:
+                if path.exists() and not path.is_symlink() and path.stat().st_ino==identity.st_ino and path.stat().st_dev==identity.st_dev:
+                    shutil.rmtree(path)
+                raise
         doc=scene.read_document(path/"assets")
     else:
+        path.mkdir(mode=0o700)
         doc=scene.materialize(path/"assets",args.pack)
     scene.atomic_json(path/"clock.json",req)
     scene.atomic_json(path/"phase.json",snap)
@@ -247,16 +261,20 @@ def run_session(args):
             scene.atomic_json(path/"session.json",dict(socket=str(sock),display=display,pid=proc.pid,backend=env["WLR_BACKENDS"]))
             if ecosystem_mode:
                 data=read_json(path/"session.json")
+                native_layout=(path/"assets/layout.json").is_file()
+                shell_script="layout_shell.py" if native_layout else "native_shell.py"
+                shell_mode="edge" if native_layout else "hotbar"
+                evidence=path/("layout-edge.json" if native_layout else "hotbar.json")
                 shell_log=(path/"hotbar.log").open("w")
                 try:
-                    shell=subprocess.Popen([sys.executable,"-I","-B",str(ROOT/"linux/native_shell.py"),"hotbar",str(path)],
+                    shell=subprocess.Popen([sys.executable,"-I","-B",str(ROOT/"linux"/shell_script),shell_mode,str(path)],
                                            env=child_env(path,data),stdout=shell_log,stderr=shell_log)
                 finally: shell_log.close()
                 deadline=time.monotonic()+12
-                while time.monotonic()<deadline and shell.poll() is None and not (path/"hotbar.json").exists():
+                while time.monotonic()<deadline and shell.poll() is None and not evidence.exists():
                     time.sleep(.1)
-                need(shell.poll() is None and (path/"hotbar.json").exists(),
-                     "Native hotbar failed to map; inspect "+str(path/"hotbar.log"))
+                need(shell.poll() is None and evidence.exists(),
+                     "Native control surface failed to map; inspect "+str(path/"hotbar.log"))
             print(json.dumps({"session":str(path),"backend":env["WLR_BACKENDS"],"status":"running"}),flush=True)
             old=snap["phase"]; previous=snap
             while proc.poll() is None and not stopping:
@@ -306,8 +324,21 @@ def open_terminal(path,data):
     # Fixed executable; no arbitrary theme-supplied command. A real shell opens as a client.
     subprocess.Popen(["foot","--app-id=scenepack.terminal","--config",str(phase_config(path,".ini"))],env=child_env(path,data),start_new_session=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 
-def open_catalog(path,data):
+def open_catalog(path,data,surface=None):
     need((path/"ecosystem.json").is_file(),"Inventory requires ecosystem launch.")
+    if (path/"assets/layout.json").is_file():
+        import layout_schema
+        ui=read_json(path/"assets/layout.json")
+        layout_schema.validate(ui)
+        surface=surface or ui["entry"]
+        need(surface in ui["surfaces"] and ui["surfaces"][surface]["presentation"]=="window",
+             "Only an approved declared ordinary window may open.")
+        args=[sys.executable,"-I","-B",str(ROOT/"linux/layout_shell.py"),"window",str(path),"--surface",surface]
+        # A diagnostic file inside the private session, not host settings or pack code.
+        with (path/"layout-window.log").open("a") as log:
+            subprocess.Popen(args,env=child_env(path,data),start_new_session=False,stdout=log,stderr=log)
+        return
+    need(surface is None,"Legacy catalog has no named surfaces.")
     subprocess.Popen([sys.executable,"-I","-B",str(ROOT/"linux/native_shell.py"),"catalog",str(path)],
         env=child_env(path,data),start_new_session=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 
@@ -317,6 +348,7 @@ def clock_set(path,when):
     scene.snapshot(req); scene.atomic_json(path/"clock.json",req)
 
 def menu(path,data):
+    if (path/"assets/layout.json").is_file():return open_catalog(path,data)
     choices=["Terminal","Follow local time","Preview dawn","Preview day","Preview dusk","Preview night",
              "Workspace 1","Workspace 2","Workspace 3"]
     result=subprocess.run(["wofi","--dmenu","--prompt","ScenePack","--style",str(phase_config(path,".css")),

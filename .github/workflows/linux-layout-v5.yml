@@ -1,0 +1,56 @@
+name: Native declarative v5 layout acceptance
+on:
+  push:
+    branches: [linux-layout-v5]
+    paths:
+      - 'linux/**'
+      - 'pack/**'
+      - 'examples/skinpack-v5/**'
+      - 'tests/**'
+      - '.github/workflows/linux-layout-v5.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-layout:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container: debian:trixie-slim
+    steps:
+      - name: Install real native runtime in disposable CI container
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates python3 python3-pil python3-gi gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 librsvg2-common sway swaybg foot mousepad wofi grim wtype fonts-dejavu-core fonts-dejavu-mono adwaita-icon-theme
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Create unprivileged test user and private output paths
+        run: |
+          useradd -m -s /bin/bash scene
+          mkdir -p /tmp/layout-shots /tmp/layout-packs /tmp/legacy-shots /tmp/legacy-shots-v3
+          chown scene:scene /tmp/layout-shots /tmp/layout-packs /tmp/legacy-shots /tmp/legacy-shots-v3
+      - name: Retain v4 and v5 package and one-click import regression checks
+        run: |
+          runuser -u scene -- python3 -B -m unittest discover -s tests -p 'test_skinpack_v4.py' -v
+          runuser -u scene -- python3 -B -m unittest discover -s tests -p 'test_importer.py' -v
+          runuser -u scene -- python3 -B -m unittest discover -s tests -p 'test_ecosystem.py' -v
+          runuser -u scene -- python3 -B -m unittest discover -s tests -p 'test_layout_schema.py' -v
+      - name: Build two original worlds from editable declarative sources
+        run: |
+          runuser -u scene -- python3 -I -B examples/skinpack-v5/build_examples.py /tmp/layout-packs
+      - name: Native v5 bottom grid / right search keyboard and app acceptance
+        run: |
+          runuser -u scene -- python3 -B tests/layout_native_smoke.py --voxel /tmp/layout-packs/wildcamp.scenepack --orbit /tmp/layout-packs/starbridge.scenepack --shots /tmp/layout-shots
+      - name: Real legacy v3 and v4 rendering and reversible one-click import
+        run: |
+          runuser -u scene -- python3 -B tests/ecosystem_native_smoke.py --entry import --shots /tmp/legacy-shots-v3
+          runuser -u scene -- python3 -B tests/ecosystem_native_smoke.py --entry import --v4 --shots /tmp/legacy-shots
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: native-layout-v5-evidence
+          path: |
+            /tmp/layout-shots/*.png
+            /tmp/layout-shots/native-evidence.json
+            /tmp/layout-packs/*.scenepack
+          retention-days: 7

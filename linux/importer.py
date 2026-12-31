@@ -103,6 +103,9 @@ def make_preview(report,host,headless):
                     dict(group="manual",scope="Chrome extension loading, unsupported app themes, app restart/reload and native toolkit/portal permissions remain explicit."),
                     dict(group="administrator",scope="Boot, display manager, PAM, credential, real lock screen and system-wide changes are not performed."),
                 ])
+    if "native_layout" in report:
+        review["session"]["native_layout"]=report["native_layout"]
+        review["session"]["native_layout_assets"]=report["native_layout_assets"]
     # This digest binds exact selected targets, validated config bytes/permissions
     # and adapter identity through transaction.digest. Full package hash is bound.
     # Volatile native availability does not alter consent to host app writes.
