@@ -1,0 +1,57 @@
+{
+  "format": "scene.layout-native-evidence/1",
+  "captures": {
+    "starbridge-application-night.png": "e6cda2856c8e6f9480f82b7adbc28493b57a6e9cb4cdff8a9436aab23c729563",
+    "starbridge-application-open.png": "b95e9a91d4261036a768eb7c816f7d9df0fc1236e87bf03a2150d4a614f62216",
+    "starbridge-desktop-day.png": "10f3cb91c64cd4fdea5d81e1591bea865bbf429fbbf280916b5cf02fbdfe121b",
+    "starbridge-launcher-night.png": "32e1ed730dd9284d59ca29692b2ac09962b62ce16f3562fb5078fa0c30487fc8",
+    "starbridge-search-command-list.png": "8f1c1e7b9b5da35004222557463698e66d3360dea174c04a170b094b737603d0",
+    "wildcamp-application-night.png": "67fda97eebc53580e1944657b1b76832ef1d11fbfc493d2ac14288cacd470c50",
+    "wildcamp-application-open.png": "7cc41eb3459f41345c51f488b66e1219fb38eb27548f87cbcb3b6fe6ade6db79",
+    "wildcamp-desktop-day.png": "1d482f29eba7168535fb2b6f663991274805df9f597b6e66fb1be0f668d4dcec",
+    "wildcamp-inventory-grid.png": "18bacfa0fd2cce76169d84da80edada08880ecc1eaeddc775ea322f99a9631fd",
+    "wildcamp-launcher-night.png": "f41046caabb9cd172e6010eaf745345d13c085bf48996e19401664210cb1a977"
+  },
+  "outcomes": [
+    {
+      "name": "wildcamp",
+      "source_sha256": "88a522dffffe7088e6d5f1092ada6c9450d1c72207e5a473d9eae3b1a56a2391",
+      "edge": "bottom",
+      "collection": "grid",
+      "edge_geometry": {
+        "height": 100,
+        "id": "hotbar",
+        "mapped": true,
+        "phase": "day",
+        "renderer": "scene.layout/1-gtk3",
+        "side": "bottom",
+        "width": 1280
+      },
+      "phase_after": "night",
+      "native_client_app_id": "scenepack.terminal",
+      "same_process_phase_change": true,
+      "outer_xdg_unchanged": true,
+      "normal_exit": true
+    },
+    {
+      "name": "starbridge",
+      "source_sha256": "b21df55eda53be1db759cef13c2354907e2ed4698a6755590ab54bcb5775c340",
+      "edge": "right",
+      "collection": "list",
+      "edge_geometry": {
+        "height": 690,
+        "id": "station",
+        "mapped": true,
+        "phase": "day",
+        "renderer": "scene.layout/1-gtk3",
+        "side": "right",
+        "width": 238
+      },
+      "phase_after": "night",
+      "native_client_app_id": "scenepack.terminal",
+      "same_process_phase_change": true,
+      "outer_xdg_unchanged": true,
+      "normal_exit": true
+    }
+  ]
+}
