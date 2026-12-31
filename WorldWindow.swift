@@ -20,6 +20,14 @@ private final class InventoryPanel:NSWindow {
 /// operation with a bound digest. No host action is triggered by a pack.
 @MainActor final class WorldWindow:NSObject, NSWindowDelegate {
     nonisolated static let request=Notification.Name("studio.scenepack.importer.showInventory")
+    nonisolated static let visibility=Notification.Name("studio.scenepack.importer.inventoryVisibility")
+    private func announceVisibility(_ shown:Bool){
+        guard Bundle.main.bundleIdentifier=="studio.scenepack.importer" else{return}
+        // The manager has its own preview window. Share visibility only,
+        // never which apps or which theme the user is browsing.
+        DistributedNotificationCenter.default().postNotificationName(Self.visibility,
+            object:String(getpid()),userInfo:["shown":shown],deliverImmediately:true)
+    }
     private let engine:WorldEngine?
     private let catalog:LakeCatalog
     private let inventory:WorldInventory
@@ -84,7 +92,7 @@ private final class InventoryPanel:NSWindow {
         panel.backgroundColor=lakeColor(theme.skin.base)
         panel.collectionBehavior=[.moveToActiveSpace,.fullScreenAuxiliary]
         panel.isExcludedFromWindowsMenu=false
-        panel.hasShadow=true
+        panel.hasShadow=false
         canvas.onOpen={ [weak self] app in self?.open(app) }
         canvas.onClose={ [weak self] in self?.close() }
         canvas.onChoose={ [weak self] key in self?.handle(key) }
@@ -138,6 +146,7 @@ private final class InventoryPanel:NSWindow {
         panel.setFrame(chosen.visibleFrame,display:true)
         updateButtons()
         panel.animationBehavior = .none
+        announceVisibility(true)
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps:true)
         panel.makeFirstResponder(canvas)
@@ -162,6 +171,7 @@ private final class InventoryPanel:NSWindow {
         refreshTimer?.invalidate();refreshTimer=nil
         canvas.air.stop()
         panel.orderOut(nil)
+        announceVisibility(false)
         onClose?()
         if restore,wasActive,let prior,!prior.isTerminated{prior.activate(options:[])}
         prior=nil
@@ -170,16 +180,22 @@ private final class InventoryPanel:NSWindow {
     func windowDidChangeOcclusionState(_ notification:Notification){canvas.air.refresh()}
     func windowDidBecomeKey(_ notification:Notification){
         if isAway {stopReturn();panel.makeFirstResponder(canvas)}
+        announceVisibility(true)
         canvas.air.refresh()
     }
     func windowDidResignKey(_ notification:Notification){
         canvas.air.stop()
-        guard !isAway,!writing,panel.attachedSheet==nil,panel.isVisible else{return}
-        if !NSApp.isActive{close(restore:false)}
+        // Activation may change one run loop after the key window does.
+        DispatchQueue.main.async{[weak self] in
+            guard let self,!self.isAway,!self.writing,self.panel.attachedSheet==nil,
+                  self.panel.isVisible,!self.panel.isKeyWindow,!NSApp.isActive else{return}
+            self.close(restore:false)
+        }
     }
     @objc private func screensChanged(){
         guard isVisible,let current=panel.screen ?? NSScreen.main else{return}
         panel.setFrame(current.visibleFrame,display:true)
+        canvas.sync()
     }
     @objc private func refresh(){
         guard isVisible else{return}
@@ -198,6 +214,7 @@ private final class InventoryPanel:NSWindow {
         guard let watch=returnWatch else{return}
         watch.stop()
         returnWatch=nil
+        canvas.partyInPanel=false
         onAwayChanged?(false)
     }
     // Keep the theme, chosen phase and original pre-scene application.
@@ -225,6 +242,11 @@ private final class InventoryPanel:NSWindow {
         }
         returnWatch=watch
         watch.start()
+        if Bundle.main.bundleIdentifier=="studio.scenepack.importer",inventory.showsSideRail,
+           !NSRunningApplication.runningApplications(withBundleIdentifier:"studio.blockdesk.workshop").isEmpty{
+            canvas.partyInPanel=true
+        }
+        announceVisibility(false)
         onAwayChanged?(true)
     }
     private func open(_ app:LakeApp){
@@ -236,6 +258,7 @@ private final class InventoryPanel:NSWindow {
         local.launch(app){ [weak self] reason in
             if let self,self.isAway{
                 self.stopReturn()
+                self.announceVisibility(true)
                 self.canvas.air.refresh()
                 self.canvas.say(reason)
                 return
@@ -340,6 +363,10 @@ private final class InventoryPanel:NSWindow {
         back.state=inventory.returnsToScene ? .on:.off
         back.target=self
         menu.addItem(back)
+        let side=NSMenuItem(title:"在其他应用右侧保留常用栏",action:#selector(toggleSideRail),keyEquivalent:"")
+        side.state=inventory.showsSideRail ? .on:.off
+        side.target=self
+        menu.addItem(side)
         if engine != nil {
             menu.addItem(.separator())
             let item=NSMenuItem(title:"打开其他 .scenepack…",action:#selector(pickFile),keyEquivalent:"")
@@ -359,6 +386,11 @@ private final class InventoryPanel:NSWindow {
         canvas.enter(inventory.opensScene ? .scene:.inventory)
         canvas.returnToScene=false
         canvas.say(inventory.opensScene ? "下次打开这套图鉴，先进入场景。":"下次打开这套图鉴，先显示应用列表。")
+    }
+    @objc private func toggleSideRail(){
+        inventory.showsSideRail.toggle()
+        inventory.foldsSideRail=false
+        canvas.say(inventory.showsSideRail ? "回到桌面或打开应用时，右侧保留前四个常用应用。":"已关闭这套主题的常驻侧栏。")
     }
     @objc private func toggleReturn(){
         inventory.returnsToScene.toggle()

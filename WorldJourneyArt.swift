@@ -51,7 +51,7 @@ extension WorldPaint {
     func drawJourney(_ view:WorldCanvas) {
         let area=view.visibleBoard
         base.setFill();area.fill()
-        image(theme.picture(phase),area,cover:true)
+        image(theme.picture(phase),view.sceneImageFrame,stretch:true)
         switch view.surface{
         case .layout:drawLayout(view)
         case .inventory:break
@@ -61,13 +61,11 @@ extension WorldPaint {
             let r=view.position(.scene)
             shadow{symbol("eye",r,19,ivory.withAlphaComponent(view.highlighted == .scene ? 1:0.44))}
         case .scene:
-            wash(area,color:skyInk,from:.init(x:0,y:area.minY),to:.init(x:0,y:area.minY+180),
-                 alpha:[0.64,0.24,0],stops:[0,0.54,1])
             wash(area,color:skyInk,from:.init(x:0,y:area.maxY),to:.init(x:0,y:area.maxY-126),
                  alpha:[0.69,0.39,0],stops:[0,0.52,1])
             drawCompass(view)
             drawTravelTools(view)
-            drawParty(view)
+            if !view.partyInPanel {drawParty(view)}
             drawTravelFooter(view)
             drawLandmarks(view,atlas:false)
         }
@@ -116,7 +114,7 @@ extension WorldPaint {
             let dx=(point.target.midX-scene.midX)/scene.width
             let dy=(point.target.midY-scene.midY)/scene.height
             let a=x+dx*99,b=y+dy*87
-            jewel(a,b,5,skyInk);jewel(a,b,3.6,i==view.pickedSite ? brass:ivory)
+            disk(a,b,i==view.pickedSite ? 4:2.8,i==view.pickedSite ? brass:ivory,skyInk,1.2)
         }
         let needle=NSBezierPath()
         needle.move(to:.init(x:x+9,y:y-13))
@@ -142,6 +140,11 @@ extension WorldPaint {
         }
         let title=view.position(.themes)
         let lit=view.highlighted == .themes
+        // Keep contrast local to the lettering, including over white clouds.
+        shadow(0.94,blur:3){
+            label(theme.name,.init(x:title.minX,y:title.minY,width:title.width-22,height:33),
+                  20,skyInk.withAlphaComponent(0.66),.bold,.left,title:true,kern:0.7)
+        }
         shadow(0.98,blur:6){
             label(theme.name,.init(x:title.minX,y:title.minY,width:title.width-22,height:33),
                   20,lit ? brass:ivory,.bold,.left,title:true,kern:0.7)
@@ -230,30 +233,17 @@ extension WorldPaint {
 
     private func drawLandmarks(_ view:WorldCanvas,atlas:Bool){
         let active=view.pickedSite
-        for (i,point) in view.journey.landmarks.enumerated(){
-            let r=view.position(.landmark(i))
-            guard r.width>0 else{continue}
-            let x=r.midX,y=r.midY,hover=active==i
-            shadow(0.92,blur:6){
-                if atlas {
-                    disk(x,y,hover ? 20:16,hover ? brass:skyInk,ivory,1.6)
+        if atlas {
+            for (i,point) in view.journey.landmarks.enumerated(){
+                let r=view.position(.landmark(i))
+                guard r.width>0 else{continue}
+                let hover=active==i
+                shadow(0.92,blur:6){
+                    disk(r.midX,r.midY,hover ? 20:16,hover ? brass:skyInk,ivory,1.6)
                     symbol(point.icon,r,16,hover ? skyInk:ivory,.semibold)
-                }else{
-                    let d:CGFloat=hover ? 16:11
-                    let glyph=NSBezierPath()
-                    glyph.move(to:.init(x:x,y:y-d*1.25));glyph.line(to:.init(x:x+d,y:y-1))
-                    glyph.line(to:.init(x:x,y:y+d*1.25));glyph.line(to:.init(x:x-d,y:y-1))
-                    glyph.close()
-                    skyInk.withAlphaComponent(0.68).setFill();glyph.fill()
-                    lakeStroke(glyph,hover ? brass:ivory,hover ? 2.6:1.6)
-                    shard(x,y-1,hover ? 10:7,brass)
-                    if hover{
-                        arc(x,y,22,165,216,ivory,1.6);arc(x,y,22,338,385,ivory,1.6)
-                    }
                 }
             }
-        }
-        if !atlas,let selected=active,view.journey.landmarks.indices.contains(selected){
+        }else if let selected=active,view.journey.landmarks.indices.contains(selected){
             let marker=view.position(.landmark(selected))
             if marker.isEmpty{return}
             let point=view.journey.landmarks[selected]

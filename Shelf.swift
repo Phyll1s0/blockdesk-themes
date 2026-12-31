@@ -46,6 +46,7 @@ final class LakeShelf:NSView {
     private var atRest=[String:NSImage]()
     private var icons=[String:NSImage]()
     private var systemSize=false
+    private var followsDock=false
     var margin:CGFloat {systemSize ? max(2,(cell*0.094).rounded()):ceil(cell*0.098)}
     func artSide(_ item:DockPiece)->CGFloat{
         // The system app icon already includes its transparent margins. Use
@@ -68,16 +69,18 @@ final class LakeShelf:NSView {
     required init?(coder:NSCoder){fatalError()}
     deinit{timer?.invalidate()}
     // Keep the four primary shortcuts contiguous. Collapse overflow into the applications menu.
-    func configure(_ list:[LakeApp], available:CGFloat, requested:CGFloat, folded:Bool,system:Bool=false) {
+    func configure(_ list:[LakeApp], available:CGFloat, requested:CGFloat, folded:Bool,system:Bool=false,mirrored:Bool=false) {
         let native=system && !folded
         let bezel:CGFloat=native ? 2*max(2,(requested*0.094).rounded())+3:22
-        let limit=max(5,Int((available-bezel)/requested)-4)
+        // Fit unpinned running apps as well. Compress gradually before
+        // putting any overflow into the applications menu.
+        let limit=max(5,Int((available-bezel)/min(requested,32))-4)
         var pieces=list.prefix(limit).map{DockPiece.program($0)}
-        pieces.insert(.cabinet,at:min(4,pieces.count))
+        pieces.insert(.cabinet,at:mirrored ? pieces.count:min(4,pieces.count))
         pieces += [.home,.all,.fold]
         if folded {pieces=[.unfold]}
         let width=folded ? CGFloat(36) : min(requested,floor((available-bezel)/CGFloat(pieces.count)))
-        let changed=systemSize != native || cell != width || tools.map(\.id) != pieces.map(\.id)
+        let changed=followsDock != mirrored || systemSize != native || cell != width || tools.map(\.id) != pieces.map(\.id)
         guard pieces != tools || changed else{return}
         if changed{
             selected = -1;down = -1;moved=false;hint?(-1)
@@ -87,7 +90,7 @@ final class LakeShelf:NSView {
             atRest=atRest.filter{valid.contains($0.key)}
             icons=icons.filter{valid.contains($0.key)}
         }
-        tools=pieces;cell=width;systemSize=native
+        tools=pieces;cell=width;systemSize=native;followsDock=mirrored
         for piece in pieces {
             if case .program(let app)=piece,icons[app.id]==nil && (renderer != nil || piece.artifact==nil) {
                 let img=NSWorkspace.shared.icon(forFile:app.url.path)
@@ -191,7 +194,7 @@ final class LakeShelf:NSView {
         hover(location(e))
     }
     override func mouseDown(with e:NSEvent){
-        if e.modifierFlags.contains(.control){rightMouseDown(with:e);return}
+        if e.modifierFlags.contains(.control){down = -1;rightMouseDown(with:e);return}
         dragStart=e.locationInWindow;moved=false
         down=location(e);hover(down);animate()
     }
@@ -209,6 +212,7 @@ final class LakeShelf:NSView {
         }
     }
     override func rightMouseDown(with e:NSEvent){
+        down = -1;moved=false
         let i=location(e);hover(-1)
         if tools.indices.contains(i){rightClick?(tools[i],self,NSPoint(x:slot(i).midX,y:bounds.maxY+3))}
     }
@@ -309,7 +313,7 @@ final class LakeShelf:NSView {
             let tool=tools[i]
             let active=isActive(tool)
             if let renderer {
-                renderer.bay(slot(i),phase:pose[i],active:active,divider:tool == .home && i>0)
+                renderer.bay(slot(i),phase:pose[i],active:active,divider:tool == (followsDock ? .cabinet:.home) && i>0)
                 continue
             }
             let r=slot(i),p=lakePath(r.insetBy(dx:0.8*u,dy:0.8*u),7*u)

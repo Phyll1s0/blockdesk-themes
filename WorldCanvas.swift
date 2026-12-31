@@ -40,6 +40,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
     var highlighted:WorldHit?
     var surface:WorldSurface = .inventory
     var returnToScene=false
+    var partyInPanel=false {didSet{if oldValue != partyInPanel{sync()}}}
     var journey=WorldJourney()
     var custom=WorldLayoutPage()
     var usesCollection:Bool {surface == .inventory || (surface == .layout && custom.collection != nil)}
@@ -295,9 +296,11 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
                 addSubview(button)
             }
             button.setAccessibilityLabel(title)
-            button.toolTip=title
+            if case .landmark=key,surface == .scene{button.toolTip=nil}
+            else{button.toolTip=title}
             button.frame=rect(r)
         }
+        window?.invalidateCursorRects(for:self)
         air.refresh()
         field.isHidden=surface != .inventory && !(surface == .layout && custom.search != nil)
         field.isEnabled=busy.isEmpty && !field.isHidden
@@ -322,6 +325,13 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         if let tracking {removeTrackingArea(tracking)}
         let area=NSTrackingArea(rect:.zero,options:[.inVisibleRect,.mouseMoved,.mouseEnteredAndExited,.activeInKeyWindow],owner:self,userInfo:nil)
         tracking=area;addTrackingArea(area)
+    }
+    override func resetCursorRects(){
+        guard surface == .scene,busy.isEmpty else{return}
+        for (i,point) in journey.landmarks.enumerated() where liveControls[.landmark(i)] != nil {
+            let hit=rect(point.target).intersection(bounds)
+            if !hit.isEmpty {addCursorRect(hit,cursor:.pointingHand)}
+        }
     }
     override func mouseMoved(with e:NSEvent){
         let p=convert(e.locationInWindow,from:nil)

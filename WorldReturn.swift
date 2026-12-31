@@ -147,6 +147,9 @@ struct WorldReturn {
             return
         }
         let pid=app.processIdentifier
+        // A nonactivating shortcut leaves the previous app in front while
+        // Launch Services starts its replacement. Do not cancel that launch.
+        if trip.owner==nil,app==previous,!trip.accepts(app.bundleIdentifier,pid:pid),now-trip.started<20{return}
         guard trip.accepts(app.bundleIdentifier,pid:pid) else{switched(to:app);return}
         if app.isTerminated{return}
         target=app

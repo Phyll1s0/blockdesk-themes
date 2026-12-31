@@ -55,6 +55,13 @@ struct WorldJourney {
         return NSRect(x:rect.midX-image.width*k/2,y:rect.midY-image.height*k/2,
                       width:image.width*k,height:image.height*k)
     }
+    // The controls fit the usable area. The sky continues behind the
+    // native menu bar and any visible Dock, even on an offset display.
+    static func desktopViewport(board:NSRect,scale:CGFloat,window:NSRect,screen:NSRect)->NSRect{
+        NSRect(x:board.minX+(screen.minX-window.minX)/scale,
+               y:board.minY+(window.maxY-screen.maxY)/scale,
+               width:screen.width/scale,height:screen.height/scale)
+    }
     static func marker(_ preferred:NSRect,inside target:NSRect,avoiding reserved:[NSRect],bounds:NSRect?=nil)->NSRect?{
         func clear(_ box:NSRect)->Bool{!reserved.contains(where:{$0.intersects(box)})}
         if clear(preferred){return preferred}
@@ -80,7 +87,7 @@ struct WorldJourney {
     }
     mutating func prepare(_ view:WorldCanvas){
         let map=view.surface == .atlas
-        imageFrame=Self.fit(view.theme.picture(view.phase).size,in:map ? Self.chart:view.visibleBoard,cover:!map)
+        imageFrame=map ? Self.fit(view.theme.picture(view.phase).size,in:Self.chart,cover:false):view.sceneImageFrame
         let f=imageFrame
         let apps=view.inventory.apps
         landmarks=SceneZone.defaultZones(view.theme.skin).map { zone in
@@ -99,6 +106,15 @@ struct WorldJourney {
 }
 
 extension WorldCanvas {
+    var sceneImageFrame:NSRect {
+        if scale>0,let window,let screen=window.screen,window.frame==screen.visibleFrame {
+            let desktop=WorldJourney.desktopViewport(board:visibleBoard,scale:scale,
+                                                     window:window.frame,screen:screen.frame)
+            let rect=theme.skin.desktopPlate(theme.skin.desktopSource(theme.scene.size),in:desktop)
+            if rect.height+0.01>=desktop.height{return rect}
+        }
+        return WorldJourney.fit(theme.picture(phase).size,in:visibleBoard,cover:true)
+    }
     var pickedSite:Int?{
         switch highlighted {
         case .landmark(let n),.route(let n):return n
@@ -143,7 +159,7 @@ extension WorldCanvas {
                 fixed(.search,.init(x:right-192,y:top,width:54,height:54),"搜索应用  ⌘F")
                 fixed(.book,.init(x:right-124,y:top,width:54,height:54),"应用图鉴  B")
                 fixed(.close,.init(x:right-54,y:top,width:54,height:54),"回到桌面  Esc")
-                for (i,app) in inventory.favorites.prefix(4).enumerated(){
+                for (i,app) in inventory.favorites.prefix(4).enumerated() where !partyInPanel{
                     fixed(.quick(i),.init(x:right-210,y:area.midY-184+CGFloat(i)*78,width:210,height:70),
                           "打开"+app.title+"  \(i+1) · 右键从快捷栏移出")
                 }

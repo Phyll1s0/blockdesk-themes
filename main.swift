@@ -245,17 +245,6 @@ if mode=="--finder-folders"{
     }catch{fail(error.localizedDescription)}
 }
 guard let picture=try? Skin.current.picture() else{fail("缺少景匣桌面底图")}
-func artData(size:NSSize, paint:()->Void)throws ->Data{
-    let w=Int(size.width),h=Int(size.height)
-    guard let b=NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:w,pixelsHigh:h,bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0),
-          let gc=NSGraphicsContext(bitmapImageRep:b) else{throw CocoaError(.fileWriteUnknown)}
-    NSGraphicsContext.saveGraphicsState()
-    NSGraphicsContext.current=gc;gc.imageInterpolation = .high
-    gc.cgContext.clear(CGRect(origin:.zero,size:size));paint()
-    gc.flushGraphics();NSGraphicsContext.restoreGraphicsState()
-    guard let data=b.representation(using:.png,properties:[:]) else{throw CocoaError(.fileWriteUnknown)}
-    return data
-}
 func writeArt(_ file:URL, size:NSSize, paint:()->Void)throws {
     try artData(size:size,paint:paint).write(to:file,options:.withoutOverwriting)
 }

@@ -191,14 +191,17 @@ struct WorldPaint {
 }
 
 extension WorldPaint {
-    func originalIcon(_ app:LakeApp,_ view:WorldCanvas) -> NSImage {
-        if let image=view.icons.object(forKey:app.id as NSString){return image}
+    private func originalIcon(_ app:LakeApp,_ icons:NSCache<NSString,NSImage>) -> NSImage {
+        if let image=icons.object(forKey:app.id as NSString){return image}
         let icon=NSWorkspace.shared.icon(forFile:app.url.path)
         icon.size=NSSize(width:128,height:128)
-        view.icons.setObject(icon,forKey:app.id as NSString)
+        icons.setObject(icon,forKey:app.id as NSString)
         return icon
     }
     func item(_ app:LakeApp,in r:NSRect,view:WorldCanvas) {
+        item(app,in:r,icons:view.icons)
+    }
+    func item(_ app:LakeApp,in r:NSRect,icons:NSCache<NSString,NSImage>) {
         let slot=app.id=="com.apple.finder" ? "folder":SceneRail.layer(.program(app))
         let unique=skin.layer("app."+app.id.lowercased())
         let icon=unique ?? slot.flatMap{skin.layer($0)}
@@ -206,13 +209,13 @@ extension WorldPaint {
             image(icon,r)
             if unique==nil,let slot,["browser","editor","terminal","folder"].contains(slot),r.width>45 {
                 let d=r.width*0.39
-                image(originalIcon(app,view),.init(x:r.maxX-d*0.78,y:r.maxY-d*0.8,width:d,height:d))
+                image(originalIcon(app,icons),.init(x:r.maxX-d*0.78,y:r.maxY-d*0.8,width:d,height:d))
             }
         }else{
             let plate=skin.layer("plate") ?? (pixel ? skin.layer("slot"):nil)
             if let plate{image(plate,r)}
             let inset=plate==nil ? 0:r.width*0.106
-            image(originalIcon(app,view),r.insetBy(dx:inset,dy:inset))
+            image(originalIcon(app,icons),r.insetBy(dx:inset,dy:inset))
         }
     }
     func drawInventory(_ view:WorldCanvas) {

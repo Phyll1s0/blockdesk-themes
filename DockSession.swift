@@ -86,6 +86,10 @@ final class DockSession {
 
     static var restorePending: Bool { !DockMarker.read().isEmpty }
 
+    // Reuse the same per-user identity checks for explicit pin edits.
+    static func dockProcess()->pid_t?{DockPrefs.dockPID()}
+    static func reloadDock(_ pid:pid_t)->Bool{DockPrefs.reload(pid)}
+
     private static func executable(_ pid: pid_t) -> String? {
         guard pid > 1 else { return nil }
         var path = [CChar](repeating: 0, count: 4096)

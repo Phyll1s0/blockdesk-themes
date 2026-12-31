@@ -42,7 +42,7 @@ final class WorldAtmosphere:NSView {
         else {stop();return}
         let scene=host.theme
         let phase=host.phase
-        let image=WorldJourney.fit(scene.picture(phase).size,in:host.visibleBoard,cover:true)
+        let image=host.sceneImageFrame
         let light=SceneZone.defaultZones(scene.skin).first{$0.action == .light}.map{ spot -> NSRect in
             let v=host.rect(NSRect(x:image.minX+spot.x*image.width,y:image.minY+spot.y*image.height,
                                    width:spot.w*image.width,height:spot.h*image.height))

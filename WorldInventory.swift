@@ -59,6 +59,25 @@ final class WorldInventory {
             defaults.set(newValue,forKey:returnKey)
         }
     }
+    // Only the local user can place controls over other apps. Never read
+    // these flags from an imported theme, or store them in a shared pack.
+    func rememberSideFavorites(){
+        if !themeID.isEmpty,showsSideRail,!favoritesIDs.isEmpty,defaults.object(forKey:preferenceKey)==nil{
+            defaults.set(favoritesIDs,forKey:preferenceKey)
+        }
+    }
+    var showsSideRail:Bool {
+        get {!themeID.isEmpty && defaults.bool(forKey:"Inventory.SideRail."+themeID)}
+        set {
+            guard !themeID.isEmpty else{return}
+            defaults.set(newValue,forKey:"Inventory.SideRail."+themeID)
+            rememberSideFavorites()
+        }
+    }
+    var foldsSideRail:Bool {
+        get {!themeID.isEmpty && defaults.bool(forKey:"Inventory.SideFolded."+themeID)}
+        set {if !themeID.isEmpty{defaults.set(newValue,forKey:"Inventory.SideFolded."+themeID)}}
+    }
     private var search=[String:String]()
     private static let first=["com.openai.codex","com.google.chrome","com.microsoft.vscode","com.apple.terminal",
                               "com.apple.finder","com.apple.notes","com.apple.mail","com.apple.music","com.apple.photos",

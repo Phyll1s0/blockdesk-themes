@@ -57,6 +57,8 @@ enum DesktopMotion: String {
         var unlockGate:Bool?
         var inventoryMode,inventoryEvent,inventoryPage,worldPhase:String?
         var inventoryVisible,inventoryAway:Bool?
+        var sideRailVisible,sideRailFolded,dockMirrored:Bool?
+        var sideRailCount:Int?
         var gateFrames:Int?
         var gateVideo:Bool?
         var gateOpeningReady:Bool?

@@ -35,7 +35,23 @@ import AppKit
         let slot=WorldJourney.marker(icon,inside:zone,avoiding:[blocked])!
         precondition(!slot.intersects(blocked) && zone.contains(NSPoint(x:slot.midX,y:slot.midY)))
         precondition(WorldJourney.marker(icon,inside:icon,avoiding:[blocked])==nil)
-        print("PASS · window lifecycle, foreground change, unknown samples, blocked markers")
+        for frame in [NSRect(x:0,y:0,width:1470,height:956),NSRect(x:-1920,y:180,width:1920,height:1080)]{
+            for dock in [NSPoint(x:0,y:0),NSPoint(x:58,y:0),NSPoint(x:0,y:82)]{
+                let usable=NSRect(x:frame.minX+dock.x,y:frame.minY+dock.y,
+                                  width:frame.width-dock.x,height:frame.height-dock.y-33)
+                let scale=min(usable.width/1280,usable.height/800)
+                let board=NSRect(x:-50,y:-3,width:usable.width/scale,height:usable.height/scale)
+                let viewport=WorldJourney.desktopViewport(board:board,scale:scale,window:usable,screen:frame)
+                let size=NSSize(width:1586,height:992)
+                let actual=Skin.lake.desktopPlate(size,in:viewport)
+                let desktop=Skin.lake.desktopPlate(size,in:frame)
+                precondition(abs((actual.minX-board.minX)*scale+usable.minX-desktop.minX)<0.01)
+                precondition(abs((actual.minY-board.minY)*scale+33-(frame.maxY-desktop.maxY))<0.01)
+                precondition(abs(actual.height*scale-desktop.height)<0.01)
+                precondition(abs(actual.width*scale-desktop.width)<0.01)
+            }
+        }
+        print("PASS · foreground and window lifecycle, displaced displays, menu and Dock crop")
     }
     @MainActor static func main() throws {
         checkReturn()
@@ -177,6 +193,10 @@ import AppKit
             }
             let zones=SceneZone.defaultZones(theme.skin)
             precondition(canvas.journey.landmarks.count==zones.count)
+            canvas.partyInPanel=true
+            precondition(canvas.position(.quick(0)).isEmpty)
+            canvas.partyInPanel=false
+            precondition(inventory.favorites.isEmpty || !canvas.position(.quick(0)).isEmpty)
             if let n=zones.firstIndex(where:{$0.action == .folder}){
                 precondition(canvas.journey.landmarks[n].app?.id=="com.apple.finder")
                 canvas.highlighted = .landmark(n)

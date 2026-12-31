@@ -69,15 +69,8 @@ final class LakeWorld:NSView{
         }
     }
     var showHints=false{didSet{needsDisplay=true}}
-    var scale:CGFloat {
-        let cover=max(bounds.width/sourceSize.width,bounds.height/sourceSize.height)
-        // Preserve the spacecraft hotspot on 16:10 displays.
-        return skin.scene=="orbit" ? min(cover,bounds.width/1552):cover
-    }
-    var plate:NSRect {
-        // Keep the left-hand console on screen when adapting the panorama.
-        .init(x:0,y:(bounds.height-sourceSize.height*scale)/2,width:sourceSize.width*scale,height:sourceSize.height*scale)
-    }
+    var plate:NSRect {skin.desktopPlate(sourceSize,in:bounds)}
+    var scale:CGFloat {plate.width/sourceSize.width}
     private var hovered = -1
     private var pressed = -1
     private var track:NSTrackingArea?
@@ -86,7 +79,7 @@ final class LakeWorld:NSView{
     private var focus=CAShapeLayer()
     init(size:NSSize, picture:NSImage) {
         self.picture=picture
-        let src=skin.modern ? (skin.scene=="embedded" ? picture.size:NSSize(width:1672,height:941)):NSSize(width:1585,height:992)
+        let src=skin.desktopSource(picture.size)
         sourceSize=src
         if let zones=skin.targets{
             lakeTargets=zones.map{t in
@@ -334,4 +327,16 @@ private final class LakePointButton:NSAccessibilityElement{
     var region:(()->NSRect)?
     override func accessibilityPerformPress()->Bool{run?();return true}
     override func accessibilityFrame()->NSRect{region?() ?? .zero}
+}
+
+func artData(size:NSSize, paint:()->Void)throws ->Data{
+    let w=Int(size.width),h=Int(size.height)
+    guard let b=NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:w,pixelsHigh:h,bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0),
+          let gc=NSGraphicsContext(bitmapImageRep:b) else{throw CocoaError(.fileWriteUnknown)}
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current=gc;gc.imageInterpolation = .high
+    gc.cgContext.clear(CGRect(origin:.zero,size:size));paint()
+    gc.flushGraphics();NSGraphicsContext.restoreGraphicsState()
+    guard let data=b.representation(using:.png,properties:[:]) else{throw CocoaError(.fileWriteUnknown)}
+    return data
 }
