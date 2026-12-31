@@ -160,3 +160,10 @@ Linux 测试覆盖真实 CLI 的示例包、预览、无桌面时的拒绝、Chr
 ```
 
 已实测 Kitty 0.51.1 与 Foot 1.21 旧版配置的两种配色（导出与受管配置），Neovim 0.13.0 读取 Normal highlight 的背景/前景，GTK3 读取两种配色的 Waybar 和应用样式。现代 Foot 可在确认支持双配置段的版本上增加 `--foot-dual`。
+
+### Illustrated interactive world
+
+See [Jadewater Valley](../examples/jadewater/README.md) for the four-phase
+ImageGen artwork, anchored native planting/fishing, actual crop growth
+sprites and the scene-backed application collection, wheel, map and menu.
+The ordinary app palette/legacy adapters remain separate from native world UI.

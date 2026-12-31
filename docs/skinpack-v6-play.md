@@ -53,3 +53,38 @@ from this portable data format. XDG isolation is not a general security sandbox.
 
 Linux CI tests use a disposable Sway compositor and real Wayland virtual pointer input,
 not click callbacks mocked in Python.
+
+## Anchored illustrated worlds — scene.play/2
+
+The optional, backward-compatible `scene.play/2` module retains all /1 fields
+and adds `anchors` plus optional `sprites`. It is still inside the
+`scene.pack/6` envelope; engines that understand /1 but not /2 must reject
+the new play module rather than silently substitute a different game.
+
+- `anchors` has exactly `dawn`, `day`, `dusk`, `night`. Each specifies
+  `plots` (one rectangle per plot) and `fish` (one rectangle). Rectangles
+  are `[x,y,width,height]` normalized to the corresponding static authored
+  background image. Width/height are bounded .025–.4; all values finite,
+  inside the image, and pairwise non-overlapping in each phase. A play target
+  is identified by its plot index, not its phase coordinates, so saves survive
+  daylight changes. Targets and actual image transform share coordinates.
+- Optional `sprites` is a list of one to six crop types, each defining three
+  fixed local PNG resources from the same verified archive: seedling, growing,
+  ripe. Rendering cycles the crop types across plot indices; the three stages
+  use the same planted timestamp and growth timer. Every reference participates
+  in the existing strict asset inventory, size/digest and PNG validator.
+- The trusted layer renderer handles drawing, cursor hit-testing, local
+  persistence and the fixed garden actions. A pack cannot define any input
+  function, arbitrary commands, CSS, JavaScript, network URLs, paths to host
+  files, or imported code.
+- The renderer uses cover positioning where all interaction targets remain
+  accessible, and falls back to fitted artwork for extreme output ratios.
+  Native HUD elements draw over the art without replacing the soil or water.
+- Optional /2 sprites fall back to host-rendered plant symbols if omitted.
+  Projection to v4 or to the exact v3 base removes the whole play module and
+  reports the semantic loss. The base still carries day/night artwork
+  and supported Mac appearance components.
+
+[Jadewater Valley](../examples/jadewater/README.md) is a complete illustrated
+authoring example, including four actual generated backgrounds and nine
+transparent growth-stage sprites.

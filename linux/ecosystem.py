@@ -202,7 +202,7 @@ def plan(package,raw,manifest,source_digest,phase,apps=(),targets=None,descripto
         for row in report["components"]:
             if row["component"]=="v4:launcher" and not row["required"]:
                 row["status"]="partial-native-session"
-                row["detail"]="Explorer uses phase menu background, icon, chart, bounded palette/shape/font and local app inventory; arbitrary layout and other slots are not applied."
+                row["detail"]="Explorer uses landscape phase menu background, icon, chart, bounded palette/shape/font and local app inventory; portrait menu artwork falls back to the scene, arbitrary layout and other slots are not applied."
     report["digest"]=digest_obj(report)
     return report,phases
 
@@ -319,6 +319,14 @@ def prepare_into(path,package,raw,manifest,original_digest,phase,full_export=Tru
             shutil.copyfile(manifest["_v4_assets"]/name,dst)
             require(dst.stat().st_size==expected["bytes"] and archive.digest(dst)==expected["sha256"],
                     "Imported layout asset failed verified digest.")
+    if report.get("play"):
+        import play_schema
+        sprite_dir=path/"assets"/"play-art";sprite_dir.mkdir()
+        for relative in play_schema.assets(report["play"]):
+            name=Path(relative).name;dst=sprite_dir/name
+            shutil.copyfile(manifest["_v4_assets"]/name,dst)
+            expected=manifest["_v4"]["files"][relative]
+            require(dst.stat().st_size==expected["bytes"] and archive.digest(dst)==expected["sha256"],"Imported crop sprite digest mismatch.")
     # The opt-in Explorer consumes the same validated outer role assets and
     # legacy hotspot data; local application discovery is never part of a theme.
     from PIL import Image

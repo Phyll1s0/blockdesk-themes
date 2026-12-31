@@ -1,0 +1,331 @@
+{
+  "world": "Jadewater Valley",
+  "coordinates": "normalized [0,1], x from left, y from top; apply consistently across phase backgrounds, preserve aspect ratio. Polygons approximate soil interior on day master.",
+  "plots": [
+    {
+      "id": 0,
+      "polygon": [
+        [
+          0.2506,
+          0.5813
+        ],
+        [
+          0.34211,
+          0.5813
+        ],
+        [
+          0.33194,
+          0.63231
+        ],
+        [
+          0.23146,
+          0.63231
+        ]
+      ],
+      "center": [
+        0.28903,
+        0.6068
+      ]
+    },
+    {
+      "id": 1,
+      "polygon": [
+        [
+          0.36902,
+          0.5813
+        ],
+        [
+          0.46232,
+          0.5813
+        ],
+        [
+          0.46411,
+          0.63549
+        ],
+        [
+          0.35885,
+          0.63549
+        ]
+      ],
+      "center": [
+        0.41358,
+        0.6084
+      ]
+    },
+    {
+      "id": 2,
+      "polygon": [
+        [
+          0.48744,
+          0.58236
+        ],
+        [
+          0.58313,
+          0.58236
+        ],
+        [
+          0.59749,
+          0.63549
+        ],
+        [
+          0.49402,
+          0.63549
+        ]
+      ],
+      "center": [
+        0.54052,
+        0.60893
+      ]
+    },
+    {
+      "id": 3,
+      "polygon": [
+        [
+          0.22309,
+          0.67056
+        ],
+        [
+          0.32835,
+          0.67163
+        ],
+        [
+          0.31818,
+          0.74176
+        ],
+        [
+          0.19677,
+          0.74176
+        ]
+      ],
+      "center": [
+        0.2666,
+        0.70643
+      ]
+    },
+    {
+      "id": 4,
+      "polygon": [
+        [
+          0.35825,
+          0.67163
+        ],
+        [
+          0.4689,
+          0.67163
+        ],
+        [
+          0.47488,
+          0.74389
+        ],
+        [
+          0.34928,
+          0.74389
+        ]
+      ],
+      "center": [
+        0.41283,
+        0.70776
+      ]
+    },
+    {
+      "id": 5,
+      "polygon": [
+        [
+          0.49462,
+          0.67163
+        ],
+        [
+          0.61005,
+          0.67163
+        ],
+        [
+          0.62978,
+          0.74176
+        ],
+        [
+          0.50419,
+          0.74176
+        ]
+      ],
+      "center": [
+        0.55966,
+        0.7067
+      ]
+    }
+  ],
+  "fishing": {
+    "water_center": [
+      0.885,
+      0.69
+    ],
+    "dock_center": [
+      0.75,
+      0.67
+    ],
+    "water_hitbox": [
+      0.85,
+      0.52,
+      0.12,
+      0.25
+    ]
+  },
+  "phases": {
+    "dawn": {
+      "file": "dawn.png",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "mode": "RGB",
+      "bytes": 2972852,
+      "sha256": "5db9cc45fb28e21f0ead7da131d0da908a258c10a6ea703b658dffc82b4a7b30",
+      "source": "OpenAI ImageGen; original artwork, no franchise assets"
+    },
+    "day": {
+      "file": "day.png",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "mode": "RGB",
+      "bytes": 3353632,
+      "sha256": "f8aff389ed23220cc7361106c70276268682a7f3782c4878eeffcf3e492a878d",
+      "source": "OpenAI ImageGen; original artwork, no franchise assets"
+    },
+    "dusk": {
+      "file": "dusk.png",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "mode": "RGB",
+      "bytes": 3135678,
+      "sha256": "281df5bccf827dd44d32eb70bc8e4055c4c359673921c6a945dcb5e3ed28301a",
+      "source": "OpenAI ImageGen; original artwork, no franchise assets"
+    },
+    "night": {
+      "file": "night.png",
+      "dimensions": [
+        1671,
+        941
+      ],
+      "mode": "RGB",
+      "bytes": 3222839,
+      "sha256": "2aaf49f1e4d39129d010927e68804a4e1bc35cdb7026dc369dea63156a4b52d6",
+      "source": "OpenAI ImageGen; original artwork, no franchise assets"
+    }
+  },
+  "sprites": {
+    "crops": {
+      "file": "crops.png",
+      "dimensions": [
+        1268,
+        1241
+      ],
+      "mode": "RGBA",
+      "bytes": 1314776,
+      "sha256": "cbbffe17077c7cf401aa3d90e30450112eb2c3c57f6c5f5809004d3bba88ef17",
+      "source": "OpenAI ImageGen; original artwork, no franchise assets"
+    },
+    "crop-carrot-1": {
+      "file": "crop-carrot-1.png",
+      "dimensions": [
+        128,
+        128
+      ],
+      "mode": "RGBA",
+      "bytes": 4455,
+      "sha256": "d31dd1e66b8737acd5f4450a12e7b3cf1e9fa7bd155ac1c047615efca4cad4cd",
+      "source": "OpenAI ImageGen; original artwork, no franchise assets"
+    },
+    "crop-carrot-2": {
+      "file": "crop-carrot-2.png",
+      "dimensions": [
+        128,
+        128
+      ],
+      "mode": "RGBA",
+      "bytes": 13534,
+      "sha256": "03fe5da23ed907ba181712910d722a98055f6caa997baa6941fcc7b21921e7cb",
+      "source": "OpenAI ImageGen; original artwork, no franchise assets"
+    },
+    "crop-carrot-3": {
+      "file": "crop-carrot-3.png",
+      "dimensions": [
+        128,
+        128
+      ],
+      "mode": "RGBA",
+      "bytes": 23748,
+      "sha256": "22c09f414cb19682cd366be130ed619bb22898e1f510a36156540a8725b41306",
+      "source": "OpenAI ImageGen; original artwork, no franchise assets"
+    },
+    "crop-strawberry-1": {
+      "file": "crop-strawberry-1.png",
+      "dimensions": [
+        128,
+        128
+      ],
+      "mode": "RGBA",
+      "bytes": 4968,
+      "sha256": "08a4be8b17ebf502f4cb2ed6c3138b5f7946219038ec517ec04d36257d12055c",
+      "source": "OpenAI ImageGen; original artwork, no franchise assets"
+    },
+    "crop-strawberry-2": {
+      "file": "crop-strawberry-2.png",
+      "dimensions": [
+        128,
+        128
+      ],
+      "mode": "RGBA",
+      "bytes": 14715,
+      "sha256": "ff73fe11ae8686cfb83761dd529812916458c586257150597ed8193232497365",
+      "source": "OpenAI ImageGen; original artwork, no franchise assets"
+    },
+    "crop-strawberry-3": {
+      "file": "crop-strawberry-3.png",
+      "dimensions": [
+        128,
+        128
+      ],
+      "mode": "RGBA",
+      "bytes": 22563,
+      "sha256": "60671d4e0ad6ec7c539ace20c1a7de30f868c6012b431bd88fd7fc73c9719e8d",
+      "source": "OpenAI ImageGen; original artwork, no franchise assets"
+    },
+    "crop-flower-1": {
+      "file": "crop-flower-1.png",
+      "dimensions": [
+        128,
+        128
+      ],
+      "mode": "RGBA",
+      "bytes": 3581,
+      "sha256": "e34b6f49e06755b9ce8506c13385c7e93216b5120585bf6532690df42d2cdc04",
+      "source": "OpenAI ImageGen; original artwork, no franchise assets"
+    },
+    "crop-flower-2": {
+      "file": "crop-flower-2.png",
+      "dimensions": [
+        128,
+        128
+      ],
+      "mode": "RGBA",
+      "bytes": 14536,
+      "sha256": "62f8a719f6db43106da0fe7ebeb60f7c4fc407004038be9a83345417498cbcdd",
+      "source": "OpenAI ImageGen; original artwork, no franchise assets"
+    },
+    "crop-flower-3": {
+      "file": "crop-flower-3.png",
+      "dimensions": [
+        128,
+        128
+      ],
+      "mode": "RGBA",
+      "bytes": 23830,
+      "sha256": "1a638cbc5151ddddcd87184187d2e41c3f992de68f84c12bb87cb76107967190",
+      "source": "OpenAI ImageGen; original artwork, no franchise assets"
+    },
+    "note": "Generated transparent 3x3 sheet; extracted with alpha-preserving crop, 128x128 transparent canvas, baseline y=124; global scale preserves growth sizes."
+  }
+}

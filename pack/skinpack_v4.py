@@ -151,7 +151,7 @@ def inventory(manifest, with_files=False):
     if "ui" in manifest:
         paths.update(layout_schema.validate(manifest["ui"]))
     if manifest["format"] == FMT6:
-        play_schema.validate(manifest["play"])
+        paths.update(play_schema.assets(manifest["play"]))
         require("desktop" in components, "Play requires a desktop component")
     require(len(paths) <= MAX_ASSETS, "too many referenced assets")
     paths.add(BASE)

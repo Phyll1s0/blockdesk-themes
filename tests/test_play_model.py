@@ -24,6 +24,22 @@ class PlayTest(unittest.TestCase):
         for key,value in [("module","https://x"),("plots",True),("growth_seconds",0),("fishing_seconds",999),("script","alert(1)"),("asset","../../x"),("palette",{"grass":"url(https://x)"})]:
             x=copy.deepcopy(build.SPEC);x[key]=value
             with self.assertRaises(ValueError):play_schema.validate(x)
+    def test_v2_anchor_contract(self):
+        s=copy.deepcopy(build.SPEC);s["format"]=play_schema.ANCHORED_FORMAT
+        row={"plots":[[.05+i*.13,.5,.10,.07] for i in range(6)],"fish":[.83,.52,.12,.2]}
+        s["anchors"]={phase:copy.deepcopy(row) for phase in play_schema.PHASES}
+        s["sprites"]=[["assets/crop-a.png","assets/crop-b.png","assets/crop-c.png"]]
+        self.assertEqual(len(play_schema.assets(s)),3)
+        for bad in (
+            lambda x:x["anchors"]["day"]["plots"].__setitem__(1,x["anchors"]["day"]["plots"][0]),
+            lambda x:x["anchors"]["day"]["fish"].__setitem__(2,1.1),
+            lambda x:x["anchors"].pop("night"),
+            lambda x:x["anchors"]["day"]["plots"][0].__setitem__(1,True),
+            lambda x:x["sprites"][0].__setitem__(1,"https://example.com/a.png"),
+            lambda x:x["sprites"][0].__setitem__(1,"../a.png"),
+        ):
+            broken=copy.deepcopy(s);bad(broken)
+            with self.assertRaises(ValueError):play_schema.validate(broken)
     def test_persistence(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);a=play_model.save_path(root,"garden");b=play_model.save_path(root,"other")

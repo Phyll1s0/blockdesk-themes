@@ -6,6 +6,7 @@ trusted host code; installed application IDs never enter the portable archive.
 """
 import argparse
 import hashlib
+import math
 import os
 from pathlib import Path
 import sys
@@ -25,6 +26,7 @@ import explore_model as model
 import world_scene as scene
 import world_session as session
 import palette
+import world_visual
 
 def label(text="",cls=None):
     w=Gtk.Label(label=str(text));w.set_xalign(0)
@@ -44,61 +46,72 @@ def image_icon(app,size):
     return w
 
 def css(colors,part):
-    # Author fields known to the v4 validator; don't accept selector text.
-    style=part.get("style",{}); slots=style.get("colors",{})
-    def col(key,fallback):
-        v=slots.get(key,fallback);return colors.get(v,v)
-    bg=col("background","base");ink=col("foreground","ink")
-    accent=col("accent","accent");line=col("border","accent");signal=col("indicator","signal")
-    surface=colors["surface"];base=colors["base"]
-    # High contrast across both background surfaces; preserve authored role otherwise.
-    if palette.contrast(palette.rgb(ink),palette.rgb(bg))<4.5:
-        ink=max(("#000000","#FFFFFF"),key=lambda v:palette.contrast(palette.rgb(v),palette.rgb(bg)))
-    if palette.contrast(palette.rgb(ink),palette.rgb(surface))<4.5:surface=bg
-    if palette.contrast(palette.rgb(accent),palette.rgb(bg))<3:accent=ink
-    onaccent=max(("#000000","#FFFFFF"),key=lambda v:palette.contrast(palette.rgb(v),palette.rgb(accent)))
-    radius=style.get("radius",12) if style.get("shape","rounded")=="rounded" else 0
-    radius=min(24,radius)
-    font={"mono":"monospace","serif":"serif","pixel":"monospace"}.get(style.get("font"),"sans-serif")
-    border=min(3,max(1,style.get("border",1)))
+    t=world_visual.tokens(colors,part.get("style",{}))
+    panel,surface,ink,accent,line,muted,signal,onaccent,radius,font=(t[k] for k in ("panel","surface","ink","accent","line","muted","signal","onaccent","radius","font"))
     return f"""
-    window.scene-explorer {{ background:{base}; color:{ink}; font-family:{font}; font-size:13px; }}
-    .scene-explorer box, .scene-explorer viewport, .scene-explorer grid {{ background:transparent; }}
+    window.scene-explorer {{ background:{panel}; color:{ink}; font-family:{font}; font-size:13px; }}
+    .scene-explorer box, .scene-explorer viewport, .scene-explorer grid, .scene-explorer scrolledwindow {{ background:transparent; }}
     .scene-explorer label {{color:{ink};}}
-    .scene-explorer .chip, .scene-explorer .sheet {{background:{bg}; border:{border}px solid alpha({line},.58); border-radius:{radius}px; padding:12px;}}
-    .scene-explorer .hud {{background:alpha({bg},.95); border:1px solid alpha({line},.65); border-radius:{radius}px; padding:9px 12px;}}
-    .scene-explorer .header {{font-size:26px; font-weight:700;}}
-    .scene-explorer .eyebrow {{font-size:10px; font-weight:700; color:{accent}; letter-spacing:1px;}}
-    .scene-explorer .muted {{font-size:11px; font-weight:400;}}
-    .scene-explorer .title {{font-size:19px; font-weight:700;}}
-    .scene-explorer button {{background-image:none; background:{surface}; color:{ink}; border:1px solid alpha({line},.45); border-radius:{radius}px; padding:7px 10px; box-shadow:none; text-shadow:none;}}
+    .scene-explorer .sheet {{background:alpha({panel},.91); border:1px solid alpha({line},.85); border-radius:{radius}px; padding:18px;}}
+    .scene-explorer .hud {{background:alpha({panel},.89); border:1px solid alpha({line},.65); border-radius:{radius}px; padding:8px 12px;}}
+    .scene-explorer .header {{font-size:30px; font-family:serif; font-weight:600;}}
+    .scene-explorer .eyebrow {{font-size:10px; font-weight:700; color:{accent}; letter-spacing:1.6px;}}
+    .scene-explorer .muted {{font-size:12px; font-weight:400; color:{muted};}}
+    .scene-explorer .title {{font-size:21px; font-family:serif; font-weight:600;}}
+    .scene-explorer .rule {{background:alpha({line},.7); min-height:1px;}}
+    .scene-explorer button {{background-image:none; background:transparent; color:{ink}; border:1px solid transparent; border-radius:{max(2,radius-4)}px; padding:8px 12px; box-shadow:none; text-shadow:none;}}
     .scene-explorer button label {{color:{ink};}}
-    .scene-explorer button:hover, .scene-explorer button:focus {{border-color:{accent}; box-shadow:inset 0 0 0 1px {accent};}}
-    .scene-explorer .accent {{background:{accent}; border-color:{accent}; color:{onaccent};}}
+    .scene-explorer button:hover, .scene-explorer button:focus {{background:alpha({accent},.11); border-color:{accent};}}
+    .scene-explorer .accent {{background:{accent}; border-color:{accent}; color:{onaccent}; font-weight:700;}}
     .scene-explorer .accent label {{color:{onaccent};}}
-    .scene-explorer button:disabled {{opacity:.5;}}
-    .scene-explorer entry {{background:{surface}; color:{ink}; border:1px solid alpha({line},.6); border-radius:{radius}px; padding:6px;}}
-    .scene-explorer combobox button {{padding:5px 9px;}}
+    .scene-explorer .accent:hover, .scene-explorer .accent:focus {{background:{accent}; border-color:{ink};}}
+    .scene-explorer button:disabled {{opacity:.4;}}
+    .scene-explorer entry {{background:alpha({surface},.96); color:{ink}; border:1px solid {line}; border-radius:{radius}px; padding:9px;}}
+    .scene-explorer entry:focus {{border-color:{accent}; box-shadow:none;}}
+    .scene-explorer combobox button {{padding:6px 9px; border-color:{line};}}
     .scene-explorer .hotspot {{background:transparent; border:1px solid transparent; box-shadow:none; padding:0;}}
-    .scene-explorer .hotspot:hover, .scene-explorer .hotspot:focus {{background:alpha({bg},.70); border:1px solid {accent};}}
-    .scene-explorer .tile {{background:{surface}; border:1px solid alpha({line},.36); border-radius:{radius}px; padding:4px;}}
-    .scene-explorer .tile:selected {{background:{accent}; border-color:{accent};}}
-    .scene-explorer .tile:selected label {{color:{onaccent};}}
-    .scene-explorer .tile:focus {{border:2px solid {signal};}}
+    .scene-explorer .hotspot:hover, .scene-explorer .hotspot:focus {{background:alpha({panel},.50); border:1px solid {accent};}}
+    .scene-explorer .tile {{background:transparent; border:1px solid transparent; border-radius:{radius}px; padding:5px;}}
+    .scene-explorer .tile:hover {{background:alpha({accent},.10); border-color:{line};}}
+    .scene-explorer .tile:selected {{background:alpha({accent},.22); border-color:{accent};}}
+    .scene-explorer .tile:focus {{border-color:{signal};}}
     .scene-explorer flowbox {{background:transparent;}}
-    .scene-explorer .wheel-slot {{border-radius:40px; background:{bg}; border:2px solid alpha({line},.65);}}
-    .scene-explorer .wheel-selected {{background:{accent}; border-color:{accent};}}
-    .scene-explorer .wheel-selected label {{color:{onaccent};}}
+    .scene-explorer .wheel-slot {{border-radius:38px; background:alpha({panel},.93); border:1px solid {line};}}
+    .scene-explorer .wheel-selected {{background:alpha({surface},.98); border:2px solid {accent};}}
+    .scene-explorer .wheel-selected label {{color:{accent};}}
+    .scene-explorer .wheel-center {{background:alpha({panel},.96); border:1px solid {line}; border-radius:{radius}px; padding:12px;}}
+    .scene-explorer .menu-item {{border-bottom:1px solid alpha({line},.55); border-radius:0; padding:11px 0;}}
     """
 
 class Art(Gtk.DrawingArea):
-    def __init__(self,contain=False):
-        super().__init__();self.pix=None;self.contain=contain;self.connect_after("draw",self.draw_art)
+    def __init__(self,contain=False,shade=0,wheel=False):
+        super().__init__();self.pix=None;self.contain=contain;self.shade=shade;self.wheel=wheel;self.tokens=None;self.connect_after("draw",self.draw_art)
     def set_file(self,p):
         self.pix=GdkPixbuf.Pixbuf.new_from_file(str(p));self.queue_draw()
     def draw_art(self,_,cr):
         if self.pix:
-            self.render(cr,self.get_allocated_width(),self.get_allocated_height(),self.pix,self.contain)
+            w,h=self.get_allocated_width(),self.get_allocated_height()
+            self.render(cr,w,h,self.pix,self.contain)
+            if self.shade:
+                import cairo
+                # A directional cinematic scrim; art remains visible around
+                # controls and behind their transparent edges.
+                color=palette.rgb(self.tokens["panel"]) if self.tokens else (15,24,30)
+                r,g,b=(v/255 for v in color)
+                grad=cairo.LinearGradient(0,0,w,h*.6)
+                for stop,alpha in ((0,self.shade),(.52,self.shade*.65),(1,self.shade*.23)):
+                    grad.add_color_stop_rgba(stop,r,g,b,alpha)
+                cr.set_source(grad);cr.paint()
+            if self.wheel:
+                r,g,b=(v/255 for v in palette.rgb(self.tokens["accent"] if self.tokens else "#D9C38D"))
+                cx,cy=w/2,h/2
+                cr.set_source_rgba(r,g,b,.5);cr.set_line_width(1)
+                for radius in (184,193):
+                    cr.arc(cx,cy,radius,0,2*math.pi);cr.stroke()
+                for i in range(32):
+                    a=i*math.pi/16
+                    start=198 if i%4==0 else 195
+                    cr.move_to(cx+start*math.cos(a),cy+start*math.sin(a));cr.line_to(cx+203*math.cos(a),cy+203*math.sin(a));cr.stroke()
         return False
     @staticmethod
     def render(cr,w,h,pix,contain=False):
@@ -136,7 +149,7 @@ class Explorer:
         self.win.connect("delete-event",self.close_view);self.win.connect("key-press-event",self.key)
         self.provider=Gtk.CssProvider();Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),self.provider,Gtk.STYLE_PROVIDER_PRIORITY_USER+2)
         self.stack=Gtk.Stack();self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE);self.stack.set_transition_duration(120)
-        self.win.add(self.stack);self.art=Art();self.hot_buttons=[];self.hud_widgets=[]
+        self.win.add(self.stack);self.art=Art();self.page_arts=[];self.hot_buttons=[];self.hud_widgets=[]
         self.build_scene();self.build_inventory();self.build_wheel();self.build_map();self.build_menu()
         self.win.show_all();self.stack.set_visible_child_name("scene")
         self.tick();GLib.timeout_add(200,self.tick)
@@ -151,26 +164,32 @@ class Explorer:
         return box
     def margins(self,w,n):
         for side in ("top","bottom","start","end"):getattr(w,"set_margin_"+side)(n)
-    def make_frame(self,title):
-        box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=13);self.margins(box,20)
+    def make_frame(self,title,mode,shade=.72):
+        art=Art(shade=shade);self.page_arts.append(art)
+        root=self.overlay(art)
+        box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=14);self.margins(box,30)
         header=Gtk.Box(spacing=12)
-        header.pack_start(self.heading("SCENEPACK / PRIVATE WORLD",title),True,True,0)
-        self.phase_labels.append(label("","eyebrow"));header.pack_end(self.phase_labels[-1],False,False,0)
+        header.pack_start(self.heading("W O R L D   /   "+mode.upper(),title),True,True,0)
+        self.phase_labels.append(label("","eyebrow"));header.pack_start(self.phase_labels[-1],False,False,0)
         header.pack_end(button("Esc   Return",lambda:self.show("scene")),False,False,0)
         box.pack_start(header,False,False,0)
+        root.add_overlay(box);self.stack.add_named(root,mode)
         return box
+    @staticmethod
+    def rule():
+        rule=Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL);rule.get_style_context().add_class("rule");return rule
     def build_scene(self):
         self.phase_labels=[]
         root=self.overlay(self.art);self.hot=root
         self.art.connect("size-allocate",lambda *_:self.place_hotspots())
         title=self.panel("hud");title.set_halign(Gtk.Align.START);title.set_valign(Gtk.Align.START);self.margins(title,18)
-        title.pack_start(label("SCENEPACK  /  EXPLORATION","eyebrow"),False,False,0)
+        title.pack_start(label("W O R L D   /   E X P L O R E","eyebrow"),False,False,0)
         world_name=label(self.doc["name"],"title");world_name.set_max_width_chars(32);world_name.set_ellipsize(Pango.EllipsizeMode.END);title.pack_start(world_name,False,False,0)
         self.scene_clock=label("","muted");title.pack_start(self.scene_clock,False,False,0)
         root.add_overlay(title);self.hud_widgets.append(title)
         self.rail=self.panel("hud",6);self.rail.set_halign(Gtk.Align.END);self.rail.set_valign(Gtk.Align.CENTER);self.rail.set_margin_end(18)
         root.add_overlay(self.rail);self.hud_widgets.append(self.rail);self.refresh_rail()
-        hint=self.panel("hud",9,False);hint.set_halign(Gtk.Align.CENTER);hint.set_valign(Gtk.Align.END);hint.set_margin_bottom(18)
+        hint=self.panel("hud",3,False);hint.set_halign(Gtk.Align.CENTER);hint.set_valign(Gtk.Align.END);hint.set_margin_bottom(18)
         for text,view in (("B  Apps","inventory"),("Tab  Wheel","wheel"),("M  Map","map"),("Esc  Menu","menu")):
             hint.pack_start(button(text,lambda view=view:self.show(view)),False,False,0)
         hint.pack_start(button("H  Hide",self.toggle_hud),False,False,0)
@@ -213,8 +232,8 @@ class Explorer:
         self.hidden=not self.hidden
         for widget in self.hud_widgets+self.hot_buttons:widget.set_visible(not self.hidden)
     def build_inventory(self):
-        page=self.make_frame("Application album")
-        controls=Gtk.Box(spacing=12)
+        page=self.make_frame("The application album","inventory")
+        controls=self.panel("hud",8,False)
         self.search=Gtk.SearchEntry();self.search.set_placeholder_text("Find installed application");controls.pack_start(self.search,True,True,0)
         self.category=Gtk.ComboBoxText()
         for name in model.CATEGORIES:self.category.append_text(name)
@@ -225,28 +244,32 @@ class Explorer:
         self.page_label=label("","muted");controls.pack_start(self.page_label,False,False,0)
         controls.pack_end(button("Next ›",lambda:self.turn(1)),False,False,0);controls.pack_end(button("‹ Previous",lambda:self.turn(-1)),False,False,0)
         page.pack_start(controls,False,False,0)
-        body=Gtk.Box(spacing=16);page.pack_start(body,True,True,0)
-        grid_panel=self.panel();body.pack_start(grid_panel,True,True,0)
+        body=Gtk.Box(spacing=18);body.set_valign(Gtk.Align.START);page.pack_start(body,True,True,0)
+        grid_panel=self.panel("sheet",14);grid_panel.set_valign(Gtk.Align.START);body.pack_start(grid_panel,True,True,0)
+        grid_panel.pack_start(label("YOUR COLLECTION","eyebrow"),False,False,0)
+        grid_panel.pack_start(self.rule(),False,False,0)
         self.flow=Gtk.FlowBox(selection_mode=Gtk.SelectionMode.SINGLE)
         self.flow.set_activate_on_single_click(False);self.flow.set_column_spacing(6);self.flow.set_row_spacing(6)
-        self.flow.set_valign(Gtk.Align.START);self.flow.set_homogeneous(True);self.flow.set_min_children_per_line(4);self.flow.set_max_children_per_line(8)
-        scroll=Gtk.ScrolledWindow();scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC);scroll.add(self.flow);grid_panel.pack_start(scroll,True,True,0)
-        self.details=self.panel();self.details.set_size_request(245,-1);body.pack_start(self.details,False,False,0)
+        self.flow.set_valign(Gtk.Align.START);self.flow.set_homogeneous(True);self.flow.set_min_children_per_line(3);self.flow.set_max_children_per_line(6);self.flow.set_halign(Gtk.Align.START)
+        scroll=Gtk.ScrolledWindow();scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC);scroll.add(self.flow);scroll.set_propagate_natural_height(True);scroll.set_max_content_height(344);grid_panel.pack_start(scroll,False,True,0)
+        grid_panel.pack_start(label("Double-click to open  ·  Search to narrow your collection","muted"),False,False,0)
+        self.details=self.panel("sheet",12);self.details.set_size_request(272,-1);self.details.set_valign(Gtk.Align.START);body.pack_start(self.details,False,False,0)
         self.selection_hint=label("","eyebrow");self.details.pack_start(self.selection_hint,False,False,0)
-        self.detail_icon=Gtk.Image();self.details.pack_start(self.detail_icon,False,False,15)
+        self.details.pack_start(self.rule(),False,False,0)
+        self.detail_icon=Gtk.Image();self.detail_icon.set_halign(Gtk.Align.START);self.details.pack_start(self.detail_icon,False,False,6)
         self.detail_name=label("","title");self.detail_name.set_max_width_chars(25);self.detail_name.set_ellipsize(Pango.EllipsizeMode.END);self.details.pack_start(self.detail_name,False,False,0)
         self.detail_desc=label();self.detail_desc.set_line_wrap(True);self.detail_desc.set_max_width_chars(28);self.details.pack_start(self.detail_desc,False,False,0)
         self.detail_id=label("","muted");self.detail_id.set_max_width_chars(28);self.detail_id.set_ellipsize(Pango.EllipsizeMode.END);self.details.pack_start(self.detail_id,False,False,0)
         self.detail_run=label("","muted");self.details.pack_start(self.detail_run,False,False,0)
-        self.launch_button=button("Open selected",self.use_selected,"accent");self.details.pack_end(self.launch_button,False,False,0)
-        self.pin_button=button("Pin in first free slot",self.pin_selected);self.details.pack_end(self.pin_button,False,False,0)
+        self.launch_button=button("Open selected",self.use_selected,"accent");self.details.pack_start(self.rule(),False,False,0);self.details.pack_start(self.launch_button,False,False,0)
+        self.pin_button=button("Pin in first free slot",self.pin_selected);self.details.pack_start(self.pin_button,False,False,0)
         self.flow.connect("selected-children-changed",self.changed_selection)
         self.flow.connect("child-activated",lambda *_:self.use_selected())
         self.search.connect("search-changed",lambda *_:self.filter_apps(True))
         self.search.connect("activate",lambda *_:self.use_selected())
         self.category.connect("changed",lambda *_:self.filter_apps(True))
         self.sort.connect("changed",lambda *_:self.filter_apps(True))
-        self.stack.add_named(page,"inventory");self.filter_apps()
+        self.filter_apps()
     def filter_apps(self,reset=False):
         if reset:self.page=0
         term=self.search.get_text().casefold();cat=self.category.get_active_text()
@@ -262,7 +285,7 @@ class Explorer:
         for child in self.flow.get_children():self.flow.remove(child)
         self.tile_icons=[]
         for key in self.visible_apps:
-            app=self.apps[key];tile=Gtk.FlowBoxChild();tile.get_style_context().add_class("tile");tile.set_size_request(-1,82)
+            app=self.apps[key];tile=Gtk.FlowBoxChild();tile.get_style_context().add_class("tile");tile.set_size_request(110,86)
             box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=3)
             icon=image_icon(app,self.icon_size);self.tile_icons.append(icon);box.pack_start(icon,False,False,0)
             text=label(app.get_display_name(),"muted");text.set_xalign(.5);text.set_max_width_chars(11);text.set_ellipsize(Pango.EllipsizeMode.END)
@@ -282,10 +305,10 @@ class Explorer:
         self.selection_hint.set_text("ASSIGN SLOT "+str(self.pick_slot+1) if self.pick_slot is not None else "SELECTED APPLICATION")
         self.detail_name.set_text(app.get_display_name() if app else "No matching application")
         self.detail_desc.set_text((app.get_description() or model.category(app.get_categories()))[:300] if app else "Try another category or query.")
-        self.detail_id.set_text(self.selected_id or "")
+        self.detail_id.set_text(model.category(app.get_categories()) if app else "")
         self.detail_icon.set_from_gicon(app.get_icon(),Gtk.IconSize.DIALOG) if app and app.get_icon() else self.detail_icon.set_from_icon_name("applications-utilities",Gtk.IconSize.DIALOG)
-        self.detail_icon.set_pixel_size(82)
-        self.detail_run.set_text("Opened in this session" if self.selected_id in getattr(self,"running",set()) else "Local application")
+        self.detail_icon.set_pixel_size(64)
+        self.detail_run.set_text("●  Running" if self.selected_id in getattr(self,"running",set()) else "○  Installed on this device")
         self.launch_button.set_label("Assign shortcut (no launch)" if self.pick_slot is not None else "Open selected")
         self.launch_button.set_sensitive(app is not None);self.pin_button.set_visible(self.pick_slot is None);self.pin_button.set_sensitive(app is not None and None in self.slots and self.selected_id not in self.slots)
     def pin_selected(self):
@@ -307,31 +330,30 @@ class Explorer:
             self.pick_slot=None;self.show("wheel");return
         self.launch(self.selected_id)
     def build_wheel(self):
-        self.wheel_art=Art();root=self.overlay(self.wheel_art)
-        shade=Gtk.Grid(column_spacing=17,row_spacing=12)
+        self.wheel_art=Art(shade=.5,wheel=True);root=self.overlay(self.wheel_art)
+        shade=Gtk.Fixed();shade.set_size_request(466,466)
         shade.set_halign(Gtk.Align.CENTER);shade.set_valign(Gtk.Align.CENTER)
         root.add_overlay(shade);self.wheel_area=shade
         self.wheel_buttons=[]
-        self.center=self.panel("sheet");self.center.set_size_request(246,184)
-        self.wheel_title=label("","title");self.wheel_title.set_max_width_chars(24);self.wheel_title.set_ellipsize(Pango.EllipsizeMode.END);self.center.pack_start(self.wheel_title,False,False,0)
+        self.center=self.panel("wheel-center",6);self.center.set_size_request(190,166)
+        self.wheel_title=label("","title");self.wheel_title.set_max_width_chars(16);self.wheel_title.set_ellipsize(Pango.EllipsizeMode.END);self.center.pack_start(self.wheel_title,False,False,0)
         self.center.pack_start(label("Arrows select · Enter opens","muted"),False,False,0)
         self.center.pack_start(button("Open / assign",lambda:self.activate_slot(self.wheel_index),"accent"),False,False,0)
-        edits=Gtk.Box(spacing=5)
+        edits=Gtk.Box(spacing=3)
         edits.pack_start(button("Replace",lambda:self.assign(self.wheel_index)),True,True,0)
         edits.pack_start(button("Clear",lambda:self.set_slot(self.wheel_index,None)),True,True,0)
-        self.center.pack_start(edits,False,False,0);self.center.set_valign(Gtk.Align.CENTER);shade.attach(self.center,1,1,1,1)
+        self.center.pack_start(edits,False,False,0);shade.put(self.center,138,150)
         for i in range(8):
             b=button("",lambda i=i:self.activate_slot(i),"wheel-slot")
-            b.set_size_request(80,80)
-            b.set_halign(Gtk.Align.CENTER);b.set_valign(Gtk.Align.CENTER)
-            # Native allocation in a centered 3×3 grid, not coordinates guessed
-            # from a Gtk.Fixed that has not been mapped in the stack yet.
-            col,row=((1,0),(2,0),(2,1),(2,2),(1,2),(0,2),(0,1),(0,0))[i]
-            shade.attach(b,col,row,1,1)
+            b.set_size_request(76,76)
+            a=i*math.pi/4-math.pi/2
+            shade.put(b,round(233+184*math.cos(a)-38),round(233+184*math.sin(a)-38))
             b.connect("enter-notify-event",lambda _,__,i=i:self.select_wheel(i))
             self.wheel_buttons.append(b)
-        back=button("Esc  Return",lambda:self.show("scene"))
-        back.set_halign(Gtk.Align.END);back.set_valign(Gtk.Align.START);self.margins(back,18);root.add_overlay(back)
+        heading=self.heading("W O R L D   /   S H O R T C U T S","The quick ring")
+        heading.set_halign(Gtk.Align.START);heading.set_valign(Gtk.Align.START);self.margins(heading,30);root.add_overlay(heading)
+        back=button("Esc  Return",lambda:self.show("scene"),"hud")
+        back.set_halign(Gtk.Align.END);back.set_valign(Gtk.Align.START);self.margins(back,30);root.add_overlay(back)
         self.stack.add_named(root,"wheel");self.refresh_wheel()
     @staticmethod
     def move_overlay(child,x,y):
@@ -359,16 +381,16 @@ class Explorer:
         if self.slots[i]:self.launch(self.slots[i])
         else:self.assign(i)
     def build_map(self):
-        root=self.make_frame("World map")
+        root=self.make_frame("The world atlas","map",.88)
         split=Gtk.Box(spacing=14);root.pack_start(split,True,True,0)
         self.map_art=Art(contain=True);self.map_art.set_size_request(320,230)
         picture=self.overlay(self.map_art);self.map_fixed=picture
         split.pack_start(picture,True,True,0)
-        self.map_panel=self.panel()
+        self.map_panel=self.panel("sheet",10);self.map_panel.set_valign(Gtk.Align.START)
         side_scroll=Gtk.ScrolledWindow();side_scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC)
         side_scroll.set_size_request(270,-1);side_scroll.add(self.map_panel);split.pack_start(side_scroll,False,False,0)
         self.map_art.connect("size-allocate",lambda *_:self.place_map())
-        self.map_buttons=[];self.stack.add_named(root,"map")
+        self.map_buttons=[]
     def refresh_map(self):
         rows=self.spec["phases"][self.phase]["hotspots"]
         for row,child in self.map_buttons:self.map_fixed.remove(child)
@@ -397,22 +419,27 @@ class Explorer:
             if pos:x,y,rw,rh=pos;self.move_overlay(b,max(0,x+rw//2-14),max(0,y+rh//2-14));b.show()
             else:b.hide()
     def build_menu(self):
-        root=self.make_frame("World menu")
-        body=Gtk.Box(spacing=18);root.pack_start(body,True,True,0)
-        side=self.panel();side.set_size_request(295,-1);body.pack_start(side,False,False,0)
-        self.menu_icon=Gtk.Image();side.pack_start(self.menu_icon,False,False,10)
-        world_name=label(self.doc["name"],"title");world_name.set_max_width_chars(28);world_name.set_ellipsize(Pango.EllipsizeMode.END);side.pack_start(world_name,False,False,0)
-        for text,view in (("Application album    B","inventory"),("Quick wheel            Tab","wheel"),("World map                M","map"),("Return to world          Esc","scene")):
-            side.pack_start(button(text,lambda view=view:self.show(view)),False,False,0)
+        root=self.make_frame("A moment of quiet","menu",.72)
+        body=Gtk.Box(spacing=24);root.pack_start(body,True,True,0)
+        side=self.panel("sheet",12);side.set_size_request(340,-1);side.set_valign(Gtk.Align.START);body.pack_start(side,False,False,0)
+        identity=Gtk.Box(spacing=12);self.menu_icon=Gtk.Image();identity.pack_start(self.menu_icon,False,False,0)
+        info=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=3)
+        info.pack_start(label("CURRENT WORLD","eyebrow"),False,False,0)
+        world_name=label(self.doc["name"],"title");world_name.set_max_width_chars(21);world_name.set_ellipsize(Pango.EllipsizeMode.END);info.pack_start(world_name,False,False,0)
+        identity.pack_start(info,True,True,0);side.pack_start(identity,False,False,0);side.pack_start(self.rule(),False,False,0)
+        for icon,title,key,view in (("▦","Application album","B","inventory"),("◉","Quick ring","Tab","wheel"),("◇","World atlas","M","map"),("↶","Return to world","Esc","scene")):
+            b=button("",lambda view=view:self.show(view),"menu-item")
+            row=Gtk.Box(spacing=12);row.pack_start(label(icon,"title"),False,False,0);row.pack_start(label(title),True,True,0);row.pack_end(label(key,"muted"),False,False,0)
+            b.remove(b.get_child());b.add(row);side.pack_start(b,False,False,0)
         side.pack_start(label("WORLD TIME","eyebrow"),False,False,0)
-        row=Gtk.Box(spacing=5);side.pack_start(row,False,False,0)
+        row=Gtk.Box(spacing=2);side.pack_start(row,False,False,0)
         row.pack_start(button("Auto",lambda:session.clock_set(self.path,"auto")),True,True,0)
         for name,start in scene.schedule_for(self.doc):
             row.pack_start(button(name.title(),lambda start=start:session.clock_set(self.path,f"{start//60:02d}:{start%60:02d}")),True,True,0)
-        side.pack_end(button("Use apps / leave the scene",self.hide_view),False,False,0)
-        side.pack_end(label("Private session only · Super+Shift+E exits","muted"),False,False,0)
-        self.menu_art=Art();body.pack_start(self.menu_art,True,True,0)
-        self.stack.add_named(root,"menu")
+        side.pack_start(button("Leave the scene / use apps",self.hide_view,"accent"),False,False,0)
+        side.pack_start(label("Private session · Super+Shift+E exits","muted"),False,False,0)
+        # Keep the scenic right-hand side as deliberate negative space.
+        self.menu_art=self.page_arts[-1]
     def hot_action(self,action):
         row=model.ACTIONS.get(action)
         if not row:return
@@ -462,7 +489,10 @@ class Explorer:
         if self.mode=="inventory":
             if key in ("Up","Down","Left","Right") and not isinstance(self.win.get_focus(),Gtk.Entry):
                 children=self.flow.get_selected_children();i=children[0].get_index() if children else 0
-                offs={"Left":-1,"Right":1,"Up":-8,"Down":8}[key]
+                # Actual GTK tile row allocations, not an assumed eight columns.
+                tiles=self.flow.get_children()
+                columns=sum(1 for w in tiles if tiles and abs(w.get_allocation().y-tiles[0].get_allocation().y)<5) or 1
+                offs={"Left":-1,"Right":1,"Up":-columns,"Down":columns}[key]
                 if self.visible_apps:
                     c=self.flow.get_child_at_index(max(0,min(len(self.visible_apps)-1,i+offs)));self.flow.select_child(c);c.grab_focus()
                 return True
@@ -489,15 +519,22 @@ class Explorer:
     def update_phase(self,snap):
         p=snap["phase"];part=self.spec["phases"][p];assets=part.get("launcher",{}).get("assets",{})
         path=self.path/"assets";bg=path/(p+".png")
-        for art in (self.art,self.wheel_art,self.map_art):art.set_file(bg)
+        for art in (self.art,self.wheel_art,self.map_art,*self.page_arts):art.set_file(bg)
         menu_file=path/"explore-art"/Path(assets.get("background","missing")).name
-        self.menu_art.set_file(menu_file if menu_file.is_file() else bg)
+        if menu_file.is_file():
+            # An author can provide a wide close-up for the cinematic menu.
+            # For portrait artwork use the main backdrop instead of extreme cropping.
+            pix=GdkPixbuf.Pixbuf.new_from_file(str(menu_file))
+            self.menu_art.set_file(menu_file if pix.get_width()/pix.get_height()>=1.5 else bg)
+        else:self.menu_art.set_file(bg)
         icon_file=path/"explore-art"/Path(assets.get("icon","missing")).name
-        if icon_file.is_file():self.menu_icon.set_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(str(icon_file),100,100,True))
-        else:self.menu_icon.set_from_icon_name("applications-utilities",Gtk.IconSize.DIALOG);self.menu_icon.set_pixel_size(80)
+        if icon_file.is_file():self.menu_icon.set_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(str(icon_file),52,52,True))
+        else:self.menu_icon.set_from_icon_name("applications-utilities",Gtk.IconSize.DIALOG);self.menu_icon.set_pixel_size(52)
         style=part.get("launcher",{}).get("style",{})
         self.icon_size=max(28,min(52,style.get("size",42)))
         for icon in self.tile_icons:icon.set_pixel_size(self.icon_size)
+        t=world_visual.tokens(self.doc["phases"][p],style)
+        for art in (self.art,self.wheel_art,self.map_art,*self.page_arts):art.tokens=t;art.queue_draw()
         self.provider.load_from_data(css(self.doc["phases"][p],part.get("launcher",{})).encode())
         self.phase=p;self.place_hotspots();self.refresh_map()
     def tick(self):

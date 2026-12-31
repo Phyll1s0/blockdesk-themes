@@ -1,0 +1,26 @@
+{
+  "dawn": {
+    "sha256": "fe6c5a48776a8cc1a4663da95d7658460967bb71cb38bac0d73e519e1538c751",
+    "bytes": 808373,
+    "source_sha256": "5db9cc45fb28e21f0ead7da131d0da908a258c10a6ea703b658dffc82b4a7b30",
+    "transform": "1600x900 Lanczos fit, JPEG Q94 4:4:4"
+  },
+  "day": {
+    "sha256": "98ec063068f94dda418ae4ceefbad22e2a795f1cea026e47b2491ebc9702802d",
+    "bytes": 918390,
+    "source_sha256": "f8aff389ed23220cc7361106c70276268682a7f3782c4878eeffcf3e492a878d",
+    "transform": "1600x900 Lanczos fit, JPEG Q94 4:4:4"
+  },
+  "dusk": {
+    "sha256": "74ac473e2f77fa5242b7cd2ad87eb95740b65ca3f009d245625b2cad1c823f26",
+    "bytes": 1004563,
+    "source_sha256": "281df5bccf827dd44d32eb70bc8e4055c4c359673921c6a945dcb5e3ed28301a",
+    "transform": "1600x900 Lanczos fit, JPEG Q94 4:4:4"
+  },
+  "night": {
+    "sha256": "23d7994ae0b5091f76e68b423ced405e1e59d7e9fc540e098920c624b5200bc9",
+    "bytes": 909477,
+    "source_sha256": "2aaf49f1e4d39129d010927e68804a4e1bc35cdb7026dc369dea63156a4b52d6",
+    "transform": "1600x900 Lanczos fit, JPEG Q94 4:4:4"
+  }
+}

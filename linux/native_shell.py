@@ -22,6 +22,7 @@ from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Gio, Pango
 import world_session as session
 import world_scene as scene
 import component_style
+import world_visual
 
 def text_label(value,css=""):
     label=Gtk.Label(label=str(value))
@@ -49,6 +50,7 @@ class Style:
         self.path=path
         self.doc=scene.read_document(path/"assets")
         self.report=session.read_json(path/"ecosystem.json")
+        self.scenic=self.report.get("play",{}).get("format")=="scene.play/2" if isinstance(self.report.get("play"),dict) else False
         self.provider=Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),self.provider,Gtk.STYLE_PROVIDER_PRIORITY_USER+1)
         self.phase=None
@@ -124,6 +126,24 @@ class Style:
         if self.report.get("native_dock"):
             custom,self.dock_evidence=component_style.css_for(self.report["native_dock"][phase],colors,self.path/"assets"/"v4-dock")
             css+=custom
+        if self.scenic:
+            t=world_visual.tokens(colors,self.report.get("native_dock",{}).get(phase,{}).get("style",{}))
+            panel,surface,ink,accent,line,muted,onaccent=(t[k] for k in ("panel","surface","ink","accent","line","muted","onaccent"))
+            css+=f"""
+                window.hotbar {{background:transparent; border:none; opacity:1;}}
+                .hotbar .hotbarstrip, .hotbar .world-badge {{background:alpha({panel},.92); border:1px solid {line}; border-radius:13px; padding:5px 12px;}}
+                .hotbar .hotbarstrip .slot {{background:none; border:1px solid transparent; padding:3px 12px; border-radius:9px;}}
+                .hotbar .hotbarstrip .slot:hover {{background:alpha({accent},.16); border-color:{accent};}}
+                .hotbar label,.inventory label {{color:{ink};}}
+                .hotbar .badge,.hotbar .eyebrow,.inventory .badge,.inventory .eyebrow {{color:{accent};}}
+                .hotbar button,.inventory button,.inventory entry {{background:transparent; border:1px solid {line}; color:{ink};}}
+                .hotbar .active,.inventory .primary {{background:{accent}; color:{onaccent};}}
+                .hotbar .active label,.inventory .primary label {{color:{onaccent};}}
+                window.inventory {{background:{panel}; color:{ink};}}
+                .inventory .section,.inventory .application {{background:alpha({surface},.8); border-bottom:1px solid {line}; border-radius:0;}}
+                .inventory .heading {{font-family:serif; font-size:26px;}}
+                .inventory list,.inventory row,.inventory scrolledwindow {{background:transparent;}}
+            """
         self.provider.load_from_data(css.encode())
         Gtk.Settings.get_default().set_property("gtk-icon-theme-name",self.report["generated"]["icon_themes"][scene.MODE[phase]])
         for image,role,fallback in self.images: self.fill_image(image,role,fallback,phase)
@@ -144,6 +164,10 @@ class Hotbar:
         self.style=Style(path)
         win=self.win=Gtk.Window(title="ScenePack · Wayfarer hotbar")
         win.get_style_context().add_class("hotbar")
+        if self.style.scenic:
+            screen=win.get_screen();visual=screen.get_rgba_visual()
+            if visual:win.set_visual(visual)
+            win.set_app_paintable(True)
         win.set_decorated(False)
         layer.init_for_window(win)
         layer.set_namespace(win,"scenepack-hotbar")
@@ -158,6 +182,7 @@ class Hotbar:
         outer.set_margin_top(6); outer.set_margin_bottom(6); outer.set_margin_start(22); outer.set_margin_end(22)
         win.add(outer)
         brand=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=4); brand.set_valign(Gtk.Align.CENTER)
+        if self.style.scenic:brand.get_style_context().add_class("world-badge")
         title=text_label(self.style.doc["name"],"brand"); title.set_xalign(0); title.set_ellipsize(Pango.EllipsizeMode.END); title.set_max_width_chars(25)
         brand.pack_start(title,False,False,0)
         self.phase_label=text_label("","badge"); self.phase_label.set_xalign(0); brand.pack_start(self.phase_label,False,False,0)
@@ -169,6 +194,8 @@ class Hotbar:
                  ("2","Inventory","grid","applications-utilities",lambda:session.open_catalog(path,data)),
                  ("3","World","home","preferences-desktop",lambda:session.open_catalog(path,data)),
                  ("4","Time","mark","preferences-system",lambda:session.clock_set(path,"auto"))]
+        if self.style.scenic:
+            actions[2]=("3","Home","home","user-home",lambda:session.ipc(data["socket"],"workspace number 1"))
         for index,name,role,fallback,action in actions:
             b=Gtk.Button(); b.get_style_context().add_class("slot")
             box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=2)
@@ -178,6 +205,7 @@ class Hotbar:
             b.connect("clicked",lambda _,fn=safe_action(action):fn())
             middle.pack_start(b,False,False,0)
         right=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=5); right.set_valign(Gtk.Align.CENTER)
+        if self.style.scenic:right.get_style_context().add_class("world-badge")
         right.pack_start(text_label("WORKSPACES","eyebrow"),False,False,0)
         row=Gtk.Box(spacing=4); self.workspaces={}
         for n in range(1,4):

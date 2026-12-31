@@ -2,10 +2,11 @@
 from pathlib import Path
 import tempfile, subprocess, os, json, time, hashlib, argparse, shlex
 from layout_native_smoke import wait_for, tree_nodes, assert_png, fingerprint
+from PIL import Image,ImageChops,ImageStat
 ROOT=Path(__file__).resolve().parents[1]
 CLI=ROOT/"linux/scenepack"
 def read(p):return json.loads(p.read_text())
-def test(pack,shots,pointer):
+def test(pack,shots,pointer,theme="living-garden",anchored=False):
     with tempfile.TemporaryDirectory(prefix="living-native-") as tmp:
         root=Path(tmp);env=os.environ.copy()
         home=root/"home";home.mkdir();env.update(HOME=str(home),LC_ALL="C.UTF-8")
@@ -40,17 +41,27 @@ def test(pack,shots,pointer):
             for k in ("WAYLAND_SOCKET","DISPLAY"):e.pop(k,None)
             subprocess.run([str(pointer),str(x),str(y)],env=e,check=True,timeout=8)
         def cap(name):
-            out=shots/(name+".png");cli("world","screenshot",path,out);assert_png(out)
+            out=shots/(name+".png");cli("world","screenshot",path,out);assert_png(out);return out
         try:
             first=wait_for(evidence,lambda e: len(e["targets"])==7,"background did not map")
             assert first["layer"]=="background" and first["keyboard"]=="none"
             wait_for(lambda:cli("world","status",path),bool,"nested session unavailable")
             assert not any(n.get("app_id") or n.get("name")=="ScenePack Living Garden" for n in tree_nodes(sway(kind="get_tree"))),"garden was an ordinary application window"
-            time.sleep(.5);cap("garden-empty")
+            time.sleep(.5);empty=cap("garden-empty")
             click(0)
             planted=wait_for(evidence,lambda e:e["state"]["plants"][0]>0,"real background press not delivered")
             assert planted["state"]["actions"]==1
-            cap("garden-growing")
+            growing=cap("garden-growing")
+            if anchored:
+                # Verify actual screenshot pixels change at the painted soil,
+                # not merely the evidence/state JSON. Unrelated lake is intact.
+                with Image.open(empty) as a,Image.open(growing) as b:
+                    x,y=first["targets"]["0"]
+                    region=(x-50,y-28,x+50,y+27)
+                    difference=ImageChops.difference(a.convert("RGB").crop(region),b.convert("RGB").crop(region))
+                    assert sum(ImageStat.Stat(difference).sum)>800,"No visible crop-stage pixel changes at artwork anchor"
+                    assert .22<x/a.width<.35 and .54<y/a.height<.65,"Crop target not on painted soil"
+                for target in first["targets"].values():assert 10<=target[0]<=1270 and 26<=target[1]<=640
             cli("world","terminal",path)
             foot=wait_for(lambda:[n for n in tree_nodes(sway(kind="get_tree")) if n.get("app_id")=="scenepack.terminal"],bool,"real foreground Foot unavailable")[0]
             sway(f"[con_id={foot['id']}] fullscreen enable")
@@ -82,7 +93,7 @@ def test(pack,shots,pointer):
             final=wait_for(evidence,lambda e:e["state"]["plants"][2]>0,"second planting failed")
             cap("garden-harvest")
             state=final["state"]
-            assert read(saves/"play-living-garden.json")==state
+            assert read(saves/("play-"+theme+".json"))==state
         except BaseException:
             for p in (root/"world.log",path/"play.log",path/"sway.log"):
                 if p.exists(): print(p.name,p.read_text(errors="replace")[-6000:])
@@ -91,11 +102,21 @@ def test(pack,shots,pointer):
         path=root/"restart";proc=launch(path)
         try:
             last=wait_for(evidence,lambda e:e["state"]==state,"save did not persist across real relaunch")
-            cap("garden-restored")
+            day=cap("garden-restored")
+            if anchored:
+                for phase,when in (("night","21:00"),("dawn","06:30"),("dusk","18:30")):
+                    cli("world","set",path,when)
+                    ev=wait_for(evidence,lambda e:e["phase"]==phase,"Anchored phase did not update")
+                    assert ev["state"]==state and len(ev["targets"])==7
+                    shot=cap("garden-"+phase)
+                    with Image.open(day) as a,Image.open(shot) as b:
+                        region=(400,110,1000,350)
+                        error=sum(ImageStat.Stat(ImageChops.difference(a.convert("RGB").crop(region),b.convert("RGB").crop(region))).mean)/3
+                        assert error>15,"Phase art did not visibly change"
             assert fingerprint(outer)==base,"outer XDG changed"
         finally:terminate(proc)
         return {"format":"scene.play-native-evidence/1","input":"real Wayland zwlr_virtual_pointer_v1","outcomes":dict(covered_click_ignored=True,ordinary_app_mapped=True,foreground_keyboard_input=True,no_ordinary_garden_window=True,visibility_pause=True,covered_draw_paused=True,harvest=True,fishing=True,persistence=True,host_xdg_unchanged=True),"state":state,"captures":{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in shots.glob("*.png")}}
 if __name__=="__main__":
-    p=argparse.ArgumentParser();p.add_argument("--pack",type=Path,required=True);p.add_argument("--shots",type=Path,required=True);p.add_argument("--pointer",type=Path,required=True);a=p.parse_args()
-    result=test(a.pack,a.shots,a.pointer)
+    p=argparse.ArgumentParser();p.add_argument("--pack",type=Path,required=True);p.add_argument("--shots",type=Path,required=True);p.add_argument("--pointer",type=Path,required=True);p.add_argument("--theme",default="living-garden");p.add_argument("--anchored",action="store_true");a=p.parse_args()
+    result=test(a.pack,a.shots,a.pointer,a.theme,a.anchored)
     (a.shots/"native-evidence.json").write_text(json.dumps(result,indent=2)+"\n");print(json.dumps(result))

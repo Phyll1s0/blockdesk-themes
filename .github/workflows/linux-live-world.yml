@@ -6,6 +6,7 @@ on:
       - 'linux/**'
       - 'pack/**'
       - 'examples/living-garden/**'
+      - 'examples/jadewater/**'
       - 'tests/play_native_smoke.py'
       - 'tests/play_pointer.c'
       - 'tests/test_play_model.py'
@@ -22,15 +23,15 @@ jobs:
       - name: Install real native runtime
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends git ca-certificates python3 python3-pil python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 librsvg2-common sway swaybg foot wofi grim wtype gcc libc6-dev libwayland-dev fonts-dejavu-core fonts-dejavu-mono adwaita-icon-theme
+          apt-get install -y --no-install-recommends git ca-certificates python3 python3-pil python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 librsvg2-common sway swaybg foot mousepad wofi grim wtype gcc libc6-dev libwayland-dev fonts-dejavu-core fonts-dejavu-mono adwaita-icon-theme
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: Set up unprivileged workspace
         run: |
           useradd -m -s /bin/bash scene
-          mkdir -p /tmp/play-shots /tmp/play-packs
-          chown scene:scene /tmp/play-shots /tmp/play-packs
+          mkdir -p /tmp/play-shots /tmp/play-packs /tmp/jadewater-shots /tmp/jadewater-explorer
+          chown scene:scene /tmp/play-shots /tmp/play-packs /tmp/jadewater-shots /tmp/jadewater-explorer
       - name: Validate portable manifest, save rules and compatibility
         run: |
           runuser -u scene -- python3 -B -m unittest discover -s tests -p 'test_play_model.py' -v
@@ -41,6 +42,11 @@ jobs:
         run: |
           cc -Wall -Wextra -o /tmp/scene-play-pointer tests/play_pointer.c -lwayland-client
           runuser -u scene -- python3 -B tests/play_native_smoke.py --pack /tmp/play-packs/living-garden.scenepack --shots /tmp/play-shots --pointer /tmp/scene-play-pointer
+      - name: Build AI-painted world, real anchor gameplay and cinematic native Explorer
+        run: |
+          runuser -u scene -- python3 -B examples/jadewater/build.py /tmp/play-packs/jadewater-valley.scenepack --legacy /tmp/play-packs/jadewater-mac-v3.scenepack >/tmp/jadewater-build.json
+          runuser -u scene -- python3 -B tests/play_native_smoke.py --pack /tmp/play-packs/jadewater-valley.scenepack --shots /tmp/jadewater-shots --pointer /tmp/scene-play-pointer --theme jadewater-valley --anchored
+          runuser -u scene -- python3 -B tests/explore_native_smoke.py --pack /tmp/play-packs/jadewater-valley.scenepack --shots /tmp/jadewater-explorer
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -48,4 +54,6 @@ jobs:
           path: |
             /tmp/play-shots/*
             /tmp/play-packs/*
+            /tmp/jadewater-shots/*
+            /tmp/jadewater-explorer/*
           retention-days: 7
