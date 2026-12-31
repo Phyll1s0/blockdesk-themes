@@ -22,6 +22,10 @@
 | 登录画面 | 独立 Qt Quick 背景实验台；实际 SDDM Qt6 test mode 已离屏验证，不接触认证，不部署 SDDM |
 | Finder、动态 Dock、真实锁屏 | 尚不支持，不修改对应 Linux 应用或系统配置 |
 
+**唯一 Linux 开发入口：** `linux-unified-world`。旧实验分支的提交已成为此分支祖先，而非删除代码，v5 基准历史可从 [e9efb207](https://github.com/Phyll1s0/scene-pack/commit/e9efb20705d2f33cd43d52344042e46ad6488179) 查看。用户 macOS 1.9 开发分支原有提交完整保留。
+
+[实景图集、完整测试证据与可导入原创新版主题](../docs/native-explorer/README.md)。
+
 ## 快速开始
 
 需要 Linux、Bash、Python 3.9+。GNOME 墙纸需要 GNOME 42+、GSettings schema、系统 Python 的 PyGObject（Debian/Ubuntu 为 `python3-gi`）及当前用户登录的 GNOME 桌面会话。没有 GNOME 时仍可打包、检查、预览、导出 Chrome。请勿使用 sudo 运行景匣。

@@ -91,7 +91,7 @@ EOF
 ./linux/scenepack apps draft-adapter "$lab/atlas.json" \
   --id local-atlas --name 'Atlas Notes (sample)' \
   --target Atlas/preferences.json --format jsonc \
-  --docs https://github.com/Phyll1s0/blockdesk-themes/blob/linux-port/linux/APP_ADAPTERS.md \
+  --docs https://github.com/Phyll1s0/scene-pack/blob/linux-unified-world/linux/APP_ADAPTERS.md \
   --map '["theme","background"]=base' \
   --map '["theme","foreground"]=ink' \
   --map '["theme","accentColor"]=accent'
@@ -114,7 +114,7 @@ EOF
     {"path": ["theme", "background"], "role": "base", "encoding": "preserve"},
     {"path": ["theme", "foreground"], "role": "ink", "encoding": "preserve"}
   ],
-  "documentation": ["https://github.com/Phyll1s0/blockdesk-themes/blob/linux-port/linux/APP_ADAPTERS.md"],
+  "documentation": ["https://github.com/Phyll1s0/scene-pack/blob/linux-unified-world/linux/APP_ADAPTERS.md"],
   "detect": {"binaries": [], "desktop_ids": []},
   "policy": "existing-colors"
 }
