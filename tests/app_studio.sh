@@ -51,7 +51,7 @@ export HOME="$scratch/home" CFFIXED_USER_HOME="$scratch/home" SCENEPACK_STUDIO_D
 echo 'PASS · desktop settings were written to a disposable test domain'
 helper="$copy/Contents/Helpers/SceneDesktop.app/Contents"
 # Only versions which declare the new command dispatcher may be probed.
-if [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$helper/Info.plist")" =~ ^0\.(17|18)\.0$ ]]; then
+if [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$helper/Info.plist")" =~ ^0\.(17|18)\.[0-9]+$ ]]; then
     for flag in --future-query --verify --icons; do
         if "$helper/MacOS/Workshop" "$flag" >"$scratch/stdout" 2>"$scratch/stderr"; then
             echo "Unexpected success for $flag" >&2;exit 1

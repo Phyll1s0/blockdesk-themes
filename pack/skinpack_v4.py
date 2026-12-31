@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Portable declarative SkinPack v4 envelope; v1–v3 remain an exact embedded projection.
+"""Portable declarative SkinPack v4/v5 envelopes; v1–v3 remain an exact embedded projection.
 
 No downloaded theme code is executed. Only registered component properties and PNG
 asset references can cross the trust boundary. Consumers choose supported operations.
@@ -25,8 +25,11 @@ import zipfile
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import archive
+import layout_schema
 
 FMT = "scene.pack/4"
+FMT5 = "scene.pack/5"
+FORMATS = (FMT, FMT5)
 BASE = "base.scenepack"
 META = "manifest.json"
 PHASES = ("dawn", "day", "dusk", "night")
@@ -117,9 +120,12 @@ def _part(record, *, variant=False):
 
 def inventory(manifest, with_files=False):
     mandatory = {"format", "id", "name", "version", "base", "components"}
+    require(isinstance(manifest, dict), "manifest must be an object")
+    if manifest.get("format") == FMT5:
+        mandatory.add("ui")
     _dict(manifest, mandatory | {"author", "license", "phases", "files"}, "unsupported manifest field")
     require(mandatory <= set(manifest), "missing manifest fields")
-    require(manifest["format"] == FMT and manifest["base"] == BASE, "not a native SkinPack v4 envelope")
+    require(manifest["format"] in FORMATS and manifest["base"] == BASE, "not a native SkinPack v4/v5 envelope")
     require(isinstance(manifest["id"], str) and SLUG.fullmatch(manifest["id"]), "invalid package identifier")
     require(isinstance(manifest["version"], str) and VERSION.fullmatch(manifest["version"]), "invalid package version")
     require(_label(manifest["name"], 36) and all(_label(manifest[k], 96) for k in ("author", "license") if k in manifest),
@@ -131,6 +137,8 @@ def inventory(manifest, with_files=False):
     paths = set()
     for record in components.values():
         paths.update(_part(record))
+    if manifest["format"] == FMT5:
+        paths.update(layout_schema.validate(manifest["ui"]))
     require(len(paths) <= MAX_ASSETS, "too many referenced assets")
     paths.add(BASE)
     if with_files:
@@ -286,11 +294,11 @@ def identify(path):
         entries = [i for i in z.infolist() if i.filename == META]
         require(len(entries) == 1 and 0 < entries[0].file_size <= LIMIT_META, "invalid manifest")
         data = archive.parse(z.read(entries[0]))
-        require(isinstance(data, dict) and data.get("format") in (archive.FMT, archive.FMT2, archive.FMT3, FMT), "unknown package version")
+        require(isinstance(data, dict) and data.get("format") in (archive.FMT, archive.FMT2, archive.FMT3, *FORMATS), "unknown package version")
         return data["format"]
 
 def read(path, root):
-    """Strict v4 read, staged before committing into an empty local directory."""
+    """Strict v4/v5 read, staged before committing into an empty local directory."""
     path, root = Path(path), Path(root)
     _preflight(path)
     require(root.is_dir() and not root.is_symlink() and not any(root.iterdir()), "need a new empty directory without symlinks")
@@ -373,7 +381,7 @@ def project(path, dest):
         manifest = read(path, root)
         base = _legacy(root / BASE)
         report = {
-            "format": FMT, "projected_format": base["format"],
+            "format": manifest["format"], "projected_format": base["format"],
             "projected_id": base["id"], "output": str(dest),
             "lost_components": sorted(manifest["components"]),
             "lost_assets": sorted(set(manifest["files"]) - {BASE}),
@@ -381,8 +389,29 @@ def project(path, dest):
             "required_components_lost": sorted(k for k, v in manifest["components"].items() if v.get("required")),
             "lossy": True,
         }
+        if manifest["format"] == FMT5:
+            report["lost_layout"] = True
+            report["required_layout_lost"] = manifest["ui"].get("required", True)
         os.link(root / BASE, dest)
     return report
+
+def project_v4(path, dest):
+    """Rebuild a loss-explicit v4 projection, preserving the exact legacy base."""
+    dest = Path(dest)
+    require(dest.suffix == ".scenepack" and not dest.exists(), "use an unused .scenepack output path")
+    with tempfile.TemporaryDirectory(dir=dest.parent, prefix="skinpack-project4-") as tmp:
+        root = Path(tmp).resolve()
+        manifest = read(path, root)
+        require(manifest["format"] == FMT5, "project-v4 expects scene.pack/5")
+        projected = copy.deepcopy(manifest)
+        ui = projected.pop("ui")
+        projected.pop("files")
+        projected["format"] = FMT
+        paths = inventory(projected)
+        build(projected, {name: root/name for name in paths}, dest)
+        return {"format": FMT5, "projected_format": FMT, "output": str(dest),
+                "lost_layout": True, "required_layout_lost": ui.get("required", True),
+                "lost_assets": sorted(set(manifest["files"]) - paths), "lossy": True}
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
@@ -392,8 +421,9 @@ def main():
         t.add_argument("package", type=Path)
     b = sub.add_parser("build")
     b.add_argument("manifest", type=Path); b.add_argument("source_dir", type=Path); b.add_argument("output", type=Path)
-    pr = sub.add_parser("project")
-    pr.add_argument("package", type=Path); pr.add_argument("output", type=Path)
+    for name in ("project", "project-v4"):
+        pr = sub.add_parser(name)
+        pr.add_argument("package", type=Path); pr.add_argument("output", type=Path)
     args = p.parse_args()
     try:
         if args.action == "build":
@@ -404,6 +434,8 @@ def main():
             result = build(m, {k: source_dir/k for k in paths}, args.output)
         elif args.action == "project":
             result = project(args.package,args.output)
+        elif args.action == "project-v4":
+            result = project_v4(args.package,args.output)
         elif args.action == "identify":
             result = {"format": identify(args.package)}
         else:

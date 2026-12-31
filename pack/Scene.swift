@@ -403,7 +403,7 @@ func fresh() throws ->URL{
     }
     func apply(){
         guard let p=plan,let file=current,!selected.isEmpty,selected.isSubset(of:ready) else{return}
-        guard p.permits(selected) else{error="有必需的 v4 外观未满足。请查看兼容情况。";return}
+        guard p.permits(selected) else{error="有必需的外观或布局未满足。请查看兼容情况。";return}
         let keys=p.rows.filter{selected.contains($0.key)}.map{$0.key}
         let native=keys.contains("lock") && p.rows.contains{$0.key=="lock" && $0.nativeLock == true}
         let elevated = !native && p.rows.contains{$0.key=="lock" && keys.contains("lock") && $0.status=="ready" && $0.userSaver != true}

@@ -60,7 +60,11 @@ def exercise(app, root, code, domain):
     a=examples/'Blockwild-Wayfarer-v4.scenepack'
     b=examples/'garden-v4.scenepack'
     c=app/'Contents/Resources/Tidal-Radio.scenepack'
-    targets=[a,b,c,a]
+    sys.path.append(str(ROOT/'tests'))
+    import layout_fixture
+    v5=root/'optional.scenepack'
+    layout_fixture.build(v5,required=False,base=a)
+    targets=[a,v5,b,c,a]
     transactions=[]
     previous=original_state
     companion=desktop.SKINS/worldpack.RECIPE
@@ -93,8 +97,8 @@ def exercise(app, root, code, domain):
         stored=engine.HISTORY/trans
         uninstall._verify_contents(stored,uninstall._read_transaction(stored))
     assert desktop.snapshot()==original_state
-    assert len(library.listing()['themes'])==3
-    print('PASS · A → B → legacy → A → reverse all four, native profiles and undo journals')
+    assert len(library.listing()['themes'])==4
+    print('PASS · A → optional v5 → B → legacy → A → reverse all five, native profiles and undo journals')
 
 
 if __name__=='__main__':

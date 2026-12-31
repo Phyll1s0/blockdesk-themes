@@ -30,9 +30,72 @@ import AppKit
             canvas.canReview=true
             var launch=""
             canvas.onOpen={ app in launch=app.id }
+            if let layout=theme.recipe?.layout {
+                precondition(canvas.surface == .layout && canvas.custom.valid)
+                precondition(canvas.custom.opened==layout.entry && canvas.custom.collection != nil)
+                precondition(!canvas.custom.cells.isEmpty)
+                func button(_ action:String)->WorldHit?{
+                    canvas.custom.tiles.first{$0.node.action?.id==action}?.hit
+                }
+                precondition(button("workspace")==nil)
+                precondition(launch.isEmpty)
+                canvas.setLight(.day)
+                try checkScene("layout")
+                canvas.setLight(.night)
+                try checkScene("layout-night")
+                canvas.setLight(nil)
+                if let preview=button("preview_phase"){
+                    canvas.choose(preview)
+                    precondition(canvas.phaseOverride != nil)
+                    if let auto=button("follow_clock"){canvas.choose(auto);precondition(canvas.phaseOverride==nil)}
+                }
+                if let term=button("terminal"){
+                    canvas.choose(term)
+                    precondition(launch.lowercased()=="com.apple.terminal")
+                    launch=""
+                }
+                guard let close=button("close") else{fatalError("no close")}
+                canvas.choose(close)
+                precondition(canvas.custom.opened==nil && canvas.liveControls[.app(0)]==nil)
+                canvas.choose(.launch)
+                precondition(launch.isEmpty)
+                try checkScene("edge")
+                if let open=button("open"){canvas.choose(open)}
+                else{canvas.choose(.layoutHome)}
+                precondition(canvas.custom.opened != nil)
+                if canvas.custom.search != nil {
+                    guard let search=canvas.subviews.first(where:{$0 is NSTextField && !$0.isHidden}) as? NSTextField else{fatalError("layout search")}
+                    search.stringValue="访达"
+                    canvas.controlTextDidChange(Notification(name:NSControl.textDidChangeNotification,object:search))
+                    try checkScene("filtered")
+                    precondition(inventory.matches.count==1)
+                    canvas.choose(.launch)
+                    precondition(launch=="com.apple.finder")
+                    canvas.clearSearch()
+                }
+                canvas.choose(.book)
+                precondition(canvas.surface == .inventory && inventory.capacity==WorldInventory.pageSize)
+                canvas.choose(.layout)
+                precondition(canvas.custom.opened==layout.entry)
+                canvas.choose(.book)
+                launch=""
+                print("PASS · layout",folder.lastPathComponent)
+            }
             for phase in theme.phases {
                 canvas.setLight(phase)
                 if let recipe=theme.recipe {
+                    if recipe.style("app-icons",phase).shape=="pixel" {
+                        let tone=WorldGlyph.tones(theme.rendering(phase))
+                        precondition(WorldContrast.ratio(tone.foreground,tone.background)>=4.5)
+                        precondition(WorldContrast.ratio(tone.accent,tone.background)>=3)
+                    }
+                    if let pair=recipe.palettes,let scheme=pair[phase.dark ? "dark":"light"] {
+                        let colors=recipe.colors(theme.skin,phase:phase)
+                        precondition(colors.base==scheme.base && colors.ink==scheme.ink && colors.signal==scheme.signal)
+                        var edit=theme.skin
+                        edit.accent=edit.accent ^ 1
+                        precondition(recipe.colors(edit,phase:phase).accent==edit.accent)
+                    }
                     let time=recipe.phases[phase.rawValue]!.start.split(separator:":").map{Int($0)!}
                     precondition(recipe.phase(at:time[0]*60+time[1]) == phase)
                 }

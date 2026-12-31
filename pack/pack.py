@@ -108,7 +108,7 @@ def run(a):
             f=a.dir/META
             need(not f.is_symlink() and f.stat().st_size<=65536,'清单异常')
             m=parse(f.read_bytes())
-            if isinstance(m,dict) and m.get('format')==worldpack.v4.FMT:
+            if isinstance(m,dict) and m.get('format') in worldpack.v4.FORMATS:
                 m=worldpack.build(a.dir,m,a.out)
                 return dict(message='已生成 '+str(a.out),components=list(m['components']))
             paths={k:a.dir/k for k in inventory(m)}
@@ -179,7 +179,7 @@ def run(a):
             need(not a.dir.exists() and not a.dir.is_symlink(),'请指定新的目录')
             if worldpack.WORLD in m:
                 shutil.copytree(root/worldpack.OUTER,a.dir)
-                return dict(message='已解包 v4 和原底包至 '+str(a.dir))
+                return dict(message='已解包外层和原底包至 '+str(a.dir))
             (root/META).write_bytes(dump(m))
             shutil.copytree(root,a.dir)
             return dict(message='已解包至 '+str(a.dir))

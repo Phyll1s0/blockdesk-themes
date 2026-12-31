@@ -12,7 +12,8 @@ profiles="$scratch/profiles"
 exports="${2:-$scratch/export}"
 mkdir -p "$exports" "$profiles" "$scratch/home/Library/Preferences"
 resource="$app/Contents/Resources"
-for src in "$resource"/Worlds/*.scenepack "$resource/Tidal-Radio.scenepack";do
+/usr/bin/python3 -IB tests/layout_fixture.py "$scratch"
+for src in "$resource"/Worlds/*.scenepack "$resource/Tidal-Radio.scenepack" "$scratch"/*.scenepack;do
     key="$(basename "$src" .scenepack)"
     mkdir "$profiles/$key"
     /usr/bin/python3 -IB "$resource/Engine/pack.py" world "$src" "$profiles/$key" >/dev/null

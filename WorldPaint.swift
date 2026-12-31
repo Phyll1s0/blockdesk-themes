@@ -22,19 +22,11 @@ struct WorldPaint {
         let fg=style.tint("foreground",skin:s,fallback:s.ink)
         base=lakeColor(s.base)
         fill=lakeColor(bg)
-        func light(_ c:Int)->Double{
-            let a=[(c>>16)&255,(c>>8)&255,c&255].map{value -> Double in
-                let v=Double(value)/255
-                return v<=0.04045 ? v/12.92:pow((v+0.055)/1.055,2.4)
-            }
-            return 0.2126*a[0]+0.7152*a[1]+0.0722*a[2]
-        }
-        let b=light(bg)
+        let b=WorldContrast.light(bg)
         isLight=b>0.18
-        let contrast=(max(b,light(fg))+0.05)/(min(b,light(fg))+0.05)
-        text=contrast>=4.5 ? lakeColor(fg):b>0.18 ? .black:.white
-        func readable(_ c:Int)->NSColor{
-            let ratio=(max(b,light(c))+0.05)/(min(b,light(c))+0.05)
+        text=lakeColor(WorldContrast.ink([fg],on:bg))
+        func readable(_ c:Int)->NSColor {
+            let ratio=WorldContrast.ratio(c,bg)
             return ratio>=2.6 ? lakeColor(c):lakeColor(c).blended(withFraction:0.68,of:b>0.18 ? .black:.white) ?? lakeColor(fg)
         }
         accent=readable(style.tint("accent",skin:s,fallback:s.accent))
@@ -168,11 +160,12 @@ struct WorldPaint {
         symbol("square.stack.3d.up",.init(x:r.minX+15,y:r.minY,width:23,height:r.height),17,gem)
         label(theme.name,.init(x:r.minX+46,y:r.minY,width:r.width-82,height:r.height),16,text,.semibold,.left)
         symbol("chevron.down",.init(x:r.maxX-32,y:r.minY,width:22,height:r.height),13,gem,.semibold)
-        let entry=view.position(.scene)
-        let active=view.highlighted == .scene
+        let layout=theme.recipe?.layout != nil
+        let entry=view.position(layout ? .layout:.scene)
+        let active=view.highlighted == (layout ? .layout:.scene)
         box(entry,active ? gem:glass.withAlphaComponent(0.69),gem.withAlphaComponent(0.83),round:24)
         symbol("safari",.init(x:entry.minX+11,y:entry.minY,width:29,height:entry.height),18,active ? glass:gem)
-        label(view.returnToScene ? "回到场景":"进入场景",entry.insetBy(dx:13,dy:0).offsetBy(dx:12,dy:0),16,active ? glass:gem,.bold,title:true)
+        label(layout ? "专属布局":view.returnToScene ? "回到场景":"进入场景",entry.insetBy(dx:13,dy:0).offsetBy(dx:12,dy:0),16,active ? glass:gem,.bold,title:true)
         let phases:[WorldPhase?]=[nil]+theme.phases
         let before=1157-CGFloat(phases.count)*49
         let timing=view.phaseOverride == nil ? (theme.recipe == nil ? "随桌面":"自动")+" · "+phase.title:"时段预览"

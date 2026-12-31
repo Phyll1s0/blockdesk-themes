@@ -53,6 +53,7 @@ extension WorldPaint {
         base.setFill();area.fill()
         image(theme.picture(phase),area,cover:true)
         switch view.surface{
+        case .layout:drawLayout(view)
         case .inventory:break
         case .atlas:drawAtlas(view)
         case .wheel:drawWheel(view)

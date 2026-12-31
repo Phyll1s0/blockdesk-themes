@@ -47,16 +47,22 @@ enum WorldGlyph {
             "...####.++...",".........++..","..........++.","...........++","............+"]
     ]
 
-    static func render(_ rows:[String], skin:Skin, dark:Bool)->NSImage{
+    static func tones(_ skin:Skin)->(background:Int,foreground:Int,accent:Int){
+        let bg=WorldContrast.face(skin.layer("slot") ?? skin.layer("plate"),over:skin.surface)
+        let ink=WorldContrast.ink([skin.ink,skin.base],on:bg)
+        let accent=WorldContrast.ink([skin.accent,skin.signal,ink],on:bg,minimum:3)
+        return (bg,ink,accent)
+    }
+    static func render(_ rows:[String], skin:Skin,tones:(background:Int,foreground:Int,accent:Int))->NSImage{
         let plate=skin.layer("slot") ?? skin.layer("plate")
-        let foreground=dark ? lakeColor(skin.ink):lakeColor(skin.base)
-        let accent=dark ? lakeColor(skin.accent):lakeColor(skin.surface)
+        let foreground=lakeColor(tones.foreground)
+        let accent=lakeColor(tones.accent)
         let grid=rows.map{Array($0)}
         return NSImage(size:NSSize(width:92,height:92),flipped:true){rect in
             if let plate{
                 plate.draw(in:rect,from:.zero,operation:.sourceOver,fraction:1,respectFlipped:true,hints:nil)
             }else{
-                (dark ? lakeColor(skin.surface):lakeColor(skin.ink)).setFill()
+                lakeColor(tones.background).setFill()
                 rect.insetBy(dx:4,dy:4).fill()
                 lakeStroke(NSBezierPath(rect:rect.insetBy(dx:5,dy:5)),accent,4)
             }

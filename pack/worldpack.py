@@ -118,6 +118,14 @@ def support(m):
         report.append(dict(key=key, state=state, required=required,
                            blocked=required and not exact, detail=DETAILS[key] if has_desktop or key not in DRAW
                            else '没有桌面底包，保留原设置。'))
+    if 'ui' in world:
+        # A live window preview can exercise the portable controls. It cannot
+        # promise a persistent edge or native Linux workspace switching.
+        must = world['ui'].get('required', True)
+        preview = '可在图鉴里操作专属布局。不会替换系统栏或切换 Linux 工作区。'
+        report.append(dict(key='layout', state='partial' if 'desktop' in m['components'] else 'preserved',
+                           required=must, blocked=must,
+                           detail=preview if 'desktop' in m['components'] else '缺少桌面，保留布局定义。'))
     return report
 
 
@@ -143,11 +151,24 @@ def recipe(m, root):
             assets.update(refs.values())
             parts[key] = dict(style=part['style'], assets=refs)
         phases[phase] = dict(start=start, parts=parts)
+    if 'ui' in world:
+        assets.update(v4.layout_schema.validate(world['ui']))
     images = {key: base64.b64encode((root / OUTER / key).read_bytes()).decode('ascii')
               for key in sorted(assets)}
-    return dict(format='scene.world/1', name=world['name'], phases=phases, images=images,
-                desktopID=m['files'][FILES['desktop']]['sha256'],
-                id=identity(m))
+    result = dict(format='scene.world/1', name=world['name'], phases=phases, images=images,
+                  desktopID=m['files'][FILES['desktop']]['sha256'], id=identity(m))
+    if 'apps' in m['components']:
+        # Resolve semantic colors for the scene, without configuring any
+        # external application or exporting its overrides to the renderer.
+        import palette
+        scheme = palette.load(root / FILES['apps'])
+        desktop = archive.parse((root / FILES['desktop']).read_bytes())['palette']
+        result['palettes'] = {name: {key: int(value.lstrip('#'), 16) for key, value in colors.items()}
+                              for name, colors in [('original', desktop), ('light', scheme['light']),
+                                                   ('dark', scheme['dark'])]}
+    if 'ui' in world:
+        result['layout'] = world['ui']
+    return result
 
 
 def stage(m, root):

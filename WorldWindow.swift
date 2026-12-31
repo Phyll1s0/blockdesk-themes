@@ -142,6 +142,7 @@ private final class InventoryPanel:NSWindow {
                 self.canvas.systemDark=Self.dark
                 let next=self.canvas.theme.automaticPhase(systemDark:Self.dark)
                 if next != self.canvas.automatic { self.canvas.updateLight() }
+                else if self.canvas.surface == .layout {self.canvas.needsDisplay=true}
             }
         }
         RunLoop.main.add(timer,forMode:.common)

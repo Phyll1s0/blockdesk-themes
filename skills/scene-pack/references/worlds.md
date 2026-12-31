@@ -54,12 +54,61 @@ scenepack check 岛屿.scenepack
 scenepack plan 岛屿.scenepack --only desktop
 ```
 
-没有安装命令行时，从 Skill 目录以 `python3 scripts/scene.py` 替代 `scenepack`。用 `unpack` 拆开已有 v4 包能得到原底包和素材。用 `build` 重新生成校验清单。
+没有安装命令行时，从 Skill 目录以 `python3 scripts/scene.py` 替代 `scenepack`。用 `unpack` 拆开已有 v4 或 v5 包能得到原底包和素材。用 `build` 重新生成校验清单。
 
 **四张独立背景**可以在 `desktop.variants` 中给四个时段各写一份 `{"assets":{"background":"assets/day.png"}}`，分别改成对应的文件名。相同时段可以直接共用同一路径。外层只接受登记过的静态 PNG，单张不超过 8 MiB，总共不超过 32 MiB、64 张。长视频只放在底包里。Mac 的桌面设为自动时按主题的本地时刻表换图。手动固定日间或夜间时，优先听从本机编辑。
 
 ## 看懂兼容结果
 
-点「v4 兼容情况」或看 `plan` 返回的 `roles`。`native` 表示完整支持该声明，`partial` 表示用到其中一部分，`preserved` 表示留在原包里。`blocked` 为真时，作者要求的效果无法完整实现。可以收藏或预览，不可直接启用。不要自动删除必需项或拆掉外层来绕过检查。
+点「主题兼容情况」或「查看必需项」或看 `plan` 返回的 `roles`。`native` 表示完整支持该声明，`partial` 表示用到其中一部分，`preserved` 表示留在原包里。`blocked` 为真时，作者要求的效果无法完整实现。可以收藏或预览，不可直接启用。不要自动删除必需项或拆掉外层来绕过检查。
 
-`world 文件.scenepack 空目录` 只读出图鉴所需的桌面和图案，返回 `digest`。用户明确要切桌面时，可以运行 `use-world 文件.scenepack --expect 摘要`。应用前内容有变就会停下。`share` 的完整、短片和无视频模式保留 v4 外层。仅配色模式只导出色板。`arrival` 和 `inventory` 是安装后命令行的本机操作，主题包不能自行调用。
+`world 文件.scenepack 空目录` 只读出图鉴所需的桌面和图案，返回 `digest`。用户明确要切桌面时，可以运行 `use-world 文件.scenepack --expect 摘要`。应用前内容有变就会停下。`share` 的完整、短片和无视频模式保留 v4 或 v5 外层。仅配色模式只导出色板。`arrival` 和 `inventory` 是安装后命令行的本机操作，主题包不能自行调用。
+
+## 让作者自己排版
+
+如果你只想换背景、徽记和物品格，前面的 v4 示例就够了。想把工具栏放在右边、把背包换成可搜索的列表，才需要 v5。景匣 1.8.1 会在图鉴中打开这套布局。它认识行、列、按钮、标签、图片、空白、搜索框和本机应用列表。按 Esc 清空搜索、收起主题窗口，最后回到标准图鉴。顶部的「应用图鉴」和关闭按钮始终由景匣提供。
+
+下面是一份完整的 `manifest.json`。放在新目录中，旁边放一份带桌面的 v1 到 v3 包，取名 `base.scenepack`。选择 `required: false` 表示作者允许在不能接管系统边栏的平台上只启用兼容部分。只在你自己的新包里做这个选择。
+
+```json
+{
+  "format":"scene.pack/5",
+  "id":"harbor-library",
+  "name":"港口藏书室",
+  "version":"1.0.0",
+  "base":"base.scenepack",
+  "components":{"launcher":{"style":{"shape":"rounded","spacing":12}}},
+  "ui":{
+    "format":"scene.layout/1",
+    "required":false,
+    "entry":"library",
+    "surfaces":{
+      "shelf":{
+        "presentation":"edge","edge":"right","width":184,"height":600,
+        "title":"侧栏",
+        "root":{"type":"column","gap":12,"padding":16,"children":[
+          {"type":"label","bind":"world.name","role":"title"},
+          {"type":"label","bind":"clock.local"},
+          {"type":"button","label":"找应用","action":{"id":"open","surface":"library"}},
+          {"type":"spacer","expand":true},
+          {"type":"button","label":"黄昏","action":{"id":"preview_phase","phase":"dusk"}},
+          {"type":"button","label":"自动","action":{"id":"follow_clock"}}
+        ]}
+      },
+      "library":{
+        "presentation":"window","width":650,"height":480,"title":"应用",
+        "root":{"type":"column","gap":10,"padding":18,"children":[
+          {"type":"label","text":"藏书室","role":"title"},
+          {"type":"search","label":"按名字找应用"},
+          {"type":"collection","label":"本机应用","source":"apps.installed","arrangement":"list","expand":true},
+          {"type":"button","label":"收起","action":{"id":"close"}}
+        ]}
+      }
+    }
+  }
+}
+```
+
+用 `scenepack build 藏书室 藏书室.scenepack` 打包。把包拖到图鉴。底包有 `apps/palette.json` 时，预览会跟随作者的日夜配色，不会自动更改其他软件。要改成四列格子，在 `collection` 中把 `"arrangement":"list"` 改为 `"arrangement":"grid","columns":4`。要换成底栏，把 `shelf` 的方向改为 `bottom`，宽高改为 920 和 88，根节点从 `column` 改为 `row`。
+
+每份布局正好有一条边栏和一至三个窗口，总计最多 128 个节点，最多嵌套 12 层。只读本地数据。不能提供程序路径、命令、网址、脚本或自动执行的动作。应用名和启动目标由本机确定。工作区按钮在 Mac 上会置灰。边栏只在图鉴内可见。布局标为必需或省略 `required` 时，Mac 允许交互预览和收藏，不应用到桌面。不要通过改包、退回底包或自动移除字段来绕过这个限制。

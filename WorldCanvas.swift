@@ -2,6 +2,7 @@ import AppKit
 
 enum WorldHit:Hashable {
     case themes, previousWorld, nextWorld, close, apply, review, undo, previousPage, nextPage, clear
+    case layout, layoutAction(Int), layoutHome
     case scene, book, atlas, wheel, scenery, search, landmark(Int), route(Int)
     case phase(WorldPhase?), group(WorldGroup), app(Int), quick(Int), launch, star
 }
@@ -40,6 +41,9 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
     var surface:WorldSurface = .inventory
     var returnToScene=false
     var journey=WorldJourney()
+    var custom=WorldLayoutPage()
+    var usesCollection:Bool {surface == .inventory || (surface == .layout && custom.collection != nil)}
+    var step:Int{surface == .layout ? custom.columns:WorldInventory.columns}
     var wheelIndex:Int?
     var markerIndex:Int?
     var canApply=false, canReview=false, canUndo=false, applied=false
@@ -61,7 +65,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
     override var isFlipped:Bool{true}
     override var acceptsFirstResponder:Bool{true}
     override var isOpaque:Bool{true}
-    var searchRect:NSRect{.init(x:481,y:132,width:192,height:39)}
+    var searchRect:NSRect{if surface == .layout,let search=custom.search{return search};return .init(x:481,y:132,width:192,height:39)}
     var iconSpacing:CGFloat {
         min(19,max(7,CGFloat(theme.recipe?.style("launcher",phase).spacing ?? 13)))
     }
@@ -70,6 +74,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         self.theme=theme;self.inventory=inventory;self.systemDark=systemDark
         self.automatic=theme.automaticPhase(systemDark:systemDark)
         if inventory.opensScene {surface = .scene}
+        else if let layout=theme.recipe?.layout {surface = .layout;custom.opened=layout.entry}
         super.init(frame:NSRect(origin:.zero,size:Self.artboard))
         icons.countLimit=140
         field.isBordered=false
@@ -91,8 +96,10 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         phaseOverride=nil
         automatic=theme.automaticPhase(systemDark:systemDark)
         inventory.update(inventory.apps,theme:next.id)
-        if case .inventory=surface {
-            if inventory.opensScene {surface = .scene}
+        if let layout=theme.recipe?.layout,!inventory.opensScene {
+            surface = .layout;custom.opened=layout.entry
+        }else if surface == .inventory || surface == .layout{
+            surface=inventory.opensScene ? .scene:.inventory
         }else{surface = .scene}
         returnToScene=false;markerIndex=nil;wheelIndex=nil
         field.stringValue=""
@@ -131,14 +138,16 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
     }
     func enter(_ target:WorldSurface,search:Bool=false) {
         if surface == .scene || surface == .wheel || surface == .atlas {returnToScene = target == .inventory}
+        let wasLayout=surface == .layout
         surface=target
+        if target == .layout{custom.opened=theme.recipe?.layout?.entry}
         highlighted=nil
         markerIndex=nil
         wheelIndex=nil
         if target == .wheel && !inventory.favorites.isEmpty {wheelIndex=0}
         notice="";wheel=0
         window?.makeFirstResponder(self)
-        if target != .inventory {
+        if target != .inventory || wasLayout {
             field.stringValue=""
             inventory.find("")
         }
@@ -147,13 +156,20 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
     }
     func back() {
         if !busy.isEmpty{choose(.close);return}
-        if surface == .inventory && !inventory.query.isEmpty{clearSearch();return}
+        if usesCollection && !inventory.query.isEmpty{clearSearch();return}
+        if surface == .layout{
+            if custom.opened != nil{changeLayout(nil)}else{enter(.inventory)}
+            return
+        }
         if (surface == .inventory && returnToScene) || surface.isOverlay {enter(.scene);return}
         choose(.close)
     }
     func choose(_ key:WorldHit) {
         guard busy.isEmpty || key == .close else{return}
         switch key {
+        case .layout:enter(.layout)
+        case .layoutAction(let index):useLayoutAction(index)
+        case .layoutHome:changeLayout(theme.recipe?.layout?.entry)
         case .scene:enter(.scene)
         case .book:enter(.inventory)
         case .search:enter(.inventory,search:true)
@@ -178,8 +194,8 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         case .group(let g):
             inventory.choose(g);window?.makeFirstResponder(self)
         case .phase(let phase):setLight(phase)
-        case .launch:if let app=inventory.selected{onOpen?(app)}
-        case .star:if let app=inventory.selected{star(app)}
+        case .launch:if usesCollection,let app=inventory.selected{onOpen?(app)}
+        case .star:if surface == .inventory,let app=inventory.selected{star(app)}
         case .clear:clearSearch()
         case .previousPage:inventory.go(inventory.page-1)
         case .nextPage:inventory.go(inventory.page+1)
@@ -200,8 +216,13 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         if bounds.width<=0 || bounds.height<=0{return}
         var desired=[WorldHit:(NSRect,String)]()
         func set(_ key:WorldHit,_ rect:NSRect,_ title:String){desired[key]=(rect,title)}
-        if surface == .inventory {
-            set(.scene,.init(x:582,y:34,width:138,height:46),returnToScene ? "回到场景":"进入场景")
+        if surface != .layout{inventory.setCapacity(WorldInventory.pageSize)}
+        if surface == .layout,let layout=theme.recipe?.layout {
+            custom.prepare(layout,view:self)
+            layoutControls(set)
+        }else if surface == .inventory {
+            let custom=theme.recipe?.layout != nil
+            set(custom ? .layout:.scene,.init(x:582,y:34,width:138,height:46),custom ? "专属布局":returnToScene ? "回到场景":"进入场景")
             inventoryControls(set)
         }else{
             sceneControls(set)
@@ -278,14 +299,17 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
             button.frame=rect(r)
         }
         air.refresh()
-        field.isHidden=surface != .inventory
+        field.isHidden=surface != .inventory && !(surface == .layout && custom.search != nil)
         field.isEnabled=busy.isEmpty && !field.isHidden
         field.font = .systemFont(ofSize:max(12,15*scale))
         let style=WorldPaint(theme:theme,phase:phase)
-        field.textColor=style.text
+        let layoutSearch=surface == .layout && custom.search != nil
+        let lt=WorldPaint.LayoutTint(custom.style,style.skin)
+        field.textColor=layoutSearch ? lt.foreground:style.text
+        field.setAccessibilityLabel(layoutSearch ? custom.searchTitle:"搜索应用")
         field.appearance=NSAppearance(named:style.isLight ? .aqua:.darkAqua)
-        field.placeholderAttributedString=NSAttributedString(string:"搜索应用",attributes:[.foregroundColor:style.text.withAlphaComponent(0.74)])
-        field.frame=rect(NSRect(x:searchRect.minX+33,y:searchRect.minY+8,width:searchRect.width-65,height:24))
+        field.placeholderAttributedString=NSAttributedString(string:layoutSearch ? custom.searchTitle:"搜索应用",attributes:[.foregroundColor:(layoutSearch ? lt.foreground:style.text).withAlphaComponent(0.74)])
+        field.frame=rect(NSRect(x:searchRect.minX+33,y:searchRect.midY-12,width:searchRect.width-65,height:24))
         needsDisplay=true
     }
     func quickRect(_ i:Int)->NSRect{.init(x:68+76*CGFloat(i),y:696,width:62,height:62)}
@@ -337,7 +361,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         else if surface.isOverlay{back()}
     }
     override func scrollWheel(with event:NSEvent){
-        guard surface == .inventory,busy.isEmpty,inventory.pages>1,event.momentumPhase.isEmpty else{return}
+        guard usesCollection,busy.isEmpty,inventory.pages>1,event.momentumPhase.isEmpty else{return}
         let delta=abs(event.scrollingDeltaX)>abs(event.scrollingDeltaY) ? event.scrollingDeltaX:event.scrollingDeltaY
         wheel+=event.hasPreciseScrollingDeltas ? delta:delta*40
         if abs(wheel)>30,Date().timeIntervalSince(lastPage)>0.24{
@@ -348,7 +372,12 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
     override func keyDown(with event:NSEvent){
         if event.keyCode==53 {back();return}
         guard busy.isEmpty else{return}
-        if surface != .inventory {
+        if surface == .layout && custom.collection == nil {
+            if (event.keyCode==36 || event.keyCode==76) && custom.opened==nil {choose(.layoutHome)}
+            else{super.keyDown(with:event)}
+            return
+        }
+        if !usesCollection {
             if handleJourneyKey(event){return}
             if !event.modifierFlags.intersection([.command,.control,.option]).isEmpty {super.keyDown(with:event);return}
             if let input=event.characters,!input.isEmpty,input.unicodeScalars.allSatisfy({$0.value>=32 && $0.value<0xf700}) {
@@ -359,8 +388,8 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         switch event.keyCode{
         case 123:inventory.move(-1)
         case 124:inventory.move(1)
-        case 125:inventory.move(5)
-        case 126:inventory.move(-5)
+        case 125:inventory.move(step)
+        case 126:inventory.move(-step)
         case 116:choose(.previousPage)
         case 121:choose(.nextPage)
         case 36,76:choose(.launch)
@@ -368,7 +397,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         default:
             if event.modifierFlags.intersection([.command,.control,.option]).isEmpty,
                let text=event.characters,!text.isEmpty,text.unicodeScalars.allSatisfy({$0.value>=32 && $0.value<0xf700}){
-                window?.makeFirstResponder(field)
+                if field.isHidden{enter(.inventory,search:true)}else{window?.makeFirstResponder(field)}
                 field.currentEditor()?.keyDown(with:event)
             }else{super.keyDown(with:event)}
             return
@@ -379,7 +408,7 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
         let char=event.charactersIgnoringModifiers?.lowercased() ?? ""
         if event.modifierFlags.contains(.command){
             if char=="f" && busy.isEmpty {
-                if surface == .inventory{window?.makeFirstResponder(field);field.selectText(nil)}
+                if !field.isHidden{window?.makeFirstResponder(field);field.selectText(nil)}
                 else{choose(.search)}
                 return true
             }
@@ -391,6 +420,12 @@ final class WorldCanvas:NSView, NSTextFieldDelegate {
             }
         }
         return super.performKeyEquivalent(with:event)
+    }
+    func changeLayout(_ name:String?) {
+        guard surface == .layout else{return}
+        custom.opened=name
+        highlighted=nil
+        clearSearch()
     }
     func clearSearch(){field.stringValue="";inventory.find("");window?.makeFirstResponder(self);sync()}
     func controlTextDidChange(_ obj:Notification){inventory.find(field.stringValue);sync()}

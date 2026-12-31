@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'pack'))
 import archive, engine, pack, worldpack, library, distribute
 import skinpack_v4 as v4
+sys.path.insert(0,str(ROOT/'tests'))
+import layout_fixture
 
 BLOCK = ROOT/'examples/skinpack-v4/Blockwild-Wayfarer-v4.scenepack'
 ORBIT = ROOT/'examples/original-worlds/orbit/orbit-v4.scenepack'
@@ -62,6 +64,9 @@ class MacWorld(unittest.TestCase):
             recipe=json.loads((out/worldpack.RECIPE).read_bytes())
             self.assertEqual(recipe['desktopID'],archive.digest(out/'verified.blockskin'))
             self.assertEqual(set(recipe['phases']),set(v4.PHASES))
+            self.assertEqual(set(recipe['palettes']),{'original','light','dark'})
+            self.assertNotEqual(recipe['palettes']['light']['base'],recipe['palettes']['dark']['base'])
+            self.assertNotIn('overrides',recipe['palettes'])
             for name in recipe['images']:
                 self.assertTrue(v4.ASSET_PATH.fullmatch(name))
             self.assertFalse(any(p.suffix in ('.mov','.mp4','.scenepack') for p in out.iterdir()))
@@ -80,7 +85,8 @@ class MacWorld(unittest.TestCase):
         colors=self.tmp/'colors.scenepack'
         result=distribute.write_copy(ORBIT,colors,mode='colors',expected=engine.fingerprint(before))
         self.assertEqual(result['format'],archive.FMT2)
-        self.assertEqual(zipfile.ZipFile(colors).namelist().count('base.scenepack'),0)
+        with zipfile.ZipFile(colors) as output:
+            self.assertNotIn('base.scenepack',output.namelist())
         self.assertEqual(set(self.load(colors,'colors')['components']),{'apps'})
 
     def test_full_copy_keeps_roles_and_assets(self):
@@ -171,6 +177,81 @@ class MacWorld(unittest.TestCase):
         self.assertEqual(marker.read_text(),'unchanged')
         self.assertEqual(list(out.iterdir()),[marker])
 
+
+    def test_layout_preview_keeps_native_assets_and_blocks_required_edges(self):
+        source=self.tmp/'list.scenepack'
+        m=layout_fixture.build(source,vertical=True)
+        target=self.tmp/'ui'
+        target.mkdir()
+        view=self.cli('world',source,target)
+        live=json.loads((target/worldpack.RECIPE).read_bytes())
+        self.assertEqual(live['layout'],m['ui'])
+        self.assertIn('assets/control.png',live['images'])
+        self.assertEqual([r['key'] for r in view['roles'] if r['blocked']],['layout'])
+        with self.assertRaisesRegex(ValueError,'layout'):
+            self.cli('use-world',source,'--expect',view['digest'])
+        self.assertFalse(engine.STATE.exists())
+        card=library.add(source)
+        self.assertEqual((library.path(card['key'])/library.PACK).read_bytes(),source.read_bytes())
+        self.assertEqual(library.card(card['key'])['selected'],[])
+
+    def test_optional_layout_survives_packaging_and_binds_approval(self):
+        file=self.tmp/'option.scenepack'
+        layout_fixture.build(file,required=False)
+        content=self.load(file,'option')
+        worldpack.can_apply(content,['desktop'])
+        self.assertFalse(any(r['blocked'] for r in worldpack.support(content)))
+        out=self.tmp/'expanded'
+        self.cli('unpack',file,out)
+        rebuilt=self.tmp/'rebuilt.scenepack'
+        self.cli('build',out,rebuilt)
+        self.assertEqual(rebuilt.read_bytes(),file.read_bytes())
+        other=self.tmp/'other.scenepack'
+        layout_fixture.build(other,vertical=True,required=False)
+        identity=engine.fingerprint(content)
+        self.assertRaises(ValueError,self.cli,'use-world',other,'--expect',identity)
+        package=self.tmp/'export.scenepack'
+        result=distribute.write_copy(file,package,mode='full',expected=identity)
+        self.assertEqual(result['format'],v4.FMT5)
+        self.assertEqual(v4.validate(package)['ui'],v4.validate(file)['ui'])
+        with zipfile.ZipFile(package) as a,zipfile.ZipFile(file) as b:
+            self.assertEqual(a.read('assets/control.png'),b.read('assets/control.png'))
+
+    def test_layout_no_unknown_commands_paths_or_automatic_launch(self):
+        source=self.tmp/'test.scenepack'
+        layout_fixture.build(source)
+        for index,bad in enumerate([dict(id='run'),dict(id='terminal',args='data'),dict(id='workspace',number=4),
+                                    dict(id='open',surface='bar'),dict(id='open',surface='../path'),
+                                    dict(id='preview_phase',phase='winter'),dict(id='close')]):
+            broken=self.tmp/(str(index)+'.scenepack')
+            self.edit_outer(source,broken,lambda m:m['ui']['surfaces']['bar']['root']['children'][2].update(action=bad))
+            with self.assertRaises(ValueError):
+                self.load(broken,str(index))
+        for key in ['onLoad','timer','script','css','command','url']:
+            tree=layout_fixture.tree()
+            tree[key]='data'
+            with self.assertRaises(ValueError):
+                v4.layout_schema.validate(tree)
+        self.assertFalse(engine.STATE.exists())
+
+    def test_layout_limits_and_no_silent_projection(self):
+        for failure in ['deep','wide','control','version','required','edge','image']:
+            with self.subTest(failure=failure):
+                tree=layout_fixture.tree()
+                item=tree['surfaces']['apps']['root']
+                if failure=='deep':
+                    for i in range(13):
+                        item['children'].append(dict(type='row',children=[]))
+                        item=item['children'][-1]
+                    item['children'].append(dict(type='spacer'))
+                elif failure=='wide':item['children']+=[dict(type='spacer')]*128
+                elif failure=='control':item['children'][1]['label']='a\n'
+                elif failure=='version':tree['format']='scene.layout/2'
+                elif failure=='required':tree['required']=1
+                elif failure=='edge':tree['surfaces']['bar']['root']=dict(type='search',label='Search')
+                else:tree['surfaces']['bar']['root']['children'][0]['asset']='../picture'
+                with self.assertRaises(ValueError):
+                    v4.layout_schema.validate(tree)
 
 if __name__=='__main__':
     unittest.main()

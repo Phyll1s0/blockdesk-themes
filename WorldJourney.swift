@@ -3,7 +3,7 @@ import AppKit
 // The four views share one checked local catalog. Hotspots contain only an
 // action from the desktop editor, never a command, URL or application path.
 enum WorldSurface:String {
-    case inventory,scene,atlas,wheel,scenery
+    case inventory,scene,atlas,wheel,scenery,layout
     var isOverlay:Bool {self == .wheel || self == .atlas || self == .scenery}
 }
 
@@ -144,7 +144,7 @@ extension WorldCanvas {
                 // priority, and keep every action available in the atlas.
                 if !reserved.contains(where:{$0.intersects(r)}) {fixed(.landmark(i),r,point.label)}
             }
-        case .inventory:break
+        case .inventory,.layout:break
         }
     }
     func hoveredScene(_ point:NSPoint)->WorldHit?{

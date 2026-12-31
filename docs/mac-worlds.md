@@ -20,11 +20,13 @@
 
 [Linux 的试验](https://github.com/Phyll1s0/scene-pack/blob/d5e4747fb26f09deb0ce5618bf9a91668845fe3c/docs/SKINPACK-NEXT.md)可以在独立的 Sway 会话内安排桌面、面板、应用列表和工作区。[实测截图](https://github.com/Phyll1s0/scene-pack/actions/runs/52806412047)来自测试用的合成器。Mac 这边用 AppKit 画景匣的窗口、上沿和 Dock，保留系统菜单。图鉴通过 [NSWorkspace](https://developer.apple.com/documentation/appkit/nsworkspace) 打开本机查到的应用。图标、位置和搜索都留在本机。
 
+如果底包带有通用配色，清晨和白天用浅色，黄昏和夜晚用深色。用户在编辑器里改过的颜色会优先保留。仅预览不会向外部应用写入这些配色。
+
 两边用同一份 [v4 规范](https://github.com/Phyll1s0/scene-pack/blob/d5e4747fb26f09deb0ce5618bf9a91668845fe3c/docs/skinpack-v4.md)和[校验代码](../pack/skinpack_v4.py)。文件仍叫 `.scenepack`。外层写 `scene.pack/4`，内部放一份 `base.scenepack`、清单与引用的静态 PNG。已有 v1 到 v3 包可直接打开。底包带桌面即可在图鉴中预览。图案可在多个时段复用，无需复制视频。
 
 ### 查看 Mac 兼容情况
 
-在景匣的预览页点「v4 兼容情况」，或用 `scenepack plan` 看每项的 `state`。下表说的是 v4 外层。底包里原有的功能可以单独启用。
+在景匣的预览页点「主题兼容情况」或「查看必需项」，或用 `scenepack plan` 看每项的 `state`。下表说的是 v4 外层。底包里原有的功能可以单独启用。
 
 | 组件 | Mac 1.8 的处理 |
 | --- | --- |
@@ -37,6 +39,14 @@
 如底包没有桌面，依赖桌面的项目也只保留。作者写了 `required: true` 且本机无法完整实现时，景匣允许预览和收藏，阻止应用。文件在预览后被替换时也会要求重新核对。完整分享和原画短片保留外层。仅配色只导出色板。
 
 [AppKit 外观](https://developer.apple.com/documentation/appkit/nsapplication/appearance)作用于本应用的控件。要改变别的软件内部，需要它提供接口，例如 [VS Code 配色](https://code.visualstudio.com/docs/configure/themes)和 [Chrome 主题](https://developer.chrome.com/docs/extensions/develop/ui/themes)。登录启动走 [Mac 登录项](https://developer.apple.com/documentation/servicemanagement/smappservice)。[FileVault 开机验证](https://support.apple.com/guide/security/volume-encryption-with-filevault-sec4c6dc1b6e/web)仍由系统处理。景匣不保存登录密码。
+
+## 作者能自己摆放工具栏和应用吗
+
+景匣 1.8.1 还可以读取 Linux 分支的 [v5 布局](https://github.com/Phyll1s0/scene-pack/blob/db1435e43bc83326da17af512bf148b7831a914e/docs/skinpack-v5.md)。把带桌面的 v5 文件拖到图鉴，就能在同一个 Mac 窗口里操作作者设计的工具栏、窗口、搜索和应用集合。按 Esc 清空搜索，再按一次收起窗口。左上角「应用图鉴」能回到标准入口。
+
+可以将 Mac 预览和 [Linux 实机截图与原包](https://github.com/Phyll1s0/scene-pack/tree/e9efb20705d2f33cd43d52344042e46ad6488179/docs/native-layout-v5) 对照。实测的 [Wildcamp](https://github.com/Phyll1s0/scene-pack/blob/db1435e43bc83326da17af512bf148b7831a914e/examples/skinpack-v5/wildcamp.json) 使用底栏和四列背包，[Starbridge](https://github.com/Phyll1s0/scene-pack/blob/db1435e43bc83326da17af512bf148b7831a914e/examples/skinpack-v5/starbridge.json) 使用右侧控制台和列表搜索。两套布局都由同一个 [Mac 布局渲染器](../WorldLayout.swift) 读取。内容太密时禁用该布局的控件，保留返回图鉴的入口。
+
+Mac 不接管桌面工作区。工作区按钮置灰，边栏限定在图鉴内。两套示例都要求常驻布局，因此只能试用和收藏。作者明确允许布局缺省的包，仍可以按选择应用兼容的底包和背景。导入器不会擅自改作者的必需项。详见[怎样写 v5 布局](../skills/scene-pack/references/worlds.md#让作者自己排版)。
 
 ## 给作者和测试者
 

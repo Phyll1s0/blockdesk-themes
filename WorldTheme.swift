@@ -49,8 +49,10 @@ final class WorldRecipe: Decodable {
     let format, desktopID, id, name: String
     let phases: [String:Moment]
     private let images: [String:Data]
+    let layout:WorldLayout?
+    let palettes:[String:SceneColors]?
     private let cache = NSCache<NSString, NSImage>()
-    private enum CodingKeys: CodingKey { case format, desktopID, id, name, phases, images }
+    private enum CodingKeys: CodingKey { case format, desktopID, id, name, phases, images, layout, palettes }
 
     static func read(_ url: URL, skin: Skin) throws -> WorldRecipe {
         let data = try WorldTheme.data(url, max: 44 * 1024 * 1024)
@@ -63,6 +65,12 @@ final class WorldRecipe: Decodable {
               result.images.count <= 64, result.images.values.allSatisfy({ $0.count <= 8 * 1024 * 1024 }) else {
             throw Skin.Invalid("图鉴和桌面不匹配，请重新打开主题包。")
         }
+        if let palettes=result.palettes {
+            guard Set(palettes.keys)==Set(["original","light","dark"]),palettes.values.allSatisfy({$0.valid}) else{
+                throw Skin.Invalid("这套主题的日夜配色不完整。")
+            }
+        }
+        if let layout=result.layout {try layout.check(images:Set(result.images.keys))}
         result.cache.totalCostLimit = 80*1024*1024
         return result
     }
@@ -87,12 +95,27 @@ final class WorldRecipe: Decodable {
     }
     func image(_ key: String, _ slot: String, _ phase: WorldPhase) -> NSImage? {
         guard let ref = phases[phase.rawValue]?.parts[key]?.assets[slot] else { return nil }
+        return image(resource:ref)
+    }
+    func image(resource ref:String) -> NSImage? {
         if let cached = cache.object(forKey:ref as NSString) { return cached }
         guard let bytes = images[ref], let image = WorldTheme.png(bytes,limit:8_000_000) else { return nil }
         cache.setObject(image,forKey:ref as NSString,cost:Int(image.size.width * image.size.height * 4))
         return image
     }
-    func paint(_ original: Skin, phase: WorldPhase) -> Skin {
+    func colors(_ source:Skin,phase:WorldPhase)->Skin {
+        guard let original=palettes?["original"],let chosen=palettes?[phase.dark ? "dark":"light"] else{return source}
+        var copy=source
+        // Preserve each manually edited color when the clock changes.
+        if copy.base==original.base{copy.base=chosen.base}
+        if copy.surface==original.surface{copy.surface=chosen.surface}
+        if copy.accent==original.accent{copy.accent=chosen.accent}
+        if copy.signal==original.signal{copy.signal=chosen.signal}
+        if copy.ink==original.ink{copy.ink=chosen.ink}
+        return copy
+    }
+    func paint(_ source: Skin, phase: WorldPhase) -> Skin {
+        let original=colors(source,phase:phase)
         var skin = original
         skin.barNight = phase.dark
         let style = self.style("desktop",phase)
@@ -109,10 +132,17 @@ final class WorldRecipe: Decodable {
             if let image { skin.barImages[slot + (phase.dark ? "-dark" : "")] = image }
         }
         if self.style("app-icons",phase).shape=="pixel" {
+            var tones:(background:Int,foreground:Int,accent:Int)?
             for (key,pattern) in WorldGlyph.patterns where skin.layer(key)==nil {
-                let id="glyph-"+phase.rawValue+"-"+key+"-\(skin.accent)-\(skin.ink)-\(skin.surface)" as NSString
-                let glyph=cache.object(forKey:id) ?? WorldGlyph.render(pattern,skin:skin,dark:phase.dark)
-                cache.setObject(glyph,forKey:id,cost:92*92*4)
+                let id="glyph-\(phase.rawValue)-\(key)-\(skin.accent)-\(skin.ink)-\(skin.surface)-\(skin.base)-\(skin.signal)" as NSString
+                let glyph:NSImage
+                if let cached=cache.object(forKey:id){glyph=cached}
+                else{
+                    let colors=tones ?? WorldGlyph.tones(skin)
+                    tones=colors
+                    glyph=WorldGlyph.render(pattern,skin:skin,tones:colors)
+                    cache.setObject(glyph,forKey:id,cost:92*92*4)
+                }
                 skin.barImages[key+(phase.dark ? "-dark":"")]=glyph
             }
         }

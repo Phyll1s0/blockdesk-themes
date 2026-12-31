@@ -27,6 +27,7 @@ final class WorldInventory {
     static let slots=8, columns=5, rows=3, pageSize=columns*rows
     static let favorites=UserDefaults(suiteName:"studio.scenepack.inventory") ?? .standard
     private let defaults: UserDefaults
+    private(set) var capacity=WorldInventory.pageSize
     private(set) var apps=[LakeApp]()
     private(set) var favoritesIDs=[String]()
     private(set) var themeID=""
@@ -36,8 +37,8 @@ final class WorldInventory {
     private(set) var query=""
     private(set) var matches=[LakeApp]()
     var selected: LakeApp? { matches.first { $0.id == selectedID } }
-    var pages:Int { max(1,(matches.count+Self.pageSize-1)/Self.pageSize) }
-    var visible:[LakeApp] { Array(matches.dropFirst(page * Self.pageSize).prefix(Self.pageSize)) }
+    var pages:Int { max(1,(matches.count+capacity-1)/capacity) }
+    var visible:[LakeApp] { Array(matches.dropFirst(page * capacity).prefix(capacity)) }
     var favorites:[LakeApp] { favoritesIDs.compactMap { id in apps.first { $0.id == id } } }
     var preferenceKey:String { "Inventory.Favorites."+themeID }
     private var sceneKey:String { "Inventory.OpenScene."+themeID }
@@ -89,6 +90,13 @@ final class WorldInventory {
         if changed { group = .all; query=""; selectedID=nil }
         filter(keeping:!changed)
     }
+    func setCapacity(_ count:Int){
+        let value=max(1,min(count,96))
+        if capacity != value{
+            capacity=value
+            filter(keeping:true)
+        }
+    }
     func choose(_ newGroup:WorldGroup) {
         group=newGroup
         filter(keeping:false)
@@ -109,13 +117,13 @@ final class WorldInventory {
             default:return WorldGroup.category(app)==group
             }
         }
-        if keeping, let index=matches.firstIndex(where:{$0.id==selectedID}) { page=index/Self.pageSize }
+        if keeping, let index=matches.firstIndex(where:{$0.id==selectedID}) { page=index/capacity }
         else { page=0;selectedID=matches.first?.id }
     }
     func select(_ app:LakeApp) {
         guard let index=matches.firstIndex(where:{$0.id==app.id}) else{return}
         selectedID=app.id
-        page=index/Self.pageSize
+        page=index/capacity
     }
     func move(_ by:Int) {
         guard let i=matches.firstIndex(where:{$0.id==selectedID}) else{return}
