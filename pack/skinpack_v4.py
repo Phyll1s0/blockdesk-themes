@@ -424,9 +424,9 @@ def build(manifest, sources, dest):
         require(len(payload) <= LIMIT_META, "manifest exceeds limit")
         draft = stage / "package"
         with zipfile.ZipFile(draft, "w", compression=zipfile.ZIP_STORED) as z:
-            z.writestr(zipfile.ZipInfo(META), payload)
+            z.writestr(archive.zip_entry(META), payload)
             for name in sorted(paths):
-                with (stage/name).open("rb") as src, z.open(zipfile.ZipInfo(name), "w") as dst:
+                with (stage/name).open("rb") as src, z.open(archive.zip_entry(name), "w") as dst:
                     shutil.copyfileobj(src, dst, MIB)
         validate(draft)
         os.link(draft, dest)

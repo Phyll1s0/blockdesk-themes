@@ -164,6 +164,7 @@ class MacWorld(unittest.TestCase):
         self.assertEqual(result['format'],archive.FMT2)
         with zipfile.ZipFile(colors) as output:
             self.assertNotIn('base.scenepack',output.namelist())
+            self.assertEqual({entry.create_system for entry in output.infolist()}, {3})
         self.assertEqual(set(self.load(colors,'colors')['components']),{'apps'})
 
     def test_full_copy_keeps_roles_and_assets(self):

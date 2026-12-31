@@ -41,6 +41,11 @@ def digest(p):
     return h.hexdigest()
 def dump(d):
     return (json.dumps(d,ensure_ascii=False,indent=2,sort_keys=True,allow_nan=False)+'\n').encode()
+def zip_entry(name):
+    info=zipfile.ZipInfo(name)
+    # Match the Unix metadata of published packs, even when built on Windows.
+    info.create_system=3
+    return info
 def parse(b):
     def obj(pairs):
         out=dict(pairs)
@@ -219,9 +224,9 @@ def build(m,sources,dest):
     with tempfile.TemporaryDirectory(dir=dest.parent) as t:
         tmp=Path(t)/'archive'
         with zipfile.ZipFile(tmp,'w',compression=zipfile.ZIP_STORED) as z:
-            z.writestr(zipfile.ZipInfo(META),dump(m))
+            z.writestr(zip_entry(META),dump(m))
             for rel in sorted(paths-set(m.get('aliases',{}))):
-                info=zipfile.ZipInfo(rel)
+                info=zip_entry(rel)
                 if m['format']!=FMT and rel==FILES['desktop']:
                     info.compress_type=zipfile.ZIP_DEFLATED
                 with sources[rel].open('rb') as src,z.open(info,'w') as out:
