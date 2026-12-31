@@ -222,12 +222,16 @@ import AppKit
             precondition(!inventory.returnsToScene)
             let second=WorldCanvas(theme:theme,inventory:inventory,systemDark:true)
             precondition(second.surface == .scene)
-            inventory.update(list,theme:"other")
+            let alternateID="alternate-"+theme.id
+            inventory.update(list,theme:alternateID)
             precondition(!inventory.opensScene && !inventory.returnsToScene)
             inventory.returnsToScene=true
             inventory.update(list,theme:theme.id)
             precondition(inventory.opensScene && !inventory.returnsToScene)
             inventory.opensScene=false
+            inventory.update(list,theme:alternateID)
+            precondition(!inventory.opensScene && inventory.returnsToScene)
+            inventory.update(list,theme:theme.id)
             canvas.choose(.book)
             canvas.applied=false
             canvas.sync()
