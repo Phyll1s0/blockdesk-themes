@@ -17,14 +17,14 @@ struct WorldPicker {
     static let panel=NSRect(x:343,y:124,width:594,height:552)
     static let search=NSRect(x:368,y:213,width:544,height:38)
     static let ink=lakeColor(0x192E45)
-    let slot:Int
+    var slot:Int
     let origin:WorldSurface
     let group:WorldGroup
     let query:String
     let selected:LakeApp?
     static func accepts(_ key:WorldHit)->Bool {
         switch key{
-        case .app,.launch,.clear,.previousPage,.nextPage,.clearSlot,.back,.close:return true
+        case .app,.launch,.clear,.previousPage,.nextPage,.clearSlot,.targetSlot,.back,.close:return true
         default:return false
         }
     }
@@ -116,7 +116,8 @@ extension WorldCanvas {
         case 48:if !event.isARepeat{choose(.wheel)}
         case 36,76,49:if !event.isARepeat{choose(entries[focus ?? 0].hit)}
         case 123,124,125,126:
-            let step=broadcast ? stationRow.count:4
+            if broadcast {moveBroadcast(event.keyCode);return true}
+            let step=4
             let d=event.keyCode==123 ? -1:event.keyCode==124 ? 1:event.keyCode==125 ? step:-step
             highlighted=entries[focus.map{($0+d+count)%count} ?? 0].hit
             needsDisplay=true
@@ -127,14 +128,18 @@ extension WorldCanvas {
 
     func beginPicking(_ index:Int) {
         guard picker==nil,(0..<WorldInventory.slots).contains(index),!desktopLayer else{return}
-        if surface != .inventory && surface != .wheel {enter(.wheel)}
+        let direct=(surface == .menu && segments) || (surface == .settings && broadcast)
+        if surface != .inventory && surface != .wheel && !direct {enter(.wheel)}
         picker=WorldPicker(slot:index,origin:surface,group:inventory.group,query:inventory.query,selected:inventory.selected)
         inventory.choose(.all)
         enter(.picker,search:true)
+        selectPickerDefault(index)
+        sync()
+    }
+    func selectPickerDefault(_ index:Int){
         // Return on a fresh picker should not relocate an existing slot.
         if let preferred=inventory.app(at:index) ?? inventory.visible.first(where:{inventory.slot(of:$0.id)==nil}){
             inventory.select(preferred)
-            sync()
         }
     }
     func finishPicking(_ message:String?=nil){
@@ -158,6 +163,7 @@ extension WorldCanvas {
     }
     func pickerControls(_ set:(WorldHit,NSRect,String)->Void){
         guard let slot=picker?.slot else{return}
+        if segments{segmentPickerControls(slot,set);return}
         set(.back,.init(x:873,y:146,width:38,height:38),"取消添加  Esc")
         let search=WorldPicker.search
         if !inventory.query.isEmpty{set(.clear,.init(x:search.maxX-33,y:search.minY+4,width:30,height:30),"清除搜索")}

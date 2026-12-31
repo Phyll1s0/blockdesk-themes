@@ -74,12 +74,33 @@ extension WorldPaint {
         symbol(icon,NSRect(x:r.minX+8,y:r.minY,width:31,height:r.height),16,fg,.bold)
         label(title,NSRect(x:r.minX+36,y:r.minY,width:r.width-46,height:r.height),14,fg,.heavy)
     }
+    /// Compact return key, shared by the channel's panels. The sloping edge
+    /// leaves room for the first toolbar button without shrinking hit targets.
+    func stationReturn(_ view:WorldCanvas,_ hit:WorldHit){
+        let r=view.position(hit),hot=view.highlighted==hit
+        guard !r.isEmpty else{return}
+        let pad=r.insetBy(dx:2.5,dy:2.5)
+        let shape=NSBezierPath(roundedRect:pad.insetBy(dx:4,dy:0),xRadius:15,yRadius:15)
+        var shear=AffineTransform()
+        shear.m21=0.18
+        shear.tX = -0.18*pad.midY
+        shape.transform(using:shear)
+        (hot ? exitInk:carbon).setFill()
+        shape.fill()
+        lakeStroke(shape,hot ? chalk:exitInk,2.6)
+        symbol("arrow.uturn.backward",pad,20,hot ? carbon:exitInk,.black)
+    }
     func stationTimes(_ view:WorldCanvas) {
-        for time in [nil]+view.theme.phases as [WorldPhase?] {
+        let phases:[WorldPhase?]=[nil]+view.theme.phases
+        let slots=phases.map{view.position(.phase($0))}.filter{!$0.isEmpty}
+        guard let first=slots.first,let last=slots.last else{return}
+        let row=first.union(last).insetBy(dx:-5,dy:1)
+        box(row,carbon,lakeColor(0x454548),width:2,round:row.height/2)
+        for time in phases {
             let key=WorldHit.phase(time),r=view.position(key)
             guard !r.isEmpty else{continue}
             let hot=view.highlighted==key || view.phaseOverride==time
-            disk(r.midX,r.midY,r.height/2-1,hot ? marker:carbon,hot ? carbon:lakeColor(0x393B3C),1.5)
+            if hot{disk(r.midX,r.midY,r.height/2,view.phaseOverride==time ? marker:chalk,carbon,1)}
             symbol(time?.icon ?? "clock.arrow.circlepath",r,15,hot ? carbon:chalk,.bold)
         }
     }

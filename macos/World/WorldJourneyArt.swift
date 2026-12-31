@@ -61,7 +61,7 @@ extension WorldPaint {
         case .menu:if view.broadcast{drawBroadcast(view)}else{drawMainMenu(view)}
         case .settings:if view.broadcast{drawConsole(view)}else{drawSceneSettings(view)}
         case .scope:drawScope(view)
-        case .picker:drawPicker(view)
+        case .picker:if view.segments{drawSegmentPicker(view)}else{drawPicker(view)}
         case .layout:drawLayout(view)
         case .inventory:break
         case .atlas:

@@ -15,157 +15,173 @@ extension WorldCanvas {
          .init(.editWheel,"编辑轮盘","circle.grid.3x3.fill"),
          .init(.profile,"场景设置","slider.horizontal.3")]
     }
-    func broadcastControls(_ set:(WorldHit,NSRect,String)->Void) {
-        let b=visibleBoard,x=b.minX+29,y=b.minY+19
-        set(.scene,.init(x:x,y:y,width:57,height:42),"回到场景  Esc")
-        set(.close,.init(x:b.maxX-72,y:y,width:42,height:42),"回到桌面  ⌘W")
-        for (i,t) in ([nil]+theme.phases as [WorldPhase?]).enumerated(){
-            set(.phase(t),.init(x:b.maxX-318+44*CGFloat(i),y:y+2,width:38,height:38),t?.title ?? "跟随本地时间")
+    // The strip and bottom commands are two different navigation groups.
+    // Re-entering the row restores the command used to visit the strip.
+    func moveBroadcast(_ code:UInt16){
+        let row=stationRow,cards=channels
+        guard !row.isEmpty,!cards.isEmpty else{return}
+        if let index=cards.firstIndex(where:{$0.hit==highlighted}){
+            if code==125 && index<cards.count-1 {highlighted=cards[index+1].hit}
+            else if code==126 && index>0 {highlighted=cards[index-1].hit}
+            else {highlighted=row.first(where:{$0.hit==stationFocus})?.hit ?? row[0].hit}
+        }else{
+            let index=row.firstIndex(where:{$0.hit==highlighted}) ?? 0
+            stationFocus=row[index].hit
+            if code==126 {highlighted=cards.last?.hit}
+            else if code==125 {highlighted=cards.first?.hit}
+            else {highlighted=row[(index+(code==123 ? -1:1)+row.count)%row.count].hit}
         }
+        needsDisplay=true
+    }
+    var filmFrame:NSRect{
+        let b=visibleBoard
+        return .init(x:b.maxX-300,y:b.midY-272,width:224,height:488)
+    }
+    func broadcastControls(_ set:(WorldHit,NSRect,String)->Void) {
+        let b=visibleBoard,x=b.minX+47,y=b.minY+17
+        set(.scene,.init(x:x,y:y,width:63,height:42),"回到场景  Esc")
+        set(.close,.init(x:b.maxX-80,y:y,width:42,height:42),"回到桌面  ⌘W")
+        for (i,t) in ([nil]+theme.phases as [WorldPhase?]).enumerated(){
+            set(.phase(t),.init(x:b.maxX-324+44*CGFloat(i),y:y+2,width:38,height:38),t?.title ?? "跟随本地时间")
+        }
+        let pitch=min(90,b.width*0.056)
         for (i,item) in stationRow.enumerated(){
-            set(item.hit,.init(x:b.midX-486+81*CGFloat(i),y:b.maxY-96,width:76,height:90),item.title)
+            set(item.hit,.init(x:b.midX+(CGFloat(i)-6)*pitch+1,y:b.maxY-104,width:pitch-2,height:90),item.title)
         }
         for (i,item) in channels.enumerated(){
-            set(item.hit,.init(x:b.maxX-210,y:b.midY-162+CGFloat(i)*110,width:162,height:101),item.title)
+            set(item.hit,.init(x:filmFrame.minX+31,y:filmFrame.minY+52+CGFloat(i)*135,width:162,height:130),item.title)
         }
-    }
-    static let console=NSRect(x:207,y:124,width:866,height:552)
-    func consoleControls(_ set:(WorldHit,NSRect,String)->Void) {
-        set(.back,.init(x:995,y:153,width:46,height:38),"返回主菜单  Esc")
-        for (i,t) in ([nil]+theme.phases as [WorldPhase?]).enumerated(){
-            set(.phase(t),.init(x:758+CGFloat(i)*52,y:225,width:42,height:42),t?.title ?? "跟随本地时间")
-        }
-        for (i,size) in WorldHUDSize.allCases.enumerated(){
-            set(.hud(size),.init(x:750+CGFloat(i)*90,y:292,width:84,height:37),"界面大小 · "+size.label)
-        }
-        for (i,opt) in sceneOptions.enumerated() {
-            set(opt.hit,.init(x:489,y:352+CGFloat(i)*66,width:538,height:55),opt.title+(opt.on ? "，已开启":"，已关闭"))
-        }
-        set(.close,.init(x:847,y:587,width:181,height:44),"回到桌面  ⌘W")
     }
 }
 
 extension WorldPaint {
-    func stationDial(_ view:WorldCanvas,_ r:NSRect,mode:String){
-        let hot = view.highlighted == .themes
-        box(r,hot ? marker:carbon.withAlphaComponent(0.91),carbon,width:2,round:r.height/2)
-        let tag=NSRect(x:r.minX+3,y:r.minY+3,width:r.height-6,height:r.height-6)
+    private func broadcastStatus(_ view:WorldCanvas){
+        let anchor=view.position(.scene),b=view.visibleBoard
+        stationReturn(view,.scene)
+        let measured=(theme.name as NSString).size(withAttributes:[.font:font(14.5,.heavy)]).width
+        let r=NSRect(x:anchor.maxX+16,y:anchor.minY-1,width:min(418,max(278,measured+119)),height:44)
+        box(r,carbon,lakeColor(0x47474B),width:2,round:23)
+        let badge=r.insetBy(dx:4,dy:4)
+        let tag=NSRect(x:badge.minX,y:badge.minY,width:badge.height,height:badge.height)
         if let art=theme.recipe?.image("launcher","icon",phase){
             NSGraphicsContext.saveGraphicsState()
             NSBezierPath(ovalIn:tag).addClip()
             image(art,tag,cover:true)
             NSGraphicsContext.restoreGraphicsState()
-        }else{
-            disk(tag.midX,tag.midY,tag.width/2,marker)
-            stencil(view.channel,tag,20,carbon)
+        }else{symbol("sparkles.tv",tag,18,marker,.heavy)}
+        let name=NSRect(x:tag.maxX+8,y:r.minY+3,width:r.width-108,height:24)
+        label(theme.name,name,14.5,chalk,.heavy,.left)
+        let meter=NSRect(x:name.minX,y:r.maxY-13,width:name.width,height:6)
+        box(meter,lakeColor(0x414144),round:3)
+        for i in 0..<WorldInventory.slots where view.inventory.app(at:i) != nil{
+            let width=meter.width/CGFloat(WorldInventory.slots)
+            box(.init(x:meter.minX+width*CGFloat(i),y:meter.minY,width:width-1,height:meter.height),pilot,round:2)
         }
-        let x=tag.maxX+9
-        let fg=hot ? carbon:chalk
-        let title=NSRect(x:x,y:r.minY+3,width:r.maxX-x-49,height:r.height*0.51)
-        label(theme.name,title,14.5,fg,.heavy,.left)
-        label(mode,.init(x:x,y:r.midY,width:title.width,height:r.height*0.41),10.5,hot ? carbon:pilot,.bold,.left)
-        stencil(view.channel,.init(x:r.maxX-47,y:r.minY+1,width:35,height:r.height-2),24,fg)
-    }
-
-    func drawBroadcast(_ view:WorldCanvas){
-        let a=view.paintBoard,b=view.visibleBoard
-        wash(a,color:carbon,from:.init(x:0,y:b.minY-10),to:.init(x:0,y:b.minY+140),alpha:[0.76,0],stops:[0,1])
-        wash(a,color:carbon,from:.init(x:0,y:b.maxY-201),to:.init(x:0,y:b.maxY),alpha:[0,0.6,1],stops:[0,0.78,1])
-        stationButton(view,.scene,"arrow.uturn.backward",highlight:exitInk)
-        let anchor=view.position(.scene)
-        stationDial(view,.init(x:anchor.maxX+15,y:anchor.minY-4,width:292,height:50),
-                    mode:"\(view.phase.title)   /   \(view.inventory.apps.count) 个应用")
+        stencil(view.channel,.init(x:r.maxX-54,y:r.minY,width:43,height:31),24,chalk)
+        stencil("CH",.init(x:r.maxX-51,y:r.midY+3,width:40,height:14),9,dust)
+        let stats=[("square.grid.2x2.fill",view.inventory.apps.count,"应用"),("waveform",view.inventory.apps.filter{$0.isRunning}.count,"运行中")]
+        for (i,stat) in stats.enumerated(){
+            let cell=NSRect(x:b.maxX-650+CGFloat(i)*155,y:r.minY+3,width:144,height:38)
+            box(cell,carbon,lakeColor(0x454549),width:2,round:20)
+            label(stat.2,.init(x:cell.minX+12,y:cell.minY,width:53,height:38),13,dust,.bold,.left)
+            stencil(String(format:"%02d",stat.1),.init(x:cell.minX+60,y:cell.minY,width:43,height:38),19,chalk,.right)
+            symbol(stat.0,.init(x:cell.maxX-34,y:cell.minY,width:27,height:38),16,i==1 ? pilot:marker,.heavy)
+        }
         stationTimes(view)
         stationButton(view,.close,"xmark",highlight:exitInk)
-        let banner=NSRect(x:b.maxX-221,y:b.midY-209,width:184,height:390)
-        box(banner,carbon.withAlphaComponent(0.94),lakeColor(0x464546),width:2,round:14)
-        let head=NSRect(x:banner.minX-7,y:banner.minY,width:banner.width+14,height:39)
-        box(head,rubber,carbon,width:2,round:9)
-        for x in [head.minX+8,head.maxX-33]{
-            screenDots(.init(x:x,y:head.minY+12,width:22,height:17),spacing:7,color:carbon)
-        }
-        stencil("CHANNELS",head.insetBy(dx:38,dy:0),20,dust)
-        let inv=view.inventory
-        for (i,entry) in view.channels.enumerated(){
-            let r=view.position(entry.hit),hot=view.highlighted==entry.hit
-            let line=[marker,pilot,exitInk][i]
-            NSGraphicsContext.saveGraphicsState()
-            path(r,7).addClip()
-            let bg=i==0 ? theme.recipe?.image("launcher","thumbnail",phase):nil
-            image(bg ?? theme.picture([phase,.night,.dusk][i]),r,0.99,cover:true)
-            wash(r,color:carbon,from:.init(x:r.minX,y:0),to:.init(x:r.maxX,y:0),alpha:[0.98,0.48,0],stops:[0,0.53,1])
-            if i==1{
-                for n in 0..<4{
-                    if let app=inv.app(at:n){
-                        item(app,in:.init(x:r.minX+8+CGFloat(n)*26,y:r.minY+23,width:37,height:37),view:view)
-                    }
-                }
-            }else{
-                symbol(entry.icon,.init(x:r.minX+15,y:r.minY+9,width:46,height:53),33,line,.heavy)
-            }
-            let cut=NSRect(x:r.minX,y:r.maxY-30,width:r.width,height:30)
-            (hot ? marker:carbon.withAlphaComponent(0.91)).setFill();cut.fill()
-            slash(.init(x:r.minX-8,y:cut.minY,width:45,height:30),hot ? carbon:line,tilt:9)
-            stencil("0\(i+1)",.init(x:r.minX+1,y:cut.minY,width:31,height:30),13,hot ? marker:carbon)
-            label(entry.title,cut.insetBy(dx:33,dy:0).offsetBy(dx:13,dy:0),14,hot ? carbon:chalk,.heavy)
-            NSGraphicsContext.restoreGraphicsState()
-            if hot{box(r,.clear,marker,width:2.5,round:7)}
-        }
-        let stripe=NSRect(x:banner.minX+17,y:banner.maxY-12,width:banner.width-34,height:4)
-        hazard(stripe,ink:dust.withAlphaComponent(0.45),step:8)
-
-        let footer=NSRect(x:a.minX,y:b.maxY-93,width:a.width,height:a.maxY-b.maxY+93)
-        carbon.withAlphaComponent(0.63).setFill();footer.fill()
-        carbon.setFill();NSRect(x:a.minX,y:b.maxY-38,width:a.width,height:footer.height-55).fill()
-        for entry in view.stationRow{
-            let r=view.position(entry.hit)
-            let hot=view.highlighted==entry.hit || (view.highlighted==nil && entry.hit == .book)
-            let fg=hot ? carbon:chalk
-            if hot{box(r,marker,carbon,width:2.5,round:6)}
-            let badge=NSRect(x:r.minX,y:r.minY+8,width:r.width,height:44)
-            symbol(entry.icon,badge,27,hot ? fg:entry.hit == .themes ? marker:fg,.bold)
-            label(entry.title,.init(x:r.minX,y:r.maxY-31,width:r.width,height:26),13,fg,.heavy)
-        }
     }
-}
 
-extension WorldPaint {
-    func drawConsole(_ view:WorldCanvas){
-        let r=WorldCanvas.console
-        carbon.withAlphaComponent(0.76).setFill();view.paintBoard.fill()
-        box(r,rubber,carbon,width:5,round:24)
-        slash(.init(x:233,y:154,width:66,height:34),marker,tilt:10)
-        stencil(view.channel,.init(x:233,y:154,width:66,height:34),20,carbon)
-        label("场景设置",.init(x:310,y:146,width:207,height:48),23,chalk,.heavy,.left)
-        stationButton(view,.back,"xmark",highlight:exitInk)
-        let side=NSRect(x:234,y:216,width:212,height:414)
-        NSGraphicsContext.saveGraphicsState()
-        path(side,12).addClip()
-        image(theme.picture(phase),side,cover:true)
-        wash(side,color:carbon,from:.init(x:0,y:side.midY),to:.init(x:0,y:side.maxY),alpha:[0,1],stops:[0,1])
-        NSGraphicsContext.restoreGraphicsState()
-        stencil("CH. "+view.channel,.init(x:251,y:531,width:176,height:54),32,marker,.left)
-        label(theme.name,.init(x:251,y:579,width:178,height:31),14,chalk,.heavy,.left)
-        for (i,name) in ["场景时段","界面大小"].enumerated(){
-            let tile=NSRect(x:489,y:218+CGFloat(i)*66,width:538,height:55)
-            box(tile,carbon,round:12)
-            label(name,tile.insetBy(dx:19,dy:0),16,chalk,.heavy,.left)
+    private func filmStrip(_ view:WorldCanvas) {
+        let caseRect=view.filmFrame
+        let metal=lakeColor(0x343438)
+        let bed=caseRect.insetBy(dx:11,dy:20)
+        shadow(0.82,blur:8){
+            box(bed,.black,carbon,width:3,round:5)
+            for y in [caseRect.minY+23,caseRect.maxY-41]{
+                box(.init(x:caseRect.minX-4,y:y,width:caseRect.width+12,height:20),rubber,.black,width:2,round:6)
+            }
         }
-        stationTimes(view)
-        for size in WorldHUDSize.allCases{
-            let r=view.position(.hud(size)),on=size==view.inventory.hudSize
-            box(r,on ? marker:rubber,view.highlighted == .hud(size) ? chalk:nil,round:r.height/2)
-            label(size.label,r,13,on ? carbon:chalk,.heavy)
+        for x in [bed.minX+4,bed.maxX-14]{
+            for y in stride(from:caseRect.minY+51,to:caseRect.maxY-39,by:29){
+                box(.init(x:x,y:y,width:10,height:16),metal,round:2)
+            }
         }
-        for opt in view.sceneOptions{
-            let r=view.position(opt.hit),hot=view.highlighted==opt.hit
-            box(r,hot ? chalk:carbon,round:12)
-            symbol(opt.icon,.init(x:r.minX+12,y:r.minY,width:37,height:r.height),17,hot ? carbon:dust,.bold)
-            label(opt.title,r.insetBy(dx:54,dy:0),16,hot ? carbon:chalk,.heavy,.left)
-            let t=NSRect(x:r.maxX-96,y:r.midY-14,width:77,height:28)
-            box(t,opt.on ? marker:rubber,round:14)
-            label(opt.on ? "已开启":"已关闭",t,12,opt.on ? carbon:chalk,.bold)
+        for (i,entry) in view.channels.enumerated(){
+            let tile=view.position(entry.hit),hot=view.highlighted==entry.hit
+            let bg=i==0 ? theme.recipe?.image("launcher","thumbnail",phase):nil
+            let backdrop=bg ?? theme.picture([phase,.night,.dusk][i])
+            let tint=[marker,pilot,exitInk][i]
+            NSGraphicsContext.saveGraphicsState()
+            tile.clip()
+            image(backdrop,tile,cover:true)
+            wash(tile,color:.black,from:.init(x:0,y:tile.minY),to:.init(x:0,y:tile.maxY),
+                 alpha:[0.05,0.05,0.87,1],stops:[0,0.45,0.8,1])
+            if i==1 {
+                // Use real icons from this theme's wheel. Empty slots stay empty.
+                let count=4
+                for index in 0..<count{
+                    let cx=tile.midX+CGFloat(index)*33-49
+                    let app=view.inventory.app(at:index)
+                    disk(cx,tile.minY+46,20,carbon,app==nil ? dust:chalk,1)
+                    let r=NSRect(x:cx-18,y:tile.minY+28,width:36,height:36)
+                    if let app{item(app,in:r,view:view)}else{symbol("plus",r,17,dust,.bold)}
+                }
+            }else if i==2{
+                let patch=NSRect(x:tile.midX-33,y:tile.minY+18,width:66,height:56)
+                box(patch,carbon.withAlphaComponent(0.9),tint,width:2,round:13)
+                symbol(entry.icon,patch,33,tint,.black)
+            }
+            let caption=NSRect(x:tile.minX,y:tile.maxY-43,width:tile.width,height:37)
+            if hot{marker.setFill();caption.insetBy(dx:0,dy:-8).fill()}
+            label(entry.title,caption,17,hot ? carbon:chalk,.black)
+            NSGraphicsContext.restoreGraphicsState()
+            if hot{box(tile,.clear,marker,width:3,round:1)}
         }
-        stationButton(view,.close,"rectangle.portrait.and.arrow.right","回到桌面  ⌘W",primary:true)
+        let head=NSRect(x:caseRect.minX-4,y:caseRect.minY,width:caseRect.width+8,height:53)
+        let foot=NSRect(x:head.minX,y:caseRect.maxY-34,width:head.width,height:35)
+        for cap in [head,foot]{
+            box(cap,rubber,.black,width:2.5,round:9)
+            wash(cap.insetBy(dx:3,dy:3),color:chalk,from:.init(x:0,y:cap.minY),to:.init(x:0,y:cap.maxY),alpha:[0.14,0],stops:[0,1])
+            for x in [cap.minX+16,cap.maxX-41]{
+                screenDots(.init(x:x,y:cap.midY-9,width:25,height:18),spacing:8,color:.black)
+            }
+        }
+        stencil("CHANNEL",head.insetBy(dx:49,dy:0),28,.black)
+        let slot=foot.insetBy(dx:51,dy:14)
+        box(slot,.black,round:3)
+        box(.init(x:slot.midX-11,y:slot.minY+1,width:22,height:slot.height-2),marker,round:2)
+    }
+
+    func drawBroadcast(_ view:WorldCanvas) {
+        guard view.broadcastOpacity>0 else{return}
+        let context=view.broadcastOpacity<1 ? NSGraphicsContext.current?.cgContext:nil
+        context?.saveGState()
+        context?.setAlpha(view.broadcastOpacity)
+        context?.beginTransparencyLayer(auxiliaryInfo:nil)
+        defer {context?.endTransparencyLayer();context?.restoreGState()}
+        let a=view.paintBoard,b=view.visibleBoard
+        let top=NSRect(x:a.minX,y:a.minY,width:a.width,height:b.minY+76-a.minY)
+        let bottom=NSRect(x:a.minX,y:b.maxY-117,width:a.width,height:a.maxY-b.maxY+117)
+        carbon.withAlphaComponent(0.83).setFill()
+        top.fill();bottom.fill()
+        NSColor.black.withAlphaComponent(0.9).setFill()
+        NSRect(x:a.minX,y:b.maxY-44,width:a.width,height:bottom.height-73).fill()
+        broadcastStatus(view)
+        filmStrip(view)
+        for entry in view.stationRow {
+            let r=view.position(entry.hit)
+            let hot=view.highlighted==entry.hit
+            let fg=hot ? marker:chalk
+            shadow(0.8,blur:4){
+                let badge=NSRect(x:r.minX,y:r.minY+(hot ? -2:2),width:r.width,height:51)
+                if entry.hit == .themes,let icon=theme.recipe?.image("launcher","icon",phase){
+                    image(icon,.init(x:badge.midX-20,y:badge.midY-20,width:40,height:40))
+                }else{
+                    symbol(entry.icon,badge,hot ? 34:31,fg,.black)
+                }
+                label(entry.title,.init(x:r.minX,y:r.maxY-26,width:r.width,height:26),13.5,fg,.heavy)
+            }
+            if hot{box(.init(x:r.midX-12,y:r.maxY+2,width:24,height:3),marker,round:2)}
+        }
     }
 }

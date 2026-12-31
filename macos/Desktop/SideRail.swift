@@ -83,6 +83,10 @@ final class SceneSideRail {
         if style.theme.recipe?.interface?.rail == .rack {
             switch action {
             case .app(let app):
+                if style.theme.recipe?.interface?.scene == .transit {
+                    style.rackBadge(app,at:.init(x:r.midX,y:r.midY),radius:hot ? 23:22,hot:hot,icons:icons)
+                    return
+                }
                 let tile=r.insetBy(dx:5,dy:2.5)
                 style.box(tile,hot ? style.marker:style.rubber,hot ? style.chalk:lakeColor(0x494B4E),round:13)
                 style.item(app,in:tile.insetBy(dx:2,dy:2),icons:icons)

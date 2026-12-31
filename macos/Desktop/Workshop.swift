@@ -818,6 +818,9 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch key{
         case .scene:desktopScene.hideControls(false)
         case .scenery:desktopScene.hideControls(true)
+        case .targetSlot(let slot):
+            presentInventory(on:screens.first)
+            inventoryWindow?.canvas.beginPicking(slot)
         case .quick(let slot):
             if let app=sideInventory.app(at:slot){launchFromDesktop(app)}
             else {
