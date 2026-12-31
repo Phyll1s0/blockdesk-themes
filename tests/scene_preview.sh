@@ -10,7 +10,7 @@ work="$(cd "$work" && pwd -P)"
 export HOME="$work/home" CFFIXED_USER_HOME="$work/home"
 mkdir -p "$HOME/Library/Preferences"
 if [[ $# -eq 0 ]]; then
-    bash pack/build.sh --skill-only "$work/build"
+    (cd "$work" && bash "$root/pack/build.sh" --skill-only ./build)
     archive="$work/build/scene-pack.zip"
 else
     archive="$1"

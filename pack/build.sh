@@ -1,12 +1,17 @@
 #!/bin/bash
 set -euo pipefail
-cd "$(dirname "$0")"
+base="$(cd "$(dirname "$0")" && pwd -P)"
 only_skill=0
 if [[ "${1:-}" == --skill-only ]];then only_skill=1;shift;fi
 if [[ $# -gt 1 ]];then echo '用法  bash pack/build.sh [--skill-only] [新目录]' >&2;exit 2;fi
-out="${1:-.build}"
+# Resolve an explicit path from the caller, even when invoked via pack/build.sh.
+out="${1:-$base/.build}"
 mkdir -p "$out"
-out="$(cd "$out" && pwd)"
+out="$(cd "$out" && pwd -P)"
+cd "$base"
+case "$out/" in
+    "$(cd ../skills/scene-pack && pwd -P)/"*) echo '构建目录不能放在 Skill 源码内。' >&2; exit 2;;
+esac
 app="$out/景匣.app"
 bin="$app/Contents/MacOS"
 res="$app/Contents/Resources"
