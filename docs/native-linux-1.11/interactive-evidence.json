@@ -1,0 +1,50 @@
+{
+  "format": "scene.play-native-evidence/1",
+  "input": "real Wayland zwlr_virtual_pointer_v1",
+  "outcomes": {
+    "covered_click_ignored": true,
+    "ordinary_app_mapped": true,
+    "foreground_keyboard_input": true,
+    "no_ordinary_garden_window": true,
+    "visibility_pause": true,
+    "covered_draw_paused": true,
+    "harvest": true,
+    "fishing": true,
+    "persistence": true,
+    "host_xdg_unchanged": true,
+    "combined_album_and_garden": true,
+    "actual_visible_launcher": true,
+    "explicit_return_keeps_app": true,
+    "automatic_garden_return": true,
+    "deliberate_workspace_focus_respected": true
+  },
+  "state": {
+    "actions": 10,
+    "fish": 1,
+    "fish_at": 0,
+    "format": "scene.play-state/1",
+    "harvest": 1,
+    "plants": [
+      1798794250,
+      1798794251,
+      1798794249,
+      1798794251,
+      1798794252,
+      1798794253
+    ]
+  },
+  "captures": {
+    "garden-restored.png": "bd087550a5d431bffdfd8f07eea444d50bd5cbb12246e64b716c0a5e77291665",
+    "world-working.png": "b7d44a2bea0a8bb4fb98723616c67882c9a7258476390de923c95ba0d234ae38",
+    "garden-dawn.png": "f284737285c82b5726bbd9aea54303517059e23eb41233f11f0f35c7e7f676fe",
+    "world-album.png": "085997b49e4c68e6e2a33cbf4eff86b8d58e22960bd5c7aaabb28659acb8c628",
+    "world-returned.png": "8620fe5341a508eb363be3dac743762b26de9fa314b2efdbe97d5866a19b9566",
+    "garden-ripe.png": "715dc91be1cb36f90f6d5a8a671a71557486dde5bf3ef581ed4c77f4c7bf1faa",
+    "garden-dusk.png": "4a273981c255b2b661d7b2a499f79239ffe2f672e28e0ebbd9d30bcecf06b3dc",
+    "garden-empty.png": "23fa1eb3c29e2e137ca275ac5ace084ac6c015c06d6499bbd8faa4c306fbcff5",
+    "garden-harvest.png": "4c71466efbb75c9dcc9479634834d6c880ef68c70af47ba93d657a62a6e67e72",
+    "garden-night.png": "26ccef41e27b7403ee822a020ce2c65d1c3861359288f319cd40943380137e8a",
+    "garden-covered.png": "5190fa304f95ab95474b3622bd047860e3a6d0334b352abf633a282b9dff3404",
+    "garden-growing.png": "124c2382711904c5085a809bdf9e58b456bc6977b824853ec6d0158b24e5d3f8"
+  }
+}

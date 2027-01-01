@@ -1,0 +1,22 @@
+{
+  "jadewater-desktop.webp": {
+    "source": "jadewater-shots/garden-growing.png",
+    "original_png_sha256": "124c2382711904c5085a809bdf9e58b456bc6977b824853ec6d0158b24e5d3f8"
+  },
+  "jadewater-album.webp": {
+    "source": "jadewater-shots/world-album.png",
+    "original_png_sha256": "085997b49e4c68e6e2a33cbf4eff86b8d58e22960bd5c7aaabb28659acb8c628"
+  },
+  "jadewater-real-app.webp": {
+    "source": "jadewater-shots/world-working.png",
+    "original_png_sha256": "b7d44a2bea0a8bb4fb98723616c67882c9a7258476390de923c95ba0d234ae38"
+  },
+  "jadewater-returned.webp": {
+    "source": "jadewater-shots/world-returned.png",
+    "original_png_sha256": "8620fe5341a508eb363be3dac743762b26de9fa314b2efdbe97d5866a19b9566"
+  },
+  "lantern-valley.webp": {
+    "source": "garden-scene-day.png",
+    "original_png_sha256": "285a8d91da97078dda55767fcb63a1eaf63a70b491a5dfab59b82bce18ac88f9"
+  }
+}
