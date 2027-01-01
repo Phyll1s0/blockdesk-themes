@@ -27,6 +27,6 @@ for kind in Close Minimize Quit Quick Switch Other;do
 PLIST
     codesign -fs - --timestamp=none "$app"
 done
-swiftc -j 4 -swift-version 5 -target "$target" World*.swift AppCatalog.swift Skin.swift SceneDesign.swift DesktopMotion.swift DockDrawing.swift OrbitRail.swift TapeRail.swift HeaderArt.swift tests/world_return.swift -o "$scratch/test"
+swiftc -j 4 -swift-version 5 -target "$target" macos/{World,Scene}/*.swift tests/world_return.swift -o "$scratch/test"
 ulimit -c 0
 NSUnbufferedIO=YES "$scratch/test" "$scratch"

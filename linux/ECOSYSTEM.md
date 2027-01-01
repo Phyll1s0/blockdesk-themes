@@ -6,10 +6,10 @@
 ## 真实运行截图
 
 **白天：原生 Sway 输出及 GTK layer-shell 底栏。** 背景和四个 hotbar slot 使用同一个包里的素材。
-![Native daytime session](demo/Wayfarer-native-day.png)
+![Native daytime session](../tests/fixtures/Wayfarer-native-day.png)
 
 **夜晚：同一 Sway 进程切换时相，原生 inventory 窗口及工作区 2。** 这是精简 CI 容器，所以只有已安装的 Foot 相关应用，不是假造应用列表。
-![Native nighttime inventory](demo/Wayfarer-native-night-inventory.png)
+![Native nighttime inventory](../tests/fixtures/Wayfarer-native-night-inventory.png)
 
 这两张 1280×720 PNG 来自 [成功的实际 Wayland 集成 CI](https://github.com/Phyll1s0/scene-pack/actions/runs/52801175194)，
 代码 commit `d4354adf11ca6ee933c54f580162c3d331044deb`，artifact 18260349574（ZIP SHA256
@@ -18,7 +18,7 @@
 
 ## 体验
 
-[Blockwild · Wayfarer.scenepack](demo/Blockwild-Wayfarer.scenepack) 是普通的 `scene.pack/3`，由原创方块世界、昼夜图、五角色配色、12 张
+[Blockwild · Wayfarer.scenepack](../tests/fixtures/Blockwild-Wayfarer.scenepack) 是普通的 `scene.pack/3`，由原创方块世界、昼夜图、五角色配色、12 张
 原创日夜 Dock/slot/应用图标、文件类型外观、Finder/终端/Chrome 素材组成。
 它不是 Minecraft 原版素材，不包含任何游戏音频或代码。macOS 仍可以读这个包；Linux 仅激活实际支持的部分。
 

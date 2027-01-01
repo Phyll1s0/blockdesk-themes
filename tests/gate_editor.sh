@@ -59,5 +59,5 @@ MainActor.assumeIsolated {
 }
 SWIFT
 swiftc -j 4 -swift-version 5 -target "$(uname -m)-apple-macosx14.0" "$tmp/main.swift" \
-  GateClip.swift UnlockGate.swift pack/{Movie,LockGallery,GateEditor}.swift -o "$tmp/test"
+  macos/Session/{GateClip,UnlockGate}.swift pack/{Movie,LockGallery,GateEditor}.swift -o "$tmp/test"
 "$tmp/test" "${1:-demo/art/lock.mov}"

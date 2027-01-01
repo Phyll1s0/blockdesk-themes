@@ -4,10 +4,10 @@ import sys,os
 from pathlib import Path
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-import argparse,json,shutil,tempfile,traceback
+import argparse,shutil,tempfile
 import videos
-from archive import member,version,FMT3,VIDEO_KEYS
-from archive import FMT,FMT2,FILES,FINDER_DARK,NAMES,META,inventory,parse,need,build,skin,dump
+from archive import member,version,VIDEO_KEYS
+from archive import FILES,FINDER_DARK,NAMES,META,inventory,parse,need,build,skin,dump
 import worldpack
 from worldpack import read
 def create(a):
@@ -55,11 +55,40 @@ def create(a):
             return build(m,sources,a.out)
     return build(m,sources,a.out)
 def run(a):
+    if os.name == 'nt' and a.command in ('library', 'switch', 'wear', 'apply', 'use-world',
+                                         'review-items', 'undo', 'off', 'uninstall',
+                                         'connection', 'google', 'wallpaper', 'saver-preview', 'chrome-verify'):
+        raise ValueError('主题库和系统外观操作需要 Mac 版景匣。可用 check 检查主题包，或用 plan 预览组件。')
+    if a.command=='uninstall' and not a.dry_run:
+        import companion
+        state,detail=companion.invoke('restore')
+        need(state!='attention',detail or companion.RETRY)
+    result=_run(a)
+    # Companion surfaces project only committed local state. A browser cache
+    # failure must never report a successful workspace transaction as undone.
+    if a.command in ('wear','switch','apply','use-world','undo','off','uninstall') and not getattr(a,'dry_run',False):
+        from adapters import google
+        if os.path.lexists(google.folder()/'tab.html'):
+            try:
+                import engine,uninstall
+                uninstall._safe_state()
+                with engine.exclusive():google.refresh()
+            except (ValueError,OSError,TypeError,KeyError,RuntimeError) as exc:
+                warn='新标签页图片未同步，配色仍由扩展单独核对。'+str(exc)[:140]
+                result['message']=(result.get('message','')+' '+warn).strip()
+                result['googleWarning']=warn
+        if a.command!='uninstall':
+            import companion
+            companion.project(a.command,result)
+    return result
+
+
+def _run(a):
     cmd=a.command
     if cmd in ('init','make','guide'):
         import creator
         if cmd=='guide':return creator.guide()
-        if cmd=='init':return creator.start(a.dir,a.accent)
+        if cmd=='init':return creator.start(a.dir,a.accent,a.world,a.minimal)
         return creator.make(a)
     if cmd=='design':
         import design
@@ -88,9 +117,10 @@ def run(a):
     if cmd=='google':
         import engine,uninstall
         from adapters import google
+        need(a.prepare or a.newtab is None,'选择新标签页模式时请加 --prepare。')
         if a.prepare:
             uninstall._safe_state()
-            with engine.exclusive():return google.status(install=True)
+            with engine.exclusive():return google.prepare(a.newtab)
         return google.status()
     if cmd=='apps':
         from adapters import appfiles
@@ -155,6 +185,9 @@ def run(a):
         return dict(folder=str(verify_export(a.key)))
     with tempfile.TemporaryDirectory() as tmp:
         root=Path(tmp);m=read(a.file,root)
+        if cmd in ('inspect','preview'):
+            import proof
+            return proof.inspect(m,root,a.against) if cmd=='inspect' else proof.preview(m,root,a)
         if cmd=='wear':
             import engine
             options=engine.workspace_options(m)
@@ -206,6 +239,7 @@ def run(a):
             if a.targets:need('apps' in keys,'请同时选择 apps。')
             result=engine.plan(m,root,keys,a.thumbs,native=a.native_lock,targets=a.targets,look=a.look)
             if 'desktop' in keys and not a.only:
+                result['worldID']=worldpack.identity(m)
                 try:result['preset']=engine.workspace_preset(m)
                 except (OSError,ValueError) as exc:result['presetIssue']=str(exc)[:240]
             if a.thumbs:
@@ -220,7 +254,7 @@ def run(a):
             scope=dict(folder=a.item_folder,mode=a.item_mode or 'icons',review=a.item_review)
         return engine.apply(m,root,keys,a.expect,scope=scope,expected_desktop=a.bar_target,native=a.native_lock,
                             remember=a.file if a.remember else None,replace=a.replace,targets=a.targets,look=a.look,workspace=a.workspace,
-                            follow=a.follow_managed,allow_restore=not a.follow_managed)
+                            follow=a.follow_managed,allow_restore=not a.follow_managed,as_pack=a.as_pack)
 def args():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--result',type=Path,help=argparse.SUPPRESS)
@@ -240,6 +274,13 @@ def args():
     a.add_argument('--finder-dark',type=Path,help='与 --finder 配套的深色访达 PNG')
     for k in ('fg','bg','cursor'):a.add_argument('--'+k)
     a=sub.add_parser('build');a.add_argument('dir',type=Path);a.add_argument('out',type=Path)
+    a=sub.add_parser('inspect',allow_abbrev=False,help='只读包内清单、热点和 Mac 布局，不探测本机应用')
+    a.add_argument('file',type=Path)
+    a.add_argument('--against',type=Path,help='与旧包比较实际素材、组件选项和分时界面')
+    a=sub.add_parser('preview',allow_abbrev=False,help='用 Mac 原生界面和示例应用离线出图，不更改系统设置')
+    a.add_argument('file',type=Path)
+    a.add_argument('dir',type=Path,help='未创建的预览目录')
+    a.add_argument('--trial',action='store_true',help='同时生成可独立打开的试用窗口压缩包')
     for cmd in ('check','unpack','plan','apply'):
         a=sub.add_parser(cmd);a.add_argument('file',type=Path)
         if cmd=='unpack':a.add_argument('dir',type=Path)
@@ -259,8 +300,9 @@ def args():
             a.add_argument('--follow-managed',action='store_true',help='仅联动仍接入的应用，需额外还原时中止')
             scope=a.add_mutually_exclusive_group()
             scope.add_argument('--workspace',action='store_true',help='联动外观，收起旧访达、终端和配色，保留锁屏与开门')
+            scope.add_argument('--as-pack',action='store_true',help='记住预览中核对过的外观与影片，保留未选择的项目')
             scope.add_argument('--replace',action='store_true',help='切换桌面后停用未选的景匣访达、终端与系统墙纸效果')
-    a=sub.add_parser('wear',allow_abbrev=False,help='按包导入桌面、上下栏、访达、终端和本机已接入的配色，保留锁屏和开门')
+    a=sub.add_parser('wear',allow_abbrev=False,help='按包导入桌面、上下栏、访达、终端和本机已接入的配色，保留锁屏和个人视频')
     a.add_argument('file',type=Path)
     a.add_argument('--dry-run',action='store_true',help='列出将应用和收起的组件')
     a.add_argument('--expect',help='预览时的 digest')
@@ -269,7 +311,7 @@ def args():
     a.add_argument('--expect',required=True)
     a=sub.add_parser('world',allow_abbrev=False,help='提取经校验的桌面和应用图鉴供景匣预览')
     a.add_argument('file',type=Path)
-    a.add_argument('dir',type=Path)
+    a.add_argument('dir',type=Path,help='新的或空的目录，父目录须已存在')
     a.add_argument('--expect')
     a=sub.add_parser('review-items',allow_abbrev=False,help='查看这个本地文件夹里哪些图标或标签会改变，不写入')
     a.add_argument('file',type=Path)
@@ -289,7 +331,12 @@ def args():
     a.add_argument('--out',type=Path)
     sub.add_parser('codes',help='生成供 Codex、Slack 自行导入的配色文本').add_argument('palette',type=Path)
     sub.add_parser('connection',allow_abbrev=False,help='仅核对景匣生成的应用配色').add_argument('target',choices=['codex','google'])
-    sub.add_parser('google',allow_abbrev=False,help='检查 Google 配色连接').add_argument('--prepare',action='store_true',help='仅生成固定目录，首次需在 Chrome 中加载')
+    a=sub.add_parser('google',allow_abbrev=False,help='检查 Google 配色连接')
+    a.add_argument('--prepare',action='store_true',help='生成或更新固定目录，首次需在 Chrome 中加载')
+    tab=a.add_mutually_exclusive_group()
+    tab.add_argument('--newtab',dest='newtab',action='store_true',help='同时接管新标签页，展示已应用的本地场景')
+    tab.add_argument('--search-only',dest='newtab',action='store_false',help='仅装饰 Google 首页和搜索栏')
+    a.set_defaults(newtab=None)
     sub.add_parser('apps',help='只检查本机支持的应用和写入位置')
     sub.add_parser('colors',help='检查配色、对比度和体积').add_argument('file',type=Path)
     for verb in ('upgrade','share'):

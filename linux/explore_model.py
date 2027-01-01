@@ -23,6 +23,10 @@ LOCAL_ROLES={"files":("mime","inode/directory","System"),"browser":("scheme","ht
              "audio":("mime","audio/mpeg","AudioVideo"),"games":(None,None,"Game")}
 DESKTOP_ID=re.compile(r"[A-Za-z0-9_.+-]{1,200}\.desktop\Z")
 
+def pixel_hotbar(style, interface=None):
+    """Host-owned pixel item bar, matching Mac workbench’s semantic style."""
+    return not interface and all(style.get(k)==v for k,v in (("layout","bottom"),("shape","pixel"),("font","pixel")))
+
 def category(values):
     values=set((values or "").split(";"))
     return next((v for v in CATEGORIES[1:-1] if v in values),"Other")

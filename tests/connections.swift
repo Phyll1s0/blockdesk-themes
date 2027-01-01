@@ -9,6 +9,7 @@ struct Failure:Error{
     var current:[String:ThemeCode]
     var fail:String?
     var writes=[String]()
+    var resolveAccent=false
     init(_ raw:[String:String])throws{
         current=[:]
         for (phase,text) in raw {current[phase]=try ThemeCode(text,phase:phase)}
@@ -17,7 +18,16 @@ struct Failure:Error{
     func apply(_ value:ThemeCode)async throws{
         writes.append(value.phase)
         if fail==value.phase{throw Failure("button unavailable")}
-        current[value.phase]=value
+        if resolveAccent && value.text.contains("\"accentSource\":\"chatgpt\"") {
+            current[value.phase]=try Self.resolved(value)
+        }else{current[value.phase]=value}
+    }
+    static func resolved(_ value:ThemeCode,key:String="accent")throws->ThemeCode{
+        var root=try JSONSerialization.jsonObject(with:Data(value.text.dropFirst(ThemeCode.prefix.count).utf8)) as! [String:Any]
+        var theme=root["theme"] as! [String:Any]
+        theme[key]="#f6c543";root["theme"]=theme
+        let data=try JSONSerialization.data(withJSONObject:root,options:.sortedKeys)
+        return try ThemeCode(ThemeCode.prefix+String(decoding:data,as:UTF8.self),phase:value.phase)
     }
 }
 @main struct Checks{
@@ -32,12 +42,49 @@ struct Failure:Error{
         defer{prefs.removePersistentDomain(forName:key)}
         let a=try read(1),b=try read(2)
         let base=a.mapValues{$0.replacingOccurrences(of:"\"code\":null",with:"\"code\":\"Sample Font\"")}
+        let modern=base.mapValues{$0.replacingOccurrences(of:"\"theme\":{",with:"\"theme\":{\"accentSource\":\"chatgpt\",")}
+        let updated=try MockButtons(modern),current=updated.current
+        _=try await AppearanceTransaction.update(updated,desired:b,prefs:prefs)
+        precondition(updated.current.values.allSatisfy{$0.text.contains("\"accentSource\":\"custom\"") && $0.text.contains("Sample Font")})
+        _=try await AppearanceTransaction.update(updated,desired:nil,prefs:prefs)
+        precondition(updated.current==current)
+        // A real import can resolve a different RGB for the original linked
+        // accent. Exercise both a fresh restore and resumption after one phase.
+        let variant=try MockButtons(modern)
+        variant.resolveAccent=true
+        _=try await AppearanceTransaction.update(variant,desired:b,prefs:prefs)
+        let custom=variant.current["dark"]!
+        let changedCustom=try MockButtons.resolved(custom)
+        precondition(changedCustom != custom)
+        let changedSurface=try MockButtons.resolved(current["light"]!,key:"surface")
+        precondition(changedSurface != current["light"]!)
+        variant.current["light"]=try MockButtons.resolved(current["light"]!)
+        _=try await AppearanceTransaction.update(variant,desired:nil,prefs:prefs)
+        precondition(variant.current==current && variant.current["dark"]!.text.contains("#f6c543"))
+        precondition(prefs.data(forKey:AppearanceTransaction.key)==nil)
+        let system=try ThemeCode(modern["dark"]!.replacingOccurrences(of:"chatgpt",with:"system"),phase:"dark")
+        let resolved=try MockButtons.resolved(system)
+        precondition(system==resolved && resolved != current["dark"]!)
+        let original=try ThemeCode(modern["dark"]!,phase:"dark")
+        let lower=try ThemeCode(modern["dark"]!.replacingOccurrences(of:"#82E5FA",with:"#82e5fa"),phase:"dark")
+        precondition(lower==original)
+        precondition((try? ThemeCode(modern["light"]!.replacingOccurrences(of:"chatgpt",with:"external"),phase:"light"))==nil)
         let mock=try MockButtons(base),before=mock.current
         let invalid=try? ThemeCode("codex-theme-v1:{\"variant\":\"light\"}",phase:"light")
         precondition(invalid==nil)
         precondition((try? ThemeCode(a["dark"]!,phase:"light"))==nil)
         precondition((try? ThemeCode(a["dark"]!.replacingOccurrences(of:"\"theme\":",with:"\"command\":1,\"theme\":"),phase:"dark"))==nil)
         _=try await AppearanceTransaction.update(mock,desired:b,prefs:prefs)
+        precondition(!AppearanceTransaction.matchesLastCheck(b,prefs:prefs))
+        AppearanceTransaction.rememberCheck(b,prefs:prefs)
+        precondition(AppearanceTransaction.matchesLastCheck(b,prefs:prefs))
+        precondition(!AppearanceTransaction.matchesLastCheck(a,prefs:prefs))
+        let journal=prefs.data(forKey:AppearanceTransaction.key)!
+        prefs.removeObject(forKey:AppearanceTransaction.key)
+        precondition(!AppearanceTransaction.matchesLastCheck(b,prefs:prefs))
+        prefs.set(journal,forKey:AppearanceTransaction.key)
+        AppearanceTransaction.rememberCheck(nil,prefs:prefs)
+        precondition(!AppearanceTransaction.matchesLastCheck(b,prefs:prefs))
         let loaded=mock.current
         precondition(loaded != before && loaded.values.allSatisfy{$0.text.contains("Sample Font")})
         let backup=try AppearanceTransaction.saved(prefs)

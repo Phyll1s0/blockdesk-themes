@@ -7,7 +7,7 @@ import AppKit
         let app=NSApplication.shared
         app.setActivationPolicy(.accessory)
         let before=app.currentSystemPresentationOptions
-        let custom=try Skin.read(URL(fileURLWithPath:"Sixth.blockskin"))
+        let custom=try Skin.read(URL(fileURLWithPath:"macos/Resources/Sixth.blockskin"))
         precondition(!NSScreen.screens.isEmpty)
         let programs=(0..<16).map{ n in
             LakeApp(id:"demo.\(n)",title:"Demo \(n)",url:Bundle.main.bundleURL,
@@ -34,7 +34,11 @@ import AppKit
                     }
                 }
                 shelf.configure(programs,available:room,requested:52,folded:false)
-                precondition(shelf.bounds.height+6==73)
+                // 20 slots at 52 pt exceed the available width on a 1024 pt screen.
+                // Preserve all 16 apps and four controls by compressing each slot.
+                precondition(shelf.tools.count == 20 && shelf.bounds.width <= room)
+                precondition(shelf.cell == (width == 1024 ? 47 : 52))
+                precondition(shelf.bounds.height + 6 == (width == 1024 ? 66 : 73))
             }
         }
         for skin in [Skin.orbit,Skin.lake,custom]{

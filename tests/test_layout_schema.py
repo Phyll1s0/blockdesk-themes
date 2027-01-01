@@ -18,7 +18,7 @@ import skinpack_v4 as pack
 import ecosystem
 from test_skinpack_v4 import png
 
-BASE=ROOT/"linux/demo/Blockwild-Wayfarer.scenepack"
+BASE=ROOT/"tests/fixtures/Blockwild-Wayfarer.scenepack"
 CLI=ROOT/"linux/scenepack"
 ICON="assets/example.png"
 WALL="assets/day.png"

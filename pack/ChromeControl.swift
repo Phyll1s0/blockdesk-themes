@@ -117,14 +117,20 @@ struct ChromeControl {
               let down=CGEvent(keyboardEventSource:source,virtualKey:CGKeyCode(code),keyDown:true),
               let up=CGEvent(keyboardEventSource:source,virtualKey:CGKeyCode(code),keyDown:false)
         else{throw Failure("Chrome 目录窗口已切换，已停止。")}
-        // A remote AppKit dialog may deliver keyboard events in its own
-        // process. Never broadcast a shortcut to whatever app has focus.
+        // macOS may route Open Panel through an XPC service. PID-directed
+        // events can be ignored there. Restrict the foreground route to these
+        // two gestures and re-check the exact sheet just before posting.
         var owner:pid_t=0
         guard AXUIElementGetPid(panel,&owner) == .success,
               owner==pid || NSRunningApplication(processIdentifier:owner)?.bundleIdentifier=="com.apple.appkit.xpc.openAndSavePanelService",
               activePanel()==panel else {throw Failure("无法确认 Chrome 文件夹窗口的归属，已停止。")}
+        let opening=code==kVK_ANSI_G && flags==[.maskCommand,.maskShift] && chooser()==panel
+        let locating=code==kVK_Return && flags.isEmpty && pathField()?.0==panel
+        guard opening || locating,activePanel()==panel,!Task.isCancelled else{
+            throw Failure("Chrome 目录窗口已切换，已停止。")
+        }
         down.flags=flags; up.flags=flags
-        down.postToPid(owner); up.postToPid(owner)
+        down.post(tap:.cghidEventTap); up.post(tap:.cghidEventTap)
     }
     private func activePanel() -> AXUIElement? {
         guard let w=window else{return nil}
@@ -161,20 +167,51 @@ struct ChromeControl {
         func titled(_ e:AXUIElement, _ names:[String])->Bool {
             names.contains(e.text("AXTitle")) || names.contains(e.text("AXDescription"))
         }
-        // Chrome can expose an empty switch value while the toolbar animates.
-        guard try await wait(10, { () -> AXUIElement? in
+        // Some Chromium builds expose a permanently empty AXValue on the
+        // switch. In that case only the visible, enabled, on-screen loader
+        // itself establishes readiness. Never change developer mode.
+        func bounds(_ item:AXUIElement)->CGRect?{
+            guard let p=item.read("AXPosition"),let s=item.read("AXSize"),
+                  CFGetTypeID(p)==AXValueGetTypeID(),CFGetTypeID(s)==AXValueGetTypeID() else{return nil}
+            var origin=CGPoint.zero,size=CGSize.zero
+            guard AXValueGetValue(p as! AXValue,.cgPoint,&origin),
+                  AXValueGetValue(s as! AXValue,.cgSize,&size),size.width>0,size.height>0 else{return nil}
+            return CGRect(origin:origin,size:size)
+        }
+        guard let load=try await wait(10, { () -> AXUIElement? in
             guard web(.extensions)==page,
                   let dev=page.find({["AXCheckBox","AXSwitch","AXButton"].contains($0.role) && titled($0,switches)}),
-                  ((dev.read("AXValue") as? NSNumber)?.boolValue==true || dev.text("AXValue")=="1")
-            else{return nil}
-            return dev
-        }) != nil else {
+                  let load=page.find({$0.role=="AXButton" && titled($0,buttons)}),
+                  load.read("AXEnabled") as? Bool==true,load.read("AXHidden") as? Bool != true else{return nil}
+            if let state=ChromeFooter.checked(dev.read("AXValue")){return state ? load:nil}
+            guard dev.text("AXSubrole")=="AXSwitch",dev.read("AXValue") as? String=="",
+                  let viewport=bounds(page),let button=bounds(load),viewport.contains(button),
+                  button.width>24,button.height>12 else{return nil}
+            return load
+        }) else {
             throw Failure("请确认当前 Chrome 个人资料并手动打开「开发者模式」，再点一次「协助加载」。若已开启，可直接拖入文件夹。")
         }
-        guard let load=page.find({$0.role=="AXButton" && titled($0,buttons)}),
-              load.read("AXEnabled") as? Bool == true, web(.extensions)==page,activePanel()==nil,
-              AXUIElementPerformAction(load,kAXPressAction as CFString) == .success else{
-            throw Failure("未能点击「加载已解压的扩展程序」。请手动加载或拖入目录。")
+        let failed=Failure("未能打开「加载已解压的扩展程序」。请手动加载或拖入目录。")
+        guard load.read("AXEnabled") as? Bool==true,web(.extensions)==page,activePanel()==nil else{throw failed}
+        // A successful AXPress does not always open the chooser in Chromium.
+        // Use the visible loader only if the hit test resolves to the very same
+        // AX button. A new modal, tab, overlap or moved target cancels the click.
+        _=AXUIElementPerformAction(load,kAXPressAction as CFString)
+        if try await wait(10,{activePanel()})==nil{
+            guard web(.extensions)==page,activePanel()==nil,let region=bounds(load),
+                  bounds(page)?.contains(region)==true else{throw failed}
+            let hit=CGPoint(x:region.midX,y:region.midY)
+            var found:AXUIElement?
+            let system=AXUIElementCreateSystemWide()
+            guard AXUIElementCopyElementAtPosition(system,Float(hit.x),Float(hit.y),&found) == .success,
+                  let found,found==load || found.element("AXParent")==load,
+                  let source=CGEventSource(stateID:.privateState),
+                  let down=CGEvent(mouseEventSource:source,mouseType:.leftMouseDown,mouseCursorPosition:hit,mouseButton:.left),
+                  let up=CGEvent(mouseEventSource:source,mouseType:.leftMouseUp,mouseCursorPosition:hit,mouseButton:.left),
+                  !Task.isCancelled,web(.extensions)==page,activePanel()==nil,bounds(load)==region,
+                  load.read("AXEnabled") as? Bool==true else{throw failed}
+            for event in [down,up]{event.setIntegerValueField(.mouseEventClickState,value:1)}
+            down.post(tap:.cghidEventTap);up.post(tap:.cghidEventTap)
         }
         // NSOpenPanel first appears under the browser, then becomes the focused
         // sheet. Wait until the same sheet is stable and accepts keyboard input.
@@ -187,13 +224,7 @@ struct ChromeControl {
             return stable>=4 ? current:nil
         }) else{throw Failure("未识别到稳定的目录选择框。请用「复制路径」手动定位。")}
         try key(kVK_ANSI_G,flags:[.maskCommand,.maskShift],in:panel)
-        var destination=try await wait(10,{pathField()})
-        if destination==nil,chooser()==panel {
-            // A slash also opens Go To Folder in a macOS open panel.
-            try key(kVK_ANSI_Slash,flags:[],in:panel)
-            destination=try await wait(12,{pathField()})
-        }
-        guard let (go,field)=destination else{
+        guard let (go,field)=try await wait(18,{pathField()}) else{
             throw Failure("未能打开「前往文件夹」。请在选择框按 ⇧⌘G，再粘贴组件路径。")
         }
         guard pathField()?.1==field,
@@ -201,15 +232,23 @@ struct ChromeControl {
             throw Failure("已打开「前往文件夹」，请用「复制路径」手动填入。")
         }
         // Enter only dismisses Go To Folder. The outer file chooser stays open.
-        guard try await wait(10,{
-            go.find(limit:35){[folder.path,folder.path+"/"].contains($0.text("AXIdentifier"))}
-        }) != nil, pathField()?.1==field,[folder.path,folder.path+"/"].contains(field.text("AXValue")) else{
+        // The completion table can legitimately be empty after an AX value
+        // change. Verify the typed path and the directory on disk instead.
+        try await Task.sleep(nanoseconds:180_000_000)
+        let exact=[folder.path,folder.path+"/"]
+        guard folder.isFileURL,folder.resolvingSymlinksInPath().path==folder.path,
+              FileManager.default.isReadableFile(atPath:folder.appendingPathComponent("manifest.json").path),
+              pathField()?.1==field,exact.contains(field.text("AXValue")),activePanel()==go else{
             throw Failure("请手动核对目录，按回车前往，再点「选择」。")
         }
         try key(kVK_Return,flags:[],in:go)
-        guard try await wait(16,{chooser()}) != nil else{
-            throw Failure("请检查「前往文件夹」中的路径，按回车定位目录。")
-        }
+        guard try await wait(16,{ () -> AXUIElement? in
+            guard let outer=chooser(),outer==panel else{return nil}
+            return outer.find(limit:160){item in
+                item.role=="AXPopUpButton" && item.text("AXIdentifier")=="where popup"
+                    && item.text("AXValue")==folder.lastPathComponent
+            }
+        }) != nil else{throw Failure("请核对选择框中的文件夹，选择 "+folder.lastPathComponent+"。")}
     }
     static func hideFooter(root:URL) async throws -> String {
         try Task.checkCancellation()
@@ -220,7 +259,7 @@ struct ChromeControl {
     struct Install {
         fileprivate let chrome:ChromeControl
         fileprivate let host,page:AXUIElement
-        fileprivate let root:URL
+        fileprivate let id,expected:String
         fileprivate let trigger:ChromeFooterTrigger
 
         // The actual user action (Select or drop) happens after prepare().
@@ -229,8 +268,6 @@ struct ChromeControl {
             var latch=trigger
             let drag:Bool
             if case .drag = latch.source {drag=true}else{drag=false}
-            let id=ChromeFooter.extensionID(in:root)
-            let expected=ChromeFooter.page(in:root)
             let deadline=ContinuousClock.now.advanced(by:.seconds(drag ? 25:90))
             var returnedAt:ContinuousClock.Instant?
             var hadFocus=false
@@ -278,7 +315,15 @@ struct ChromeControl {
               let trigger=ChromeFooterTrigger(source,enabled:enabled,before:page.installEvidence(
                   id:ChromeFooter.extensionID(in:root),themeWindow:host))
         else{return nil}
-        return Install(chrome:self,host:host,page:page,root:root,trigger:trigger)
+        return Install(chrome:self,host:host,page:page,id:ChromeFooter.extensionID(in:root),
+                       expected:ChromeFooter.page(in:root),trigger:trigger)
+    }
+    func observeSyncedTab(_ folder:URL) -> Install? {
+        guard let host=window,let page=web(.extensions),activePanel()==nil else{return nil}
+        let id=ChromeFooter.extensionID(for:folder)
+        guard let trigger=ChromeFooterTrigger(.assisted(.newtab),enabled:true,
+               before:page.installEvidence(id:id,themeWindow:nil)) else{return nil}
+        return Install(chrome:self,host:host,page:page,id:id,expected:ChromeFooter.syncedPage(in:folder),trigger:trigger)
     }
     static func dragInstall(_ part:ChromePart, root:URL) -> Install? {
         guard authorized(),let process=NSRunningApplication.runningApplications(withBundleIdentifier:bundleID).first,
@@ -363,7 +408,7 @@ struct ChromeControl {
         return visible ? "已关闭 Chrome 的页脚开关。按 ⌘T 查看效果。":"Chrome 的页脚开关已经关闭。"
     }
 
-    func inspectGoogle(_ folder:URL)async throws->ChromeStatus{
+    func inspectGoogle(_ folder:URL,version:String?=nil)async throws->ChromeStatus{
         let result=try await wait(10,{() -> ChromeStatus? in
             guard let area=web(.status) else{return nil}
             var text=""
@@ -372,7 +417,7 @@ struct ChromeControl {
                 return text.utf8.count>4_000_000
             }
             guard web(.status)==area else{return nil}
-            let state=ChromeStatus.extensionState(text,folder:folder)
+            let state=ChromeStatus.extensionState(text,folder:folder,version:version)
             return state == .unknown ? nil:state
         })
         return result ?? .unknown

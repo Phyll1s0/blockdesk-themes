@@ -68,7 +68,7 @@ The `terminal` action opens the app. To install the separate **六分街 · 唱�
 From a repository checkout, export to a new directory.
 
 ```sh
-python3 scripts/theme.py chrome ../../Sixth.blockskin sixth-chrome
+python3 scripts/theme.py chrome ../../macos/Resources/Sixth.blockskin sixth-chrome
 ```
 
 The default `--gallery auto` recognizes the bundled video shop PNG by content hash. Its new tab alternates between the teahouse and eclipse, its browser theme uses the teahouse and its Google homepage uses the eclipse. Other skins use their supplied scene. Use `--gallery single` to force one image or `--gallery studio` to select the pair. For orbit skins, supply `--orbit-png` if the built-in image is unavailable.

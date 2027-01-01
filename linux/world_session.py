@@ -206,6 +206,7 @@ def run_session(args):
     explore=bool(getattr(args,"explore",False));initial_view="scene"
     preference_dir=getattr(args,"preferences_dir",None)
     play=bool(getattr(args,"play",False)); save_dir=getattr(args,"play_save_dir",None)
+    combined=False
     need(not save_dir or play,"--play-save-dir requires --play")
     need(not play or ecosystem_mode,"Play requires ecosystem import")
     need(not explore or ecosystem_mode,"Exploration needs a validated ecosystem package.")
@@ -240,7 +241,10 @@ def run_session(args):
             need(not play or play_spec,"Pack does not declare playable background")
             need(not play_spec or not play_spec["required"] or play,"Required play module: explicitly launch with --play")
             if play:
-                need(not explore,"Play and Explorer are separate opt-in desktop modes")
+                # v5 owns its authored shell. The legacy host hotbar can share
+                # one compositor with the garden and native album by default.
+                if not reviewed.get("native_layout"):
+                    explore=True;combined=True
                 try:gi.require_foreign("cairo")
                 except ImportError as error:raise ValueError("Play requires python3-gi-cairo") from error
                 if save_dir:
@@ -251,7 +255,7 @@ def run_session(args):
                 explore=True;initial_view=advanced["setup"]["start"]
             need(not explore or not reviewed.get("native_layout"),
                  "A v5 authored layout owns its native shell; launch it without --explore.")
-            need(not explore or not (advanced and advanced["components"].get("dock",{}).get("required")),
+            need(not explore or combined or not (advanced and advanced["components"].get("dock",{}).get("required")),
                  "This theme requires the dock; use its standard native shell.")
             if explore:
                 try:gi.require_foreign("cairo")
@@ -278,7 +282,8 @@ def run_session(args):
     scene.atomic_json(path/"phase.json",snap)
     file=path/"sway.conf"; file.write_text(config(path,snap["phase"],doc["phases"][snap["phase"]],args.size,explore,play))
     if explore:
-        scene.atomic_json(path/"explore-request.json",dict(view=initial_view,id="initial"))
+        scene.atomic_json(path/"explore-request.json",dict(view="scene" if combined else initial_view,id="initial"))
+        if combined:scene.atomic_json(path/"combined-world.json",dict(home=1,work=2))
         if preference_dir:scene.atomic_json(path/"explore-preferences.json",dict(directory=str(preference_dir)))
     env=boot_env(path,args.headless)
     if ecosystem_mode:
@@ -294,7 +299,7 @@ def run_session(args):
     with (path/"sway.log").open("w") as log:
         # A nested compositor, never DRM/TTY or a login manager.
         proc=subprocess.Popen(["sway","-c",str(file)],env=env,stdout=log,stderr=log,start_new_session=True)
-        shell=None; game=None
+        shell=None; game=None; album=None
         try:
             sock=None
             deadline=time.monotonic()+15
@@ -318,12 +323,12 @@ def run_session(args):
             if ecosystem_mode:
                 data=read_json(path/"session.json")
                 native_layout=(path/"assets/layout.json").is_file()
-                shell_script="explore_shell.py" if explore else "layout_shell.py" if native_layout else "native_shell.py"
+                shell_script="explore_shell.py" if explore and not combined else "layout_shell.py" if native_layout else "native_shell.py"
                 shell_mode="edge" if native_layout else "hotbar"
-                evidence=path/("explore-evidence.json" if explore else "layout-edge.json" if native_layout else "hotbar.json")
+                evidence=path/("explore-evidence.json" if explore and not combined else "layout-edge.json" if native_layout else "hotbar.json")
                 shell_log=(path/"hotbar.log").open("w")
                 try:
-                    shell_args=[sys.executable,"-I","-B",str(ROOT/"linux"/shell_script)] + ([str(path)] if explore else [shell_mode,str(path)])
+                    shell_args=[sys.executable,"-I","-B",str(ROOT/"linux"/shell_script)] + ([str(path)] if explore and not combined else [shell_mode,str(path)])
                     shell=subprocess.Popen(shell_args,
                                            env=child_env(path,data),stdout=shell_log,stderr=shell_log)
                 finally: shell_log.close()
@@ -332,10 +337,17 @@ def run_session(args):
                     time.sleep(.1)
                 need(shell.poll() is None and evidence.exists(),
                      "Native control surface failed to map; inspect "+str(path/"hotbar.log"))
+                if combined:
+                    with (path/"explore.log").open("w") as album_log:
+                        album=subprocess.Popen([sys.executable,"-I","-B",str(ROOT/"linux/explore_shell.py"),str(path)],env=child_env(path,data),stdout=album_log,stderr=album_log)
+                    deadline=time.monotonic()+15
+                    while time.monotonic()<deadline and album.poll() is None and not (path/"explore-evidence.json").exists():time.sleep(.1)
+                    need(album.poll() is None and (path/"explore-evidence.json").exists(),"Native album failed to start; inspect explore.log")
             print(json.dumps({"session":str(path),"backend":env["WLR_BACKENDS"],"status":"running"}),flush=True)
             old=snap["phase"]; previous=snap
             while proc.poll() is None and not stopping:
                 if game is not None and game.poll() is not None:raise RuntimeError("Play background exited; inspect play.log")
+                if album is not None and album.poll() is not None:raise RuntimeError("Combined world album exited; inspect explore.log")
                 if shell is not None and shell.poll() is not None:
                     raise RuntimeError("Native ecosystem hotbar exited; inspect hotbar.log")
                 try:
@@ -351,6 +363,10 @@ def run_session(args):
                 time.sleep(.5)
             if proc.poll() not in (None,0): raise RuntimeError("nested Sway closed unexpectedly; inspect sway.log")
         finally:
+            if album is not None and album.poll() is None:
+                album.terminate()
+                try:album.wait(timeout=3)
+                except subprocess.TimeoutExpired:album.kill();album.wait()
             if game is not None and game.poll() is None:
                 game.terminate()
                 try:game.wait(timeout=3)
@@ -465,14 +481,17 @@ def bar(path):
 
 def status(path,data):
     tree=ipc(data["socket"],kind="get_tree")
-    def windows(node):
+    workspaces=ipc(data["socket"],kind="get_workspaces")
+    numbers={w["name"]:w["num"] for w in workspaces}
+    def windows(node,workspace=None):
         out=[]
+        if node.get("type")=="workspace":workspace=numbers.get(node.get("name"),node.get("num"))
         if node.get("app_id") or node.get("window"):
-            out.append({k:node.get(k) for k in ("name","app_id","focused","rect")})
-        for child in node.get("nodes",[])+node.get("floating_nodes",[]): out.extend(windows(child))
+            out.append(dict({k:node.get(k) for k in ("id","name","app_id","focused","rect")},workspace=workspace))
+        for child in node.get("nodes",[])+node.get("floating_nodes",[]): out.extend(windows(child,workspace))
         return out
     return dict(clock=read_json(path/"phase.json"),backend=data["backend"],
-                windows=windows(tree),workspaces=ipc(data["socket"],kind="get_workspaces"),
+                windows=windows(tree),workspaces=workspaces,
                 outputs=ipc(data["socket"],kind="get_outputs"))
 
 def main(argv=None):

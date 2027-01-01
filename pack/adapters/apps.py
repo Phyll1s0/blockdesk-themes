@@ -27,26 +27,26 @@ def _check_dirs(p):
             st=parent.lstat()
             need(stat.S_ISDIR(st.st_mode) and st.st_uid==os.getuid() and not st.st_mode&0o022,SAFE)
 
-def _read(p):
+def _read(p,*,limit=LIMIT):
     _check_dirs(p)
     if not os.path.lexists(p):return None
     flags=os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK
     info=p.lstat()
-    need(stat.S_ISREG(info.st_mode) and info.st_size<=LIMIT and info.st_nlink==1 and
+    need(stat.S_ISREG(info.st_mode) and info.st_size<=limit and info.st_nlink==1 and
          info.st_uid==os.getuid() and not info.st_mode&0o022,SAFE)
     with os.fdopen(os.open(p,flags),'rb') as f:
         need(os.path.samestat(os.fstat(f.fileno()),info),SAFE)
-        buf=f.read(LIMIT+1)
+        buf=f.read(limit+1)
     need(len(buf)==info.st_size,SAFE)
     return buf
 
-def _commit(p,before,after):
+def _commit(p,before,after,*,limit=LIMIT):
     if before==after:return
-    need(_read(p)==before,CHANGED)
+    need(_read(p,limit=limit)==before,CHANGED)
     if after is None:
         p.unlink()
     else:
-        need(len(after)<=LIMIT,'应用配置超过 2 MiB，未写入。')
+        need(len(after)<=limit,'应用配置超过大小限制，未写入。')
         p.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
         _check_dirs(p)
         with tempfile.TemporaryDirectory(dir=p.parent) as tmp:
@@ -57,13 +57,13 @@ def _commit(p,before,after):
                 os.fsync(stream.fileno())
             if before is not None:
                 f.chmod(p.lstat().st_mode & 0o777)
-                need(_read(p)==before,CHANGED)
+                need(_read(p,limit=limit)==before,CHANGED)
                 os.replace(f,p)
             else:
                 f.chmod(0o600)
                 os.link(f,p)
                 f.unlink()
-    need(_read(p)==after,'应用配色写入后未能核对，请检查导入记录。')
+    need(_read(p,limit=limit)==after,'应用配色写入后未能核对，请检查导入记录。')
 
 def _record(folder,receipt):
     import uninstall

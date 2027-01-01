@@ -4,13 +4,13 @@
 
 # ScenePack for Linux · 景匣 Linux 预览版
 
-本统一分支合并 macOS 1.9 开发源码与此前所有 Linux 实验，保留既有 Linux 适配；新增按本地时钟驱动的四阶段原生场景、可选原生 Qt 工作室以及独立 Sway/Wayland 桌面原型。沿用现有主题包、校验与事务格式；Mac 原有运行逻辑与新 v5 布局引擎均保留。
+本统一分支合并 macOS 1.10.3 正式版和 1.11.0 Workbench 试用源码与此前所有 Linux 实验，保留既有 Linux 适配；新增按本地时钟驱动的四阶段原生场景、可选原生 Qt 工作室以及独立 Sway/Wayland 桌面原型。沿用现有主题包、校验与事务格式；Mac 原有运行逻辑与新 v5 布局、v6 游戏引擎均保留。Mac 专属控件不等于 Linux 已实现。
 
 | 组件 | 现阶段支持 |
 | --- | --- |
 | 世界时钟与原生预览 | 本地时间/手动预览、四阶段共享角色色板；真实 Qt 渲染与跨相位渐变验证 |
 | 独立 Wayland 桌面 | 以真实 Sway 运行独立嵌套会话、窗口边框、工作区、原生 panel 及菜单；GitHub Actions 真 Sway headless 通过；本地嵌套图形会话待验证 |
-| 原生探索 | [场景、应用图鉴、8 位轮盘、地图与菜单](EXPLORER.md)；桌面图像和 launcher 的分时素材复用 Mac 1.9 数据 |
+| 原生探索 | [场景、应用图鉴、8 位轮盘、地图与菜单](EXPLORER.md)；共用 Mac 的四时段图像、热点与 launcher 素材，支持新版麦灯谷八位物品栏 |
 | 桌面 | GNOME 浅/深色静态墙纸、自动随系统设置或按包中的 `look` 固定昼夜、保留原配置并撤销 |
 | Chrome | 原有三个本地组件导出，可在 Chrome 手动加载、检查与撤销导出 |
 | 热点/昼夜 | 本地独立 HTML 预览，只模拟动作，不启动任何应用 |
@@ -22,10 +22,26 @@
 | 登录画面 | 独立 Qt Quick 背景实验台；实际 SDDM Qt6 test mode 已离屏验证，不接触认证，不部署 SDDM |
 | Finder、动态 Dock、真实锁屏 | 尚不支持，不修改对应 Linux 应用或系统配置 |
 
-**唯一 Linux 开发入口：** `linux-unified-world`。旧实验分支的提交已成为此分支祖先，而非删除代码，v5 基准历史可从 [e9efb207](https://github.com/Phyll1s0/scene-pack/commit/e9efb20705d2f33cd43d52344042e46ad6488179) 查看。用户 macOS 1.9 开发分支原有提交完整保留。
+**唯一 Linux 开发入口：** `linux-unified-world`。旧实验分支的提交已成为此分支祖先，而非删除代码，v5 基准历史可从 [e9efb207](https://github.com/Phyll1s0/scene-pack/commit/e9efb20705d2f33cd43d52344042e46ad6488179) 查看。Mac 正式版和 Workbench 提交均完整保留；不修改 Mac 主分支。
 
 [实景图集、完整测试证据与可导入原创新版主题](../docs/native-explorer/README.md)。
 [互动桌面 Living Garden（种菜、钓鱼）](../examples/living-garden/README.md) · [v6 便携模块规范](../docs/skinpack-v6-play.md)。
+
+## 1.11 对齐体验
+
+- **同一包**：Mac Workbench 自带麦灯谷 v4 包无需重新导出。Linux 识别底部 + 像素外形 + 像素字体三项组合，使用原生八位物品栏、明确的第九格应用入口，`E/B/9` 打开图鉴、1–8 使用或分配本地槽位。其余旧主题保持原有侧栏。已验证 Mac `interface` 字段可安全保留；Mac 专属频道、仓库、调频进场控件仍明确回退。
+- **同一世界**：对 v6（没有自定义 v5 布局）明确启用 `--play` 后，GTK 背景植物、钓鱼与应用图鉴、原生轮盘、地图和菜单同在一个 Sway 会话。底部 “Apps” 打开本机图鉴；点击/Enter 启动的应用使用工作区 2，而不是覆盖工作区 1 的世界。关闭最后一个新打开的窗口自动回来；任何时候 `Super+E` 回庭院，不结束仍在运行的应用。主动切换其他工作区会取消自动返回。
+- **图形导入器**：选包、选择时段、看组件明细并明确勾选本地互动，再点击 Launch World；无须让 AI 执行任何应用。私有目录和外层系统配置仍分开。GUI 创建临时会话，关闭后临时游戏进度清除；要跨会话保存使用 CLI 明确的私有保存目录。
+
+```sh
+./linux/scenepack import examples/lantern-valley/Lantern-Valley.scenepack --plan
+./linux/scenepack import examples/lantern-valley/Lantern-Valley.scenepack
+python3 -B examples/jadewater/build.py /tmp/jadewater.scenepack
+mkdir -m 700 ~/jadewater-saves
+./linux/scenepack import /tmp/jadewater.scenepack --play --play-save-dir ~/jadewater-saves
+```
+
+Sway 自定义物品栏、游戏机制和应用入口都是引擎内受信代码；下载包的数据不会执行任意程序。除已声明的原生会话范围外，不会部署主机认证、系统登录、真锁屏或 bootloader。使用真实已知应用的标准配置接口时仍逐项预检，并按原有事务批准、回退。
 
 ## 快速开始
 
@@ -55,14 +71,14 @@ Chrome 导入返回导出目录。在 `chrome://extensions/` 打开开发者模�
 
 ## 独立桌面世界 · Blockwild
 
-![实际 Qt 原生工作室渲染截图，黎明、白天、黄昏和夜间](demo/Blockwild-Clock-Contact-Sheet.jpg)
+![实际 Qt 原生工作室渲染截图，黎明、白天、黄昏和夜间](../tests/fixtures/Blockwild-Clock-Contact-Sheet.jpg)
 
 [World Session 使用、架构及验证边界](WORLD_SESSION.md)；先用 `./linux/scenepack world prepare /tmp/blockwild-assets` 生成四阶段素材，再用可选原生 Qt 预览检查。独立 Sway 会话不替换现在的桌面。[真实 native headless 测试已通过](https://github.com/Phyll1s0/scene-pack/actions/runs/52785329941)，CI 提供 compositor 截图 artifact；本页四时相拼图来自实际 Qt 预览。
 
 ## 通用应用适配工作流
-下载 [潮汐电台控制中心](demo/Tidal-Radio-Control-Center.html)（raw 文件），浏览器可直接试用完整交互流程与隔离测试记录。原始的八个示例配置实际执行了明暗配色、恢复与冲突保护；页面自身只模拟操作。
+下载 [潮汐电台控制中心](../tests/fixtures/Tidal-Radio-Control-Center.html)（raw 文件），浏览器可直接试用完整交互流程与隔离测试记录。原始的八个示例配置实际执行了明暗配色、恢复与冲突保护；页面自身只模拟操作。
 
-![Debian Chromium 中实际渲染的景匣控制中心截图](demo/Tidal-Radio-Control-Center.jpg)
+![Debian Chromium 中实际渲染的景匣控制中心截图](../tests/fixtures/Tidal-Radio-Control-Center.jpg)
 
 ```sh
 ./linux/scenepack apps discover
@@ -73,13 +89,13 @@ Chrome 导入返回导出目录。在 `chrome://extensions/` 打开开发者模�
 
 每个应用按明确的公开配置接口映射语义色板；陌生应用通过明确选择的真实配置、已有颜色字段和文档生成 `scene.adapter/1` JSON，不需要写插件程序。检测、预检、真实运行分开报告；不声称所有应用、私有 UI 自动兼容。检查、应用、撤销、开发与贡献见 **[通用应用适配器指南](APP_ADAPTERS.md)**。不要对尚未确认的实际配置执行 apply。
 
-还可以试用 [原生图标主题预览](demo/Tidal-Radio-Icon-Preview.html)：不需要应用私有 UI 接口，使用 Freedesktop 原生主题规范。未知应用经只读识别其自己声明的、可安全映射的图标名和类别，明确选择后生成新主题；原品牌图标文件并未更改，不支持主题解析的应用保留原图标。
+还可以试用 [原生图标主题预览](../tests/fixtures/Tidal-Radio-Icon-Preview.html)：不需要应用私有 UI 接口，使用 Freedesktop 原生主题规范。未知应用经只读识别其自己声明的、可安全映射的图标名和类别，明确选择后生成新主题；原品牌图标文件并未更改，不支持主题解析的应用保留原图标。
 
-![Debian Chromium 实际渲染的统一原生图标预览](demo/Tidal-Radio-Icon-Preview.jpg)
+![Debian Chromium 实际渲染的统一原生图标预览](../tests/fixtures/Tidal-Radio-Icon-Preview.jpg)
 
 ## 配色工作室与实际 demo
 
-直接下载 [Tidal-Radio-Studio.html](demo/Tidal-Radio-Studio.html)（GitHub 文件页面选择 Download raw file，再本地双击；无服务器、帐号或网络依赖）。包含潮汐电台原创素材、切换昼夜、局部热点、配色编辑、实时终端/编辑器示意、环境动效和登录背景示意。最后一项不采集密码、不是实际登录界面。动效默认关闭；页面隐藏或浏览器减少动效时停止。
+直接下载 [Tidal-Radio-Studio.html](../tests/fixtures/Tidal-Radio-Studio.html)（GitHub 文件页面选择 Download raw file，再本地双击；无服务器、帐号或网络依赖）。包含潮汐电台原创素材、切换昼夜、局部热点、配色编辑、实时终端/编辑器示意、环境动效和登录背景示意。最后一项不采集密码、不是实际登录界面。动效默认关闭；页面隐藏或浏览器减少动效时停止。
 
 提取与原生导出需要系统 Python 的 Pillow（Debian/Ubuntu 常见包名为 python3-pil）；既有命令不需要 Pillow。
 
@@ -118,7 +134,7 @@ Chrome 导入返回导出目录。在 `chrome://extensions/` 打开开发者模�
 
 建议在可回滚的 Plasma 6 Wayland 虚拟机中，先审阅导出目录 README 和 metadata。确认未安装同 ID 插件后，可**由用户**使用该环境自带的 kpackagetool6 --type Plasma/Wallpaper --install <导出目录>/plasma，然后在原生 Desktop & Wallpaper 设置里选择它。默认静态；主动开启 Motion 或 Hotspots 前先试用。恢复时先选回旧壁纸，再按 README 给出的精确 ID 移除插件。不会自动替换既有 wallpaper 或 panel 配置。实验台使用实际环境的 Qt 6 QML runner，先核对 --help。
 
-**实测与限制**：已在隔离的 Qt 6.8.3 / PySide6 软件后端 offscreen 渲染共享 Qt Quick 场景和登录背景实验台，验证了 960×600 日夜真实帧、动效启停、隐藏停止与独立桌面窗口的热点点击/空白点无动作，修复了 QML delegate 作用域和切图瞬间销毁造成的两个 bug。见 [实际 Qt Quick 帧截图](demo/Tidal-Radio-Login-Lab.jpg)。进一步用实际 Debian SDDM 0.21 Qt6 greeter 的 `--test-mode` 在隔离临时目录验证共享 QML 图像加载与动画。可用 `./linux/scenepack apps sddm-lab Tidal-Radio.scenepack`（需已安装、独立核验 greeter 二进制）。云机没有真实运行 Plasma 6 桌面或生产 SDDM 会话，所以实际桌面宿主、桌面图标输入、多屏与真实登录仍须在可回滚 VM 中验证。真实 SDDM 登录、锁屏、PAM、权限配置均未修改，也不提供 root 安装命令。下一阶段原生 renderer/部署与权限边界详细见 [Linux 系统级架构与实施路线](ARCHITECTURE.md)。
+**实测与限制**：已在隔离的 Qt 6.8.3 / PySide6 软件后端 offscreen 渲染共享 Qt Quick 场景和登录背景实验台，验证了 960×600 日夜真实帧、动效启停、隐藏停止与独立桌面窗口的热点点击/空白点无动作，修复了 QML delegate 作用域和切图瞬间销毁造成的两个 bug。见 [实际 Qt Quick 帧截图](../tests/fixtures/Tidal-Radio-Login-Lab.jpg)。进一步用实际 Debian SDDM 0.21 Qt6 greeter 的 `--test-mode` 在隔离临时目录验证共享 QML 图像加载与动画。可用 `./linux/scenepack apps sddm-lab Tidal-Radio.scenepack`（需已安装、独立核验 greeter 二进制）。云机没有真实运行 Plasma 6 桌面或生产 SDDM 会话，所以实际桌面宿主、桌面图标输入、多屏与真实登录仍须在可回滚 VM 中验证。真实 SDDM 登录、锁屏、PAM、权限配置均未修改，也不提供 root 安装命令。下一阶段原生 renderer/部署与权限边界详细见 [Linux 系统级架构与实施路线](ARCHITECTURE.md)。
 
 ## 恢复设置
 

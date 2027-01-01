@@ -54,7 +54,7 @@ def main(output):
     with tempfile.TemporaryDirectory(prefix="wayfarer-v4-") as tmp:
         folder=Path(tmp).resolve()
         assets={"assets/wy-frame-day.png":frame(False),"assets/wy-frame-night.png":frame(True),"assets/wy-compass.png":compass()}
-        sources={v4.BASE:ROOT/"linux/demo/Blockwild-Wayfarer.scenepack"}
+        sources={v4.BASE:ROOT/"tests/fixtures/Blockwild-Wayfarer.scenepack"}
         for path,blob in assets.items():
             f=folder/Path(path).name;f.write_bytes(blob);sources[path]=f
         return v4.build(manifest,sources,Path(output))

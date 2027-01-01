@@ -13,7 +13,7 @@ CATALOG = {key:(name,app,'editor','直接配色','为默认用户设置添加颜
            for key,(name,app,_) in EDITORS.items()}
 CATALOG.update({
     'codex':('Codex','ChatGPT','editor','导入日夜配色','景匣可协助导入两套外观。首次使用需允许控制 Codex，也可自行复制。'),
-    'google':('Google 搜索','Google Chrome','general','随主题切换','首次在 Chrome 加载一次。以后切回 Google 标签页，首页和搜索栏就会跟着换色。'),
+    'google':('Google 搜索','Google Chrome','general','随主题切换','首页和搜索栏随主题更新。可选新标签页，首次在 Chrome 加载一次。原生标签栏单独设置。'),
     'iterm':('iTerm2','iTerm','terminal','添加配置','在 Profiles 里选择 ScenePack Light 或 Dark，保留原默认配置。'),
     'typora':('Typora','Typora','reading','添加主题','重新打开 Typora，在主题菜单选 ScenePack Light 或 Dark。'),
     'obsidian':('Obsidian','Obsidian','reading','导出片段','将导出的 CSS 放进笔记库的 .obsidian/snippets，在外观设置中启用。'),

@@ -1,0 +1,36 @@
+/* Appended to the shared offline new-tab stylesheet. */
+:root {
+  --base:#10192b;
+  --ink:#f3f6ff;
+  --accent:#9de6fa;
+  --signal:#f4c684;
+}
+[hidden] { display:none !important }
+body:not([data-art]) {
+  background:radial-gradient(ellipse at 82% 12%,color-mix(in srgb,var(--signal) 28%,transparent),transparent 52%),
+             radial-gradient(ellipse at 12% 93%,color-mix(in srgb,var(--accent) 23%,transparent),transparent 56%),
+             var(--base);
+}
+body:not([data-art]) #scene { display:none }
+body:not([data-art]) .shade { display:none }
+[data-frame="eclipse"] .shade { background:linear-gradient(90deg,#0908268a,transparent 66%),linear-gradient(0deg,#14053d9e,transparent 22%) }
+[data-frame="tea"] .shade { background:linear-gradient(90deg,#011b22a8,transparent 64%),linear-gradient(0deg,#06190f78,transparent 22%) }
+body:not([data-art]) h1 { text-shadow:none; -webkit-text-stroke:0 }
+body[data-art] h1 { color:#f2f6ff }
+body[data-art="dedicated"] h1 { color:var(--ink) }
+body.clean #next { visibility:hidden }
+@media(max-width:415px) {
+  main { width:90vw }
+  .quick i { width:clamp(32px,11vw,44px) }
+  .quick { justify-content:space-between }
+  nav { gap:10px }
+}
+@media(max-height:430px) {
+  header,footer { padding-block:8px }
+  main { padding-block:6px }
+  h1 { font-size:clamp(42px,12vh,64px); margin-bottom:14px }
+  form { height:50px; min-height:44px }
+  .quick { margin-top:13px }
+  .quick i { width:39px }
+  time { font-size:17px }
+}

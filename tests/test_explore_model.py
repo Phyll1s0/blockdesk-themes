@@ -78,6 +78,36 @@ class Explorer(unittest.TestCase):
                     for slot in ("background","map"):
                         self.assertEqual((out/"assets/explore-art"/Path(part[slot]).name).read_bytes(),source.read(part[slot]))
             self.assertEqual(prepared["theme_id"],manifest["id"])
+    def test_shared_lantern_valley_pixel_hotbar_and_phases(self):
+        pack=ROOT/"examples/lantern-valley/Lantern-Valley.scenepack"
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp)/"world";report=ecosystem.prepare(pack,out,full_export=False)
+            self.assertFalse(report["required_unsupported"])
+            self.assertEqual(report["setup"]["start"],"scene")
+            self.assertEqual(report["schedule"]["day"],"08:00")
+            with zipfile.ZipFile(pack) as source:
+                spec=json.loads((out/"assets/explore.json").read_text())
+                for phase,data in spec["phases"].items():
+                    self.assertTrue(model.pixel_hotbar(data["launcher"]["style"],spec["interface"]))
+                    self.assertFalse(model.pixel_hotbar(data["launcher"]["style"],{"inventory":"storage"}))
+                    self.assertTrue(data["hotspots"])
+                    for relative in data["launcher"]["assets"].values():
+                        self.assertEqual((out/"assets/explore-art"/Path(relative).name).read_bytes(),source.read(relative))
+    def test_shared_interface_data_preserved_with_v6(self):
+        import copy, importlib.util, skinpack_v4 as v4
+        path=ROOT/"examples/living-garden/build.py";spec=importlib.util.spec_from_file_location("living_build",path);build=importlib.util.module_from_spec(spec);spec.loader.exec_module(build)
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp);source=folder/"source.scenepack";build.build(source);raw=folder/"raw";raw.mkdir()
+            manifest=v4.read(source,raw);manifest["components"].setdefault("launcher",{})
+            manifest["components"].setdefault("desktop",{})
+            manifest["interface"]={"scene":"transit","channel":"07","entry":{"effect":"tuner","events":["switch"],"durationMs":600}}
+            manifest.pop("files")
+            files={str(p.relative_to(raw)):p for p in raw.rglob("*") if p.is_file() and p.name!="manifest.json"}
+            result=folder/"interface.scenepack";v4.build(manifest,files,result)
+            with ecosystem.source(result) as inputs:report,_=ecosystem.plan(*inputs,"day")
+            self.assertEqual(report["interface"]["channel"],"07")
+            self.assertTrue(report["play"])
+            self.assertTrue(any(r["component"]=="v4:interface" and r["status"]=="partial-native-session" for r in report["components"]))
     def test_app_roles_and_unsupported_hotspots_are_safe(self):
         self.assertEqual(model.category("Settings;Utility;"),"Utility")
         self.assertEqual(model.category(None),"Other")

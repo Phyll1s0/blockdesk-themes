@@ -113,6 +113,26 @@ class SceneDesktop(unittest.TestCase):
         self.assertEqual(self.current.read_bytes(),b"old")
         self.assertNotIn("--ensure-desktop",[cmd[0] for cmd in self.calls])
 
+    def test_previous_token_relaxed_only_during_full_removal(self):
+        self.host="running"
+        self.current.write_bytes(b"old")
+        previous=self.skins/"Previous.blockskin"
+        previous.write_bytes(b"original")
+        receipt=desktop.apply(self.incoming,self.backup)
+        previous.write_bytes(b"tape")
+        with self.assertRaises(ValueError):desktop.undo(receipt,self.backup)
+        previous.write_bytes(b"edit")
+        with self.assertRaises(ValueError):desktop.undo(receipt,self.backup,retiring=True)
+        previous.write_bytes(b"tape")
+        changed=self.skins/"Custom.blockskin"
+        changed.write_bytes(b"edit")
+        with self.assertRaises(ValueError):desktop.undo(receipt,self.backup,retiring=True)
+        self.assertEqual(changed.read_bytes(),b"edit")
+        changed.unlink()
+        desktop.undo(receipt,self.backup,retiring=True)
+        self.assertEqual(previous.read_bytes(),b"original")
+        self.assertEqual(self.current.read_bytes(),b"old")
+
     def test_conflict_does_not_quit_or_replace(self):
         self.current.write_bytes(b"old")
         receipt=desktop.apply(self.incoming,self.backup)

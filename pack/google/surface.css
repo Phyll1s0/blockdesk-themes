@@ -9,7 +9,7 @@
   html[data-scenepack=home] body:not(:has(#rso, #res)) :is(.L3eUgb, .o3j99, .KxwPGc, .c93Gbe, #gb, #fbar) {
     background: transparent !important;
   }
-  html[data-scenepack] :is(form#tsf,form[action="/search"],form[role=search]) :is(.RNNXgb,.A8SBwf:has(.gLFyf)) {
+  html[data-scenepack] :is(form#tsf,form[action="/search"],form[role=search]) .RNNXgb {
     border-color: var(--sp-accent) !important;
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--sp-accent) 65%, transparent),
                 0 8px 36px color-mix(in srgb, var(--sp-accent) 20%, transparent) !important;

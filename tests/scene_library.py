@@ -57,6 +57,47 @@ class ShelfFixture(unittest.TestCase):
     def activate(self,src,*keys):
         return self.cli('apply',src,'--remember','--only',*keys)['saved']
 
+    def test_reviewed_pack_scope_has_no_implicit_resets(self):
+        a=self.cli('plan',self.a)
+        self.assertTrue(a['worldID'])
+        self.events.clear()
+        args=['apply',self.a,'--remember','--as-pack','--only','desktop','finder','terminal']
+        with self.assertRaises(ValueError):self.cli(*args)
+        with self.assertRaises(ValueError):self.cli(*args,'--expect','d'*64)
+        with self.assertRaises(ValueError):self.cli(*args,'--expect',a['digest'],'--native-lock')
+        self.assertFalse(self.events)
+        first=self.cli(*args,'--expect',a['digest'])
+        card=library.card(first['saved'])
+        self.assertTrue(first['asPack'] and card['asPack'])
+        self.assertEqual(a['worldID'],first['worldID'])
+        self.assertFalse(card['workspace'] or card['replace'] or card['native'])
+        before={k:v.value for k,v in self.adapters.items()}
+        self.assertEqual(self.cli('switch',card['key'])['changed'],[])
+        b=self.cli('plan',self.c)
+        self.cli('apply',self.c,'--remember','--as-pack','--expect',b['digest'],'--only','desktop','finder')
+        self.assertEqual(before['terminal'],self.adapters['terminal'].value)
+        self.assertNotEqual(before['finder'],self.adapters['finder'].value)
+        self.assertTrue(self.cli('switch',card['key'],'--dry-run')['asPack'])
+        self.cli('switch',card['key'],'--revision',card['updated'])
+        self.assertEqual(before,{k:v.value for k,v in self.adapters.items()})
+        self.assertEqual(card,library.card(card['key']))
+
+    def test_pack_scope_is_limited_to_reviewed_user_effects(self):
+        self.assertTrue(engine.pack_selection(['desktop','entry'],False))
+        self.assertTrue(engine.pack_selection(['desktop','lock','entry'],True))
+        for selection,native in [(['desktop','items'],False),(['desktop','chrome'],False),
+                                (['desktop','lock'],False),(['desktop'],True),(['entry'],False)]:
+            self.assertFalse(engine.pack_selection(selection,native))
+        key=self.activate(self.a,'desktop','terminal')
+        for extra in [dict(workspace=True),dict(replace=True),dict(native=True),dict(asPack=1)]:
+            path=library.path(key)/library.META
+            data=uninstall._read(path)
+            altered=dict(data,asPack=True)
+            altered.update(extra)
+            engine.save(path,altered)
+            with self.assertRaises(ValueError):library.card(key)
+            engine.save(path,data)
+
     def test_workspace_import_switch_and_idempotent_reapply(self):
         a=self.cli('wear',self.a,'--dry-run')
         self.assertEqual(a['selected'],['desktop','finder','terminal'])

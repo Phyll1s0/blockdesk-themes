@@ -216,7 +216,7 @@ def source(path):
             manifest = archive.read(path, root)
             archive.need("desktop" in manifest["components"], "主题包不含桌面；请用 PNG 提取色板。")
             scene = archive.skin(root / archive.FILES["desktop"])
-            day = base64.b64decode(scene["png"], validate=True) if "png" in scene else (ROOT / "Orbit.png").read_bytes()
+            day = base64.b64decode(scene["png"], validate=True) if "png" in scene else (ROOT / "macos/Resources/Orbit.png").read_bytes()
             night = base64.b64decode(scene["nightPng"], validate=True) if "nightPng" in scene else day
             return dict(name=manifest["name"], light=day, dark=night,
                         hotspots=scene.get("hotspots", []), original=scene["palette"],

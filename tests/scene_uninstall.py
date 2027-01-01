@@ -193,12 +193,68 @@ class Removal(unittest.TestCase):
         self.assertTrue(self.cli("uninstall","--yes")["preserved"])
         self.assertTrue(prefs.exists())
 
+    def test_recognize_arrival_and_mirror_but_keep_pending_appearance(self):
+        self.install()
+        base = self.root / 'Library/Preferences'
+        base.mkdir(parents=True)
+        manager = base / 'studio.scenepack.importer.plist'
+        host = base / 'studio.blockdesk.workshop.plist'
+        values = dict(InventoryArrivalV1='both', SceneCodexVerifiedColorsV1=b'x'*32, PackAppChoicesV1=['google','codex'])
+        host.write_bytes(plistlib.dumps({'MirrorDockApplications':True}))
+        manager.write_bytes(plistlib.dumps(values))
+        preview = self.cli('uninstall','--dry-run')
+        self.assertTrue({str(host), str(manager)} <= set(preview['planned']))
+        manager.write_bytes(plistlib.dumps(dict(values, PackAppChoicesV1=['some.local.path'])))
+        self.assertNotIn(str(manager), self.cli('uninstall','--dry-run')['planned'])
+        manager.write_bytes(plistlib.dumps(dict(values, InventoryArrivalV1='unknown')))
+        self.assertNotIn(str(manager), self.cli('uninstall','--dry-run')['planned'])
+        manager.write_bytes(plistlib.dumps(dict(values, SceneCodexRestoreV1=b'pending')))
+        self.assertIn(str(manager), self.cli('uninstall','--dry-run')['planned'])
+        with patch.object(uninstall.time,'sleep'):
+            self.assertNotIn(manager, list(uninstall._auxiliary({'preserved':[]})))
+        self.assertTrue(manager.is_file())
+
+    def test_inventory_clean_install_keeps_unknown_settings(self):
+        self.install()
+        prefs = self.root / 'Library/Preferences/studio.scenepack.inventory.plist'
+        prefs.parent.mkdir(parents=True)
+        values = {f'Inventory.{key}.'+'a'*64:value for key,value in (
+            ('Favorites',['com.apple.finder','']),('Order','name'),('ReturnToScene',True),
+            ('SideRail',True),('HUDSize','compact'),('OpenScene',True),('DesktopHUD',True))}
+        prefs.write_bytes(plistlib.dumps(values))
+        self.assertIn(str(prefs),self.cli('uninstall','--dry-run')['planned'])
+        self.assertNotIn(str(prefs),self.cli('uninstall','--themes-only','--dry-run')['planned'])
+        prefs.write_bytes(plistlib.dumps(dict(values,Unknown='keep')))
+        self.assertNotIn(str(prefs),self.cli('uninstall','--dry-run')['planned'])
+        self.assertTrue(self.cli('uninstall','--yes')['complete'])
+        self.assertTrue(prefs.exists())
+
+    def test_late_dock_plist_flush_and_empty_color_directory(self):
+        self.install()
+        prefs = self.root / 'Library/Preferences/studio.blockdesk.workshop.plist'
+        prefs.parent.mkdir(parents=True)
+        prefs.write_bytes(plistlib.dumps({'WorkshopDockRestoreV2': {'autohide':'absent'}}))
+        (self.support / 'AppColors/Obsidian').mkdir(parents=True)
+        elapsed=0
+        def flush(delay):
+            nonlocal elapsed
+            elapsed+=delay
+            if elapsed>5:
+                prefs.write_bytes(plistlib.dumps({'MirrorDockApplications':True}))
+        with patch.object(uninstall.time,'sleep',side_effect=flush):
+            result=self.cli('uninstall','--yes')
+        self.assertTrue(result['complete'])
+        self.assertFalse(prefs.exists())
+        self.assertFalse((self.support / 'AppColors').exists())
+
     def test_protect_unresolved_dock_settings(self):
         self.install()
         prefs = self.root / 'Library/Preferences/studio.blockdesk.workshop.plist'
         prefs.parent.mkdir(parents=True)
         prefs.write_bytes(plistlib.dumps({'WorkshopDockRestoreV2':{'key':'test'}}))
-        self.assertTrue(self.cli('uninstall','--yes')['preserved'])
+        with patch.object(uninstall.time,'sleep'):
+            result=self.cli('uninstall','--yes')
+        self.assertTrue(any('Dock 恢复记录' in note for note in result['preserved']))
         self.assertTrue(prefs.exists())
 
     def test_standalone_host_and_retry_on_refused_exit(self):

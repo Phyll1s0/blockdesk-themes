@@ -35,7 +35,8 @@ def test(pack,shots,pointer,theme="living-garden",anchored=False):
             if cmd:assert all(x["success"] for x in value),value
             return value
         def click(target):
-            x,y=evidence()["targets"][str(target)]
+            point(*evidence()["targets"][str(target)])
+        def point(x,y):
             data=read(path/"session.json")
             e=env.copy();e.update(XDG_RUNTIME_DIR=str(path/"runtime"),WAYLAND_DISPLAY=data["display"])
             for k in ("WAYLAND_SOCKET","DISPLAY"):e.pop(k,None)
@@ -46,6 +47,8 @@ def test(pack,shots,pointer,theme="living-garden",anchored=False):
             first=wait_for(evidence,lambda e: len(e["targets"])==7,"background did not map")
             assert first["layer"]=="background" and first["keyboard"]=="none"
             wait_for(lambda:cli("world","status",path),bool,"nested session unavailable")
+            def album():return read(path/"explore-evidence.json")
+            wait_for(album,lambda e:e["combined"] and not e["mapped"],"Unified album did not start hidden")
             assert not any(n.get("app_id") or n.get("name")=="ScenePack Living Garden" for n in tree_nodes(sway(kind="get_tree"))),"garden was an ordinary application window"
             time.sleep(.5);empty=cap("garden-empty")
             if anchored:
@@ -93,6 +96,58 @@ def test(pack,shots,pointer,theme="living-garden",anchored=False):
             cap("garden-covered")
             sway(f"[con_id={foot['id']}] kill")
             wait_for(evidence,lambda e:not e["paused"],"background did not resume")
+            if anchored:
+                # One real session: visible layer-shell app affordance, native
+                # album, real application, explicit return with app still alive,
+                # then closing it from another workspace without focus theft.
+                before_scene=evidence()["state"]
+                native_pid=read(path/"session.json")["pid"]
+                bar_data=wait_for(lambda:read(path/"hotbar.json"),lambda e: e.get("action_targets",{}).get("Apps",[-1,-1])[1]>600,"Native Apps control not allocated")
+                point(*bar_data["action_targets"]["Apps"])
+                wait_for(album,lambda e:e["mapped"] and e["mode"]=="inventory","Visible hotbar did not open native album")
+                cap("world-album")
+                subprocess.run(["wtype","-s","200","foot"],env=keyenv,check=True,timeout=10)
+                chosen=wait_for(album,lambda e:e.get("selected") and "foot" in e["selected"].lower(),"Installed Foot is not discoverable")
+                subprocess.run(["wtype","-k","Return"],env=keyenv,check=True,timeout=10)
+                def windows():return json.loads(cli("world","status",path))["windows"]
+                actual=wait_for(windows,lambda rows:any("foot" in (w.get("app_id") or "").lower() and w.get("workspace")==2 for w in rows),"Album did not launch real Foot on working workspace")
+                focus=next(w for w in actual if "foot" in (w.get("app_id") or "").lower())
+                wait_for(album,lambda e:not e["mapped"] and e["last_launch"]==chosen["selected"],"Native album did not yield focus")
+                cap("world-working")
+                subprocess.run(["wtype","-M","logo","-k","e","-m","logo"],env=keyenv,check=True,timeout=10)
+                wait_for(lambda:json.loads(cli("world","status",path)),lambda e:any(w["focused"] and w["num"]==1 for w in e["workspaces"]) and any(w["id"]==focus["id"] for w in e["windows"]),"Super+E did not return while preserving the working app")
+                wait_for(evidence,lambda e:not e["paused"] and e["state"]==before_scene,"Return lost playable state")
+                cap("world-returned")
+                # Return to the living workspace from an actual app once more.
+                sway("workspace number 2")
+                sway(f"[con_id={focus['id']}] kill")
+                time.sleep(.5)
+                assert not album()["mapped"] and read(path/"session.json")["pid"]==native_pid
+                sway("workspace number 1")
+                wait_for(evidence,lambda e:not e["paused"],"Garden not visible after the workspace round-trip")
+                # Exercise a fresh launch + automatic return while staying on
+                # its workspace. Earlier explicit return canceled pending state.
+                point(*bar_data["action_targets"]["Apps"])
+                wait_for(album,lambda e:e["mapped"] and e["mode"]=="inventory","Second album did not open")
+                subprocess.run(["wtype","-s","200","foot","-k","Return"],env=keyenv,check=True,timeout=10)
+                actual=wait_for(windows,lambda rows:any("foot" in (w.get("app_id") or "").lower() and w.get("workspace")==2 for w in rows),"Second real launch not observed")
+                focus=next(w for w in actual if "foot" in (w.get("app_id") or "").lower())
+                wait_for(album,lambda e:not e["mapped"] and e["pending_return"],"Return tracker unavailable")
+                time.sleep(.5)
+                sway(f"[con_id={focus['id']}] kill")
+                wait_for(lambda:json.loads(cli("world","status",path)),lambda e:any(w["focused"] and w["num"]==1 for w in e["workspaces"]),"Closing tracked app did not return to the garden")
+                wait_for(evidence,lambda e:not e["paused"] and e["state"]==before_scene,"Automatic return lost crop state")
+                assert read(path/"session.json")["pid"]==native_pid and not album()["mapped"]
+                point(*bar_data["action_targets"]["Apps"])
+                wait_for(album,lambda e:e["mapped"] and e["mode"]=="inventory","Third album did not open")
+                subprocess.run(["wtype","-s","200","foot","-k","Return"],env=keyenv,check=True,timeout=10)
+                actual=wait_for(windows,lambda rows:any("foot" in (w.get("app_id") or "").lower() and w.get("workspace")==2 for w in rows),"Third real launch not observed")
+                focus=next(w for w in actual if "foot" in (w.get("app_id") or "").lower())
+                sway("workspace number 3")
+                wait_for(album,lambda e:not e["mapped"] and not e["pending_return"],"Deliberate workspace switch did not cancel automatic return")
+                sway(f"[con_id={focus['id']}] kill");time.sleep(.6)
+                assert any(w["num"]==3 and w["focused"] for w in sway(kind="get_workspaces")),"Closing an app on another workspace stole focus"
+                sway("workspace number 1")
             time.sleep(max(0,planted["state"]["plants"][0]+12-time.time())+1)
             click(0)
             wait_for(evidence,lambda e:e["state"]["harvest"]==1,"crop not harvested")
@@ -114,7 +169,7 @@ def test(pack,shots,pointer,theme="living-garden",anchored=False):
             state=final["state"]
             assert read(saves/("play-"+theme+".json"))==state
         except BaseException:
-            for p in (root/"world.log",path/"play.log",path/"sway.log"):
+            for p in (root/"world.log",path/"play.log",path/"explore.log",path/"hotbar.log",path/"sway.log"):
                 if p.exists(): print(p.name,p.read_text(errors="replace")[-6000:])
             raise
         finally:terminate(proc)
@@ -134,7 +189,7 @@ def test(pack,shots,pointer,theme="living-garden",anchored=False):
                         assert error>15,"Phase art did not visibly change"
             assert fingerprint(outer)==base,"outer XDG changed"
         finally:terminate(proc)
-        return {"format":"scene.play-native-evidence/1","input":"real Wayland zwlr_virtual_pointer_v1","outcomes":dict(covered_click_ignored=True,ordinary_app_mapped=True,foreground_keyboard_input=True,no_ordinary_garden_window=True,visibility_pause=True,covered_draw_paused=True,harvest=True,fishing=True,persistence=True,host_xdg_unchanged=True),"state":state,"captures":{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in shots.glob("*.png")}}
+        return {"format":"scene.play-native-evidence/1","input":"real Wayland zwlr_virtual_pointer_v1","outcomes":dict(covered_click_ignored=True,ordinary_app_mapped=True,foreground_keyboard_input=True,no_ordinary_garden_window=True,visibility_pause=True,covered_draw_paused=True,harvest=True,fishing=True,persistence=True,host_xdg_unchanged=True,combined_album_and_garden=anchored,actual_visible_launcher=anchored,explicit_return_keeps_app=anchored,automatic_garden_return=anchored,deliberate_workspace_focus_respected=anchored),"state":state,"captures":{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in shots.glob("*.png")}}
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--pack",type=Path,required=True);p.add_argument("--shots",type=Path,required=True);p.add_argument("--pointer",type=Path,required=True);p.add_argument("--theme",default="living-garden");p.add_argument("--anchored",action="store_true");a=p.parse_args()
     result=test(a.pack,a.shots,a.pointer,a.theme,a.anchored)

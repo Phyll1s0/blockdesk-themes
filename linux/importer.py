@@ -96,7 +96,8 @@ def make_preview(report,host,headless):
                 normalized_sha256=report["normalized_sha256"],phase=report["phase"],
                 session=dict(scope="private per-launch XDG environment; not a security sandbox",
                              capabilities=launch_capabilities(headless),components=report["components"],
-                             required_unsupported=report.get("required_unsupported",[])),
+                             required_unsupported=report.get("required_unsupported",[]),
+                             schedule=report.get("schedule",dict(scene.SCHEDULE))),
                 host=host,permissions=[
                     dict(group="isolated",scope="Private session; no automatic host config, default apps, or login edits."),
                     dict(group="host-user",scope="One exact reviewed digest covers only the listed user-owned configuration files. No root or OS privilege requests."),

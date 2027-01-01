@@ -30,9 +30,9 @@ def matches(path,opt):
 def tree(root):
     return {str(p.relative_to(root)):digest(p) for p in root.rglob('*') if p.is_file() and not p.is_symlink()}
 
-def _render(bundle,path,opt):
+def _render(bundle,path,opt,*,icons=True):
     with contextlib.redirect_stdout(io.StringIO()):
-        export_chrome(dict(name='景匣',material='tape',palette=palette(opt)),bundle,browser_image=path.read_bytes())
+        export_chrome(dict(name='景匣',material='tape',palette=palette(opt)),bundle,browser_image=path.read_bytes(),icons=icons)
     for key,p in targets(path,opt).items():shutil.copyfile(p,bundle/key)
     for part in ('theme','newtab','google-site'):
         f=bundle/part/'manifest.json'
@@ -123,7 +123,9 @@ def verify_export(key):
             opt=dict(images=count,palette=colors)
             need(identity(source,opt)==key,'Chrome 标识与素材不符')
             bundle=Path(tmp)/'bundle'
-            _render(bundle,source,opt)
+            # Exports before 1.10 had no mark. Recreate that exact trusted
+            # template when verifying an old installation, without rewriting it.
+            _render(bundle,source,opt,icons='mark-16.png' in names)
             need(index==tree(bundle),'Chrome 导出摘要不符')
             _compare(folder,bundle)
     except (OSError,ValueError,RecursionError) as exc:

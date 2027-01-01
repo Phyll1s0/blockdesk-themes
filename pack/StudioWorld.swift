@@ -6,7 +6,7 @@ struct MacWorldRole:Decodable,Identifiable{
     let required,blocked:Bool
     var id:String {key}
     var label:String {
-        ["layout":"专属布局","launcher":"应用图鉴","desktop":"桌面","dock":"程序坞","app-icons":"应用图标","panel":"菜单栏",
+        ["interface":"交互界面","layout":"专属布局","launcher":"应用图鉴","desktop":"桌面","dock":"程序坞","app-icons":"应用图标","panel":"菜单栏",
          "terminal":"终端","toolkit":"全局控件","window":"窗口","file-manager":"访达","notification":"通知",
          "control-center":"控制中心","greeter":"登录窗口","boot":"开机画面","lock":"锁屏","entry":"进入动画"][key] ?? key
     }

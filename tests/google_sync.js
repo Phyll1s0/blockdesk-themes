@@ -40,14 +40,16 @@ async function run() {
   const callbacks = {}, attrs = {}, css = {};
   const addEventListener = (key,f)=>{callbacks[key]=f;};
   const phase = {matches:false,addEventListener};
-  const root = {style:{setProperty:(k,v)=>{css[k]=v;},removeProperty:k=>{delete css[k];}},
-                setAttribute:(k,v)=>{attrs[k]=v;},removeAttribute:k=>{delete attrs[k];}};
+  const root = {style:{getPropertyValue:k=>css[k],setProperty:(k,v)=>{css[k]=v;},removeProperty:k=>{delete css[k];}},
+                hasAttribute:k=>k in attrs,getAttribute:k=>attrs[k],setAttribute:(k,v)=>{attrs[k]=v;},removeAttribute:k=>{delete attrs[k];}};
   const document = {hidden:false,documentElement:null,addEventListener};
   const location = {pathname:'/'};
   let send = ask;
   next = {light,dark};
-  vm.runInNewContext(load(scope.js[0]),{window:{matchMedia:()=>phase,addEventListener},
-    chrome:{runtime:{sendMessage:msg=>{assert.equal(msg,'colors');return send();}}},document,location});
+  let pending;
+  vm.runInNewContext(load(scope.js[0]),{
+    clearTimeout:()=>{pending=null;},setTimeout:(f,t)=>{pending={f,t};return 1;},window:{matchMedia:()=>phase,addEventListener},
+    chrome:{runtime:{id:'fixture',sendMessage:msg=>{assert.equal(msg,'colors');return send();}}},document,location});
   document.documentElement = root;
   await callbacks.DOMContentLoaded();
   assert.equal(css['--sp-base'],light.base);
@@ -57,10 +59,15 @@ async function run() {
   await callbacks.change();
   assert.equal(attrs['data-scenepack'],'results');
   assert.equal(css['--sp-base'],dark.base);
+  assert.equal(pending.t,2000);
+  next={light,dark:rgb('#2367ab')};
+  await pending.f();
+  assert.equal(css['--sp-base'],'#2367ab');
   next = {light,dark:rgb('#2593af')};
   document.hidden=true;
   await callbacks.visibilitychange();
-  assert.equal(css['--sp-base'],dark.base);
+  assert.equal(pending,null);
+  assert.equal(css['--sp-base'],'#2367ab');
   document.hidden=false;
   await callbacks.visibilitychange();
   assert.equal(css['--sp-base'],'#2593af');

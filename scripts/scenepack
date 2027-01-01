@@ -10,11 +10,17 @@ case "${1:-help}" in
   -h|--help|help)
     cat <<'HELP'
 景匣 · ScenePack
+  scenepack version                          查看已安装的 Mac 版本
   scenepack open [文件.scenepack]             打开景匣或预览主题包
   scenepack demo                             预览内置的潮汐电台
+  scenepack demo station                     预览星港总站的桌面、频道菜单和应用仓库
   scenepack guide                            查看离线创作指南
   scenepack init 海岸                         创建带色板和示例的素材文件夹
+  scenepack init 山谷 --world                 创建可直接打包的四时段样例
   scenepack make 海岸 海岸.scenepack           按素材打包，缺省组件保持原样
+  scenepack inspect 山谷.scenepack            离线查看组件、界面和回退情况
+  scenepack inspect 新.scenepack --against 旧.scenepack  对照新旧包的素材和配置
+  scenepack preview 山谷.scenepack 出图 --trial 生成合成图、热点编辑器和可独立打开的试用窗口
   scenepack design 新包.scenepack --id dusk --name 暮色 --accent '#318E9C'
   scenepack palette --image 画面.png --out 配色.json  从本地 PNG 生成日夜色板
   scenepack colors 文件.scenepack             查看配色、对比度和视频大小
@@ -58,11 +64,23 @@ case "${1:-help}" in
   scenepack create --help                    查看主题打包选项
 HELP
     exit 0 ;;
+  version|--version|-V)
+    if (( $# != 1 )); then echo '用法  scenepack version' >&2; exit 2; fi
+    version=$(/usr/bin/plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")
+    printf '景匣 Mac %s\n' "$version"
+    exit 0 ;;
   open)
     if (( $# == 1 )); then exec /usr/bin/open "$app"; fi
     if (( $# != 2 )) || [[ ! -f "$2" || "$2" != *.scenepack ]]; then echo '请选择本地 .scenepack 文件。' >&2; exit 2; fi
     exec /usr/bin/open -a "$app" -- "$2" ;;
-  demo) exec /usr/bin/open -a "$app" "$example" ;;
+  demo)
+    if [[ $# == 2 && "$2" == station ]]; then
+        example="$app/Contents/Resources/Worlds/Starport.scenepack"
+    elif [[ $# != 1 ]]; then
+        echo '用法：scenepack demo [station]' >&2
+        exit 2
+    fi
+    exec /usr/bin/open -a "$app" "$example" ;;
   inventory)
     if "$desktop" --inventory-request; then exit 0; else result=$?; fi
     if [[ "$result" != 3 ]]; then exit "$result"; fi

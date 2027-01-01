@@ -91,6 +91,8 @@ class Window(Gtk.Window):
         self.launch.get_style_context().add_class("suggested-action")
         for n,widget in enumerate((self.refresh,self.undo,self.apply,self.launch)):
             actions.attach(widget,n%2,n//2,1,1)
+        self.play=Gtk.CheckButton(label="Enable interactive world (local gameplay)");self.play.set_no_show_all(True);self.play.hide()
+        root.pack_start(self.play,False,False,0);self.play.connect("toggled",lambda *_:self.buttons())
         self.review=None;self.serial=0;self.path=None;self.busy=False;self.world=None
         self.buttons()
         self.file.connect("file-set",lambda *_:self.inspect())
@@ -108,6 +110,9 @@ class Window(Gtk.Window):
     def render_review(self,review):
         self.clear_body()
         p=review["package"]
+        spec=review["session"].get("play")
+        self.play.set_label("Enable required local gameplay" if spec and spec.get("required") else "Enable optional local gameplay")
+        self.play.set_active(False);self.play.set_visible(bool(spec))
         self.title.set_text(p["name"])
         self.subtitle.set_text(p["format"]+"   ·   "+review["phase"].title()+" preview")
         rows=[r for r in review["session"]["components"] if r["status"]!="not-requested"]
@@ -156,9 +161,11 @@ class Window(Gtk.Window):
     def buttons(self):
         active=self.review and not self.busy
         self.refresh.set_sensitive(not self.busy)
-        self.apply.set_sensitive(bool(active and self.review["host"]["selected"] and not self.review["session"]["required_unsupported"]))
+        required_play=bool(active and self.review["session"].get("play",{}).get("required"))
+        self.apply.set_sensitive(bool(active and self.review["host"]["selected"] and not self.review["session"]["required_unsupported"] and not required_play))
         self.launch.set_sensitive(bool(active and self.world is None and not self.review["session"]["required_unsupported"]
-                                       and not self.review["session"]["capabilities"]["missing"]))
+                                       and not self.review["session"]["capabilities"]["missing"] and (not required_play or self.play.get_active())))
+        self.play.set_sensitive(bool(active and self.world is None))
         self.undo.set_sensitive(not self.busy)
         self.file.set_sensitive(not self.busy);self.phase.set_sensitive(not self.busy)
 
@@ -211,7 +218,11 @@ class Window(Gtk.Window):
         expected=self.review["source_sha256"]
         try:
             if importer.ecosystem.snapshot_file(self.path,path)!=expected:raise ValueError("File changed; review again.")
-            self.world=subprocess.Popen([str(importer.CLI),"import",str(path)],stdout=subprocess.DEVNULL,
+            phase=self.review["phase"];when=self.review["session"]["schedule"][phase]
+            if isinstance(when,int):when=f"{when//60:02d}:{when%60:02d}"
+            args=[str(importer.CLI),"import",str(path),"--time",when]
+            if self.play.get_visible() and self.play.get_active():args.append("--play")
+            self.world=subprocess.Popen(args,stdout=subprocess.DEVNULL,
                                          stderr=subprocess.DEVNULL)
         except Exception as exc:
             holder.cleanup();self.info.set_text(str(exc));return

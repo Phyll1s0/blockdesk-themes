@@ -108,4 +108,4 @@ Hyprland 原生 [hyprpaper](https://wiki.hypr.land/hypr-ecosystem/user/hyprpaper
 
 应用格式参考：[VS Code Color Theme](https://code.visualstudio.com/api/extension-guides/color-theme)、[contributes.themes](https://code.visualstudio.com/api/references/contribution-points#contributes.themes)、[kitty.conf](https://sw.kovidgoyal.net/kitty/conf/)、[kitty themes](https://sw.kovidgoyal.net/kitty/kittens/themes/)。
 
-当前 Qt Quick smoke test 在隔离 Qt6/PySide6 6.8.3 中实际渲染并验证了昼夜图、12Hz opt-in 动效、隐藏停止、局部 light 热点、空白点击无动作、登录实验台无热点及凭据字段。截图位于 linux/demo/Tidal-Radio-Login-Lab.jpg；仍不能据此声称 Plasma WallpaperItem 宿主或 SDDM 登录验证。
+当前 Qt Quick smoke test 在隔离 Qt6/PySide6 6.8.3 中实际渲染并验证了昼夜图、12Hz opt-in 动效、隐藏停止、局部 light 热点、空白点击无动作、登录实验台无热点及凭据字段。截图位于 tests/fixtures/Tidal-Radio-Login-Lab.jpg；仍不能据此声称 Plasma WallpaperItem 宿主或 SDDM 登录验证。

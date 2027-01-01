@@ -1,7 +1,7 @@
 // Execute the shipped demo's actual JS with a tiny synthetic DOM, not a browser.
 // Verifies event handlers, state preservation, export and no-credential preview.
 const fs = require("fs"), vm = require("vm"), assert = require("assert"), path = require("path");
-const html = fs.readFileSync(path.join(__dirname, "../linux/demo/Tidal-Radio-Studio.html"), "utf8");
+const html = fs.readFileSync(path.join(__dirname, "../tests/fixtures/Tidal-Radio-Studio.html"), "utf8");
 const payload = html.match(/<script type="application\/json" id="scene-data">([\s\S]*?)<\/script>/)[1];
 const script = html.match(/<script>\n([\s\S]*?)<\/script>/)[1];
 const docData = JSON.parse(payload);

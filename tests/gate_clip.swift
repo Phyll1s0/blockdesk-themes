@@ -54,6 +54,24 @@ import MetalKit
             let cfg=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.bgra8Unorm,width:128,height:80,mipmapped:false)
             cfg.usage=[.renderTarget,.shaderRead];cfg.storageMode = .shared
             let canvas=renderer.device.makeTexture(descriptor:cfg)!
+            precondition(GateTuner(channel:"-2",duration:1)==nil && GateTuner(channel:"4",duration:1)==nil)
+            precondition(GateTuner(channel:"02",duration:.infinity)==nil && GateTuner(channel:"02",duration:0)==nil)
+            var readings=[Data]()
+            for number in ["07","42"]{
+                let tuner=GateTuner(channel:number,duration:1.15)!
+                for t:Double in [0,0.08,0.5,0.8,1] {
+                    precondition(renderer.draw(canvas,t,tuner:tuner))
+                    var block=[UInt8](repeating:0,count:128*80*4)
+                    canvas.getBytes(&block,bytesPerRow:128*4,from:MTLRegionMake2D(0,0,128,80),mipmapLevel:0)
+                    let alpha=stride(from:3,to:block.count,by:4).map{block[$0]}
+                    if t<0.7 {precondition(alpha.allSatisfy{$0==255})}
+                    if t==0.5 {readings.append(Data(block))}
+                    if t==0.8 {precondition(alpha.contains(255) && alpha.contains(0))}
+                    if t==1 {precondition(block.allSatisfy{$0==0})}
+                }
+            }
+            precondition(readings.first != readings.last)
+            print("PASS · independent tuner channels, opaque start, shutter and full release")
             guard let still=film.opening else{fatalError("Missing opaque opening still")}
             precondition(still.width<=1920 && still.height<=1080 && still.alphaInfo == .noneSkipLast)
             var colors=Set<Data>(),pts=Set<Double>()

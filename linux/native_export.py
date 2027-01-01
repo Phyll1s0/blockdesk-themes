@@ -43,7 +43,7 @@ def _design(file):
         m = archive.read(file, root)
         archive.need("desktop" in m["components"], "主题包不含桌面。")
         scene = archive.skin(root / archive.FILES["desktop"])
-    day = base64.b64decode(scene["png"], validate=True) if "png" in scene else (palette.ROOT / "Orbit.png").read_bytes()
+    day = base64.b64decode(scene["png"], validate=True) if "png" in scene else (palette.ROOT / "macos/Resources/Orbit.png").read_bytes()
     night = base64.b64decode(scene["nightPng"], validate=True) if "nightPng" in scene else day
     original = scene["palette"]
     tuning = scene.get("appearance", {}).get("tuning", {})

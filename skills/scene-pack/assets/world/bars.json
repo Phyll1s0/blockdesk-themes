@@ -1,0 +1,7 @@
+{
+  "appIcons": "system",
+  "topCap": 120,
+  "dockCap": 30,
+  "topFit": "tile",
+  "dockFit": "stretch"
+}

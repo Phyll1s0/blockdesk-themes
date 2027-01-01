@@ -190,12 +190,19 @@ class Hotbar:
         middle=Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,spacing=4); middle.set_halign(Gtk.Align.CENTER)
         middle.get_style_context().add_class("hotbarstrip")
         outer.pack_start(middle,True,True,0)
+        self.actions={}
+        combined=(path/"combined-world.json").is_file()
         actions=[("1","Terminal","terminal","utilities-terminal",lambda:session.open_terminal(path,data)),
                  ("2","Inventory","grid","applications-utilities",lambda:session.open_catalog(path,data)),
                  ("3","World","home","preferences-desktop",lambda:session.open_catalog(path,data)),
                  ("4","Time","mark","preferences-system",lambda:session.clock_set(path,"auto"))]
         if self.style.scenic:
             actions[2]=("3","Home","home","user-home",lambda:session.ipc(data["socket"],"workspace number 1"))
+        if combined:
+            actions=[("1","Apps","grid","applications-utilities",lambda:session.explore_request(path,"inventory")),
+                     ("2","Quick ring","mark","system-search",lambda:session.explore_request(path,"wheel")),
+                     ("3","Garden","home","user-home",lambda:session.explore_request(path,"scene")),
+                     ("4","Menu","terminal","preferences-system",lambda:session.explore_request(path,"menu"))]
         for index,name,role,fallback,action in actions:
             b=Gtk.Button(); b.get_style_context().add_class("slot")
             box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=2)
@@ -203,7 +210,7 @@ class Hotbar:
             box.pack_start(text_label(name,"small"),False,False,0); b.add(box)
             b.set_tooltip_text(name)
             b.connect("clicked",lambda _,fn=safe_action(action):fn())
-            middle.pack_start(b,False,False,0)
+            middle.pack_start(b,False,False,0);self.actions[name]=b
         right=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=5); right.set_valign(Gtk.Align.CENTER)
         if self.style.scenic:right.get_style_context().add_class("world-badge")
         right.pack_start(text_label("WORKSPACES","eyebrow"),False,False,0)
@@ -232,7 +239,14 @@ class Hotbar:
                 art=self.style.icon_path("terminal",snap["phase"])
                 native_bg=self.win.get_style_context().get_background_color(Gtk.StateFlags.NORMAL)
                 background="#%02X%02X%02X"%(round(native_bg.red*255),round(native_bg.green*255),round(native_bg.blue*255))
+                visible_output=next((o for o in session.ipc(self.data["socket"],kind="get_outputs") if o.get("active")),None)
+                bottom=visible_output["rect"]["height"] if visible_output else self.win.get_allocated_height()
+                action_targets={}
+                for name,button in self.actions.items():
+                    xy=button.translate_coordinates(self.win,button.get_allocated_width()//2,button.get_allocated_height()//2)
+                    if xy and len(xy)>=2:action_targets[name]=[int(xy[-2]),int(bottom-self.win.get_allocated_height()+xy[-1])]
                 evidence=dict(mapped=True,phase=snap["phase"],workspace=selected[0] if selected else None,
+                              action_targets=action_targets,
                               palette=self.style.doc["phases"][snap["phase"]],
                               icon_sha256=hashlib.sha256(art.read_bytes()).hexdigest() if art else None,
                               width=self.win.get_allocated_width(),height=self.win.get_allocated_height(),

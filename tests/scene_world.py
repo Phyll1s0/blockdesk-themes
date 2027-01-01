@@ -17,7 +17,7 @@ import layout_fixture
 
 BLOCK = ROOT/'examples/skinpack-v4/Blockwild-Wayfarer-v4.scenepack'
 ORBIT = ROOT/'examples/original-worlds/orbit/orbit-v4.scenepack'
-BASE = ROOT/'linux/demo/Blockwild-Wayfarer.scenepack'
+BASE = ROOT/'tests/fixtures/Blockwild-Wayfarer.scenepack'
 
 
 class MacWorld(unittest.TestCase):
@@ -78,6 +78,34 @@ class MacWorld(unittest.TestCase):
         self.assertNotIn('start',worldpack.recipe(original,self.tmp/'legacy'))
         self.assertFalse(engine.workspace_options(original)['recommended'])
 
+    def test_desktop_interface_is_portable_optional_and_inert(self):
+        design = dict(scene='transit',menu='broadcast',inventory='storage',rail='rack',
+                      wheel='segments',channel='07',
+                      entry=dict(effect='tuner',durationMs=1100,events=['switch','unlock']))
+        def change(m):
+            m['components'].setdefault('launcher',{'style':{'font':'system'}})
+            m['interface']=design
+        src=self.tmp/'station.scenepack'
+        self.edit_outer(BLOCK,src,change)
+        current=self.load(src,'stage')
+        self.assertEqual(worldpack.recipe(current,self.tmp/'stage')['interface'],design)
+        self.assertEqual(next(row for row in worldpack.support(current) if row['key']=='interface')['state'],'native')
+        older=self.load(BLOCK,'older')
+        self.assertNotIn('interface',worldpack.recipe(older,self.tmp/'older'))
+        self.assertNotEqual(worldpack.identity(current),worldpack.identity(older))
+        with zipfile.ZipFile(src) as z:manifest=archive.parse(z.read('manifest.json'))
+        for k,v in design.items():
+            if k!='channel':v4.inventory(dict(manifest,interface={k:v}),with_files=True)
+        bad=[[],None,{},dict(channel='07'),dict(scene='broadcast'),dict(rail='url'),
+             dict(command='open'),dict(scene='transit',channel='１２')]
+        for change in [dict(effect='login'),dict(events=['boot']),dict(events=[]),
+                       dict(events=['switch','switch']),dict(events=[[]]),dict(durationMs=True),
+                       dict(durationMs=499),dict(durationMs=1801),dict(path='/tmp/file')]:
+            bad.append(dict(entry=dict(design['entry'],**change)))
+        for value in bad:
+            with self.subTest(invalid=value), self.assertRaises(ValueError):
+                v4.inventory(dict(manifest,interface=value),with_files=True)
+
     def test_no_remote_setup_privileges_or_non_launcher_chart(self):
         original=json.loads(zipfile.ZipFile(BLOCK).read('manifest.json'))
         base=dict(mode='workspace',start='scene')
@@ -136,6 +164,7 @@ class MacWorld(unittest.TestCase):
         self.assertEqual(result['format'],archive.FMT2)
         with zipfile.ZipFile(colors) as output:
             self.assertNotIn('base.scenepack',output.namelist())
+            self.assertEqual({entry.create_system for entry in output.infolist()}, {3})
         self.assertEqual(set(self.load(colors,'colors')['components']),{'apps'})
 
     def test_full_copy_keeps_roles_and_assets(self):

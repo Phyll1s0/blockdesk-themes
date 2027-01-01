@@ -1,6 +1,6 @@
 # 景匣 · World Session（Linux 原生桌面实验）
 
-![原生 Qt 6.8.3 的四时相截图，非真实合成器截图](demo/Blockwild-Clock-Contact-Sheet.jpg)
+![原生 Qt 6.8.3 的四时相截图，非真实合成器截图](../tests/fixtures/Blockwild-Clock-Contact-Sheet.jpg)
 
 以前 Linux 只改现有桌面的一些配置；这条路线增加**独立、真正由 Wayland compositor 管理窗口的桌面会话原型**。不需要重新写 Linux 内核，也不劫持现有桌面。它有两种独立的使用方式：
 

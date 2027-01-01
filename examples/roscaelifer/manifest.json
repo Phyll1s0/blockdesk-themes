@@ -1,0 +1,37 @@
+{
+  "format": "scene.pack/4",
+  "id": "roscaelifer-line",
+  "name": "天之算枢 · 罗斯凯利法",
+  "version": "1.10.0",
+  "license": "local-only",
+  "base": "base.scenepack",
+  "setup": {"mode":"workspace","start":"scene"},
+  "phases": {"dawn":"05:30","day":"08:00","dusk":"17:00","night":"20:00"},
+  "interface": {
+    "scene":"transit", "menu":"broadcast", "inventory":"storage", "rail":"rack",
+    "wheel":"segments", "channel":"07",
+    "entry":{"effect":"tuner","durationMs":1150,"events":["switch","unlock"]}
+  },
+  "components": {
+    "desktop": {
+      "variants": {
+        "dawn":{"assets":{"background":"assets/dawn.png"}},
+        "dusk":{"assets":{"background":"assets/dusk.png"}},
+        "night":{"assets":{"background":"assets/night.png"}}
+      }
+    },
+    "launcher": {
+      "assets":{"icon":"assets/channel.png","map":"assets/line.png","overlay":"assets/print.png","thumbnail":"assets/departure.png"},
+      "style":{
+        "font":"system","layout":"grid","motion":"subtle","spacing":9,
+        "colors":{"background":"#191B1E","foreground":"#F9F9F9","accent":"#F4F710","indicator":"#52E5FF","border":"#FF6042"}
+      },
+      "variants": {
+        "dawn":{"assets":{"background":"assets/menu-dawn.png"}},
+        "day":{"assets":{"background":"assets/menu-day.png"}},
+        "dusk":{"assets":{"background":"assets/menu-dusk.png"}},
+        "night":{"assets":{"background":"assets/menu-night.png"}}
+      }
+    }
+  }
+}

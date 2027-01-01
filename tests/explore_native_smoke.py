@@ -12,7 +12,7 @@ from layout_native_smoke import wait_for, fingerprint, assert_png, ROOT, CLI, XD
 PACK=ROOT/"examples/original-worlds/garden/garden-v4.scenepack"
 def read(path):return json.loads(path.read_text())
 
-def run(shots,pack):
+def run(shots,pack,pixel=False):
     shots.mkdir(exist_ok=True,parents=True)
     with tempfile.TemporaryDirectory(prefix="scene-explore-native-") as tmp:
         outer=Path(tmp);root=outer/"world";home=outer/"home";home.mkdir()
@@ -62,8 +62,9 @@ def run(shots,pack):
             proc=subprocess.Popen([str(CLI),"import",str(pack),"--session",str(root),"--headless","--size","1280x720","--time","11:30"],env=env,stdout=stream,stderr=stream)
             try:
                 first=view("scene",phase="day");assert first["window_count"]==0 and first["hotspots"]>=1
+                if pixel:assert first["pixel_hotbar"] and first["scene_slots"]==9,first
                 pid=read(root/"session.json")["pid"];day_error=artwork(capture("garden-scene-day"),"day")
-                key("b");app=view("inventory");assert app["visible_count"]>=1 and app["last_launch"] is None
+                key("e" if pixel else "b");app=view("inventory");assert app["visible_count"]>=1 and app["last_launch"] is None
                 wait_for(evidence,lambda x: bool(x.get("tile_geometry")) and all(60<=r[3]<=110 for r in x["tile_geometry"]),"Album tiles stretched vertically")
                 capture("garden-album")
                 key("-k","Escape");view("scene")
@@ -94,8 +95,9 @@ def run(shots,pack):
                 key("-k","Escape");view("scene",phase="night");key("h");view("scene",hidden=True)
                 night_error=artwork(capture("garden-scene-night"),"night")
                 key("h");view("scene",hidden=False)
+                if pixel:assert evidence()["pixel_hotbar"] and evidence()["scene_slots"]==9
                 assert fingerprint(roots)==before,"Exploration modified outer XDG"
-                (shots/"explore-evidence.json").write_text(json.dumps(dict(tests="native keys, pinned app, actual Foot launch, no global plain shortcuts, auto return, map, menu, hide, phase, no host mutation",native=True,local_slot=chosen,phase="night",compositor_pid=pid,headless=True,visual_artwork_error={"day":day_error,"night":night_error},actual_wheel_geometry=True,actual_album_tile_geometry=True,immersive_fullscreen=True),indent=2))
+                (shots/"explore-evidence.json").write_text(json.dumps(dict(tests="native keys, pinned app, actual Foot launch, no global plain shortcuts, auto return, map, menu, hide, phase, no host mutation",native=True,local_slot=chosen,phase="night",compositor_pid=pid,headless=True,visual_artwork_error={"day":day_error,"night":night_error},actual_wheel_geometry=True,actual_album_tile_geometry=True,immersive_fullscreen=True,pixel_hotbar=pixel),indent=2))
             except BaseException:
                 stream.flush();print(log.read_text());print("shell log:",(root/"hotbar.log").read_text() if (root/"hotbar.log").exists() else "missing")
                 raise
@@ -108,4 +110,4 @@ def run(shots,pack):
         assert fingerprint(roots)==before
 
 if __name__=="__main__":
-    p=argparse.ArgumentParser();p.add_argument("--shots",type=Path,required=True);p.add_argument("--pack",type=Path,required=True);a=p.parse_args();run(a.shots,a.pack)
+    p=argparse.ArgumentParser();p.add_argument("--shots",type=Path,required=True);p.add_argument("--pack",type=Path,required=True);p.add_argument("--pixel",action="store_true");a=p.parse_args();run(a.shots,a.pack,a.pixel)

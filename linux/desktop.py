@@ -11,7 +11,7 @@ import engine
 
 KEYS = ("picture-uri", "picture-uri-dark", "picture-options")
 SCHEMA = "org.gnome.desktop.background"
-ORBIT = Path(__file__).resolve().parents[1] / "Orbit.png"
+ORBIT = Path(__file__).resolve().parents[1] / "macos/Resources/Orbit.png"
 JOURNAL = "wallpaper.json"
 
 

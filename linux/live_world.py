@@ -282,14 +282,15 @@ class Garden:
             import copy
             world_scene.atomic_json(self.path/"play-evidence.json",data);self.last=copy.deepcopy(data)
     def tick(self):
-        def visible_apps(node):
-            if node.get("type")=="workspace" and not node.get("visible",True):return False
+        def visible_apps(node,visible):
+            if node.get("type")=="workspace" and node.get("name") not in visible:return False
             if node.get("app_id") and node.get("visible",True):return True
-            return any(visible_apps(x) for x in node.get("nodes",[])+node.get("floating_nodes",[]))
+            return any(visible_apps(x,visible) for x in node.get("nodes",[])+node.get("floating_nodes",[]))
         try:
             # A conservative pause: when any ordinary visible client exists,
             # stop periodic redraw; wall time still advances idle growth.
-            paused=visible_apps(session.ipc(self.data["socket"],kind="get_tree"))
+            visible={w["name"] for w in session.ipc(self.data["socket"],kind="get_workspaces") if w.get("visible")}
+            paused=visible_apps(session.ipc(self.data["socket"],kind="get_tree"),visible)
         except (OSError,ValueError,RuntimeError):paused=True
         changed=paused!=self.paused;self.paused=paused
         if not paused or changed:self.area.queue_draw()

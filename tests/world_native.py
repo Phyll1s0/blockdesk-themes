@@ -111,8 +111,8 @@ if __name__=='__main__':
     domain='studio.test.scenepack.worlds.'+uuid.uuid4().hex
     with tempfile.TemporaryDirectory() as tmp:
         try:
-            assert len(sys.argv) in (2,4)
-            pair=[Path(s).resolve(strict=True) for s in sys.argv[2:]] if len(sys.argv)==4 else None
+            assert len(sys.argv) in (2,4,5)
+            pair=[Path(s).resolve(strict=True) for s in sys.argv[2:]] if len(sys.argv)>=4 else None
             exercise(app,Path(tmp).resolve(),app/'Contents/Resources/Engine',domain,pair)
         finally:
             subprocess.run(['/usr/bin/defaults','delete',domain],capture_output=True)

@@ -28,6 +28,12 @@ def fingerprint(m):return hashlib.sha256(dump(m)).hexdigest()
 # Only the local user can choose this scope. A portable preset cannot
 # change login items, grant permissions, or specify application targets.
 WORKSPACE=frozenset(('desktop','bars','finder','terminal','apps'))
+# This is a local, reviewed selection, never read from a portable manifest.
+PACK_SCOPE=WORKSPACE | {'lock','entry'}
+
+def pack_selection(keys,native):
+    return 'desktop' in keys and set(keys)<=PACK_SCOPE and native==('lock' in keys)
+
 RESTORABLE=frozenset(('finder','terminal','apps'))
 
 def workspace_options(m):
@@ -218,7 +224,7 @@ def history():
     return items
 def undo_conflict(note):
     return str(note).startswith(('已跳过访达','保留已编辑'))
-def reverse(directory,record,*,blocked=None,check=None):
+def reverse(directory,record,*,blocked=None,check=None,retiring_desktop=False):
     errors=[];notes=[]
     for step in reversed(record['steps']):
         if step.get('undone') or step.get('changed') is False:continue
@@ -234,7 +240,8 @@ def reverse(directory,record,*,blocked=None,check=None):
                 if step.get('adapter')=='aerial':adapter=aerial
                 elif step.get('adapter')=='saver':adapter=saver
                 elif adapter is saver:adapter=lock
-            note=adapter.undo(step.get('receipt',{}),directory/k)
+            extra={'retiring':True} if retiring_desktop and adapter is desktop else {}
+            note=adapter.undo(step.get('receipt',{}),directory/k,**extra)
             # Keep journals (including the Terminal background) for a user-edited
             # item. Do not replay an older undo over a newer conflict.
             if blocked is not None and undo_conflict(note):
@@ -259,7 +266,10 @@ def undo(token):
         restored=[key for step in r['steps'] if step['key']=='apps'
                   for key in step.get('receipt',{}).get('changes',{})]
         return dict(message=' '.join(notes) or '无需撤销',transaction=token,restoredTargets=restored)
-def apply(m,root,keys,expected=None,*,scope=None,expected_desktop=None,native=False,remember=None,replace=False,snapshot=None,targets=None,look="dark",quick=False,workspace=False,follow=False,allow_restore=True):
+def apply(m,root,keys,expected=None,*,scope=None,expected_desktop=None,native=False,remember=None,replace=False,snapshot=None,targets=None,look="dark",quick=False,workspace=False,follow=False,allow_restore=True,as_pack=False):
+    if as_pack:
+        need(expected and remember and not (replace or quick or workspace or follow or scope)
+             and pack_selection(keys,native),'随包启用只接受预览中已核对的桌面、外观和当前账户的锁屏或进入片段。')
     if workspace:
         need(not (native or replace or quick or scope) and 'desktop' in keys and set(keys)<=WORKSPACE,
              '联动换装只支持桌面、上下栏、访达、终端和应用配色。')
@@ -331,7 +341,7 @@ def apply(m,root,keys,expected=None,*,scope=None,expected_desktop=None,native=Fa
             try:
                 # A file list never becomes a standing authorization.
                 if not issues and set(keys)-{'items'} and not (quick and library.card(key)['selected']):
-                    library.remember(key,[k for k in keys if k!='items'],replace,native,targets,look,workspace=workspace)
+                    library.remember(key,[k for k in keys if k!='items'],replace,native,targets,look,workspace=workspace,as_pack=as_pack)
                 result['saved']=key
             except Exception as e:
                 issues.append('选择未记住，请重新预览。'+str(e))
@@ -342,6 +352,8 @@ def apply(m,root,keys,expected=None,*,scope=None,expected_desktop=None,native=Fa
                 result.update(chromeKey=Path(folders[0]).name,name=worldpack.public(m)['name'])
         if targets:
             result['targets']=targets
+        if as_pack:
+            result.update(asPack=True,worldID=worldpack.identity(m))
         if replace or remember or workspace:
             result['complete']=not issues
             result['problems']=issues
@@ -349,7 +361,12 @@ def apply(m,root,keys,expected=None,*,scope=None,expected_desktop=None,native=Fa
             if result.get('cleared'):
                 result['message']+='已还原'+'、'.join(result['cleared'])+'。'
             if workspace:
-                result['message']+='锁屏、屏保、登录项和开门动画保持原样。'
+                result['message']+='锁屏、屏保、登录项和个人视频保持原样。'
+                if 'desktop' in keys:
+                    events=worldpack.public(m).get('interface',{}).get('entry',{}).get('events',[])
+                    when='和'.join(label for name,label in [('switch','切入主题时'),('unlock','解锁后')] if name in events)
+                    if when:
+                        result['message']+='本主题在'+when+'使用电视开机效果。'
             transition=next((r for r in rows if r['key']=='entry'),{})
             if transition.get('needsDesktop') and 'desktop' not in keys:
                 result['message']+='解锁动画将在景匣桌面运行时播放。'

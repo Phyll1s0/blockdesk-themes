@@ -20,7 +20,7 @@ RECIPE = 'World.json'
 # into either of the two public manifests or handed to archive.build().
 WORLD = '_world'
 DRAW = {
-    'desktop': {'background'}, 'launcher': {'icon', 'frame', 'background', 'map'},
+    'desktop': {'background'}, 'launcher': {'icon', 'frame', 'background', 'map', 'overlay', 'thumbnail'},
     'dock': {'frame', 'background'}, 'app-icons': {'frame'}, 'panel': {'icon'}
 }
 DETAILS = {
@@ -121,6 +121,17 @@ def support(m):
         report.append(dict(key=key, state=state, required=required,
                            blocked=required and not exact, detail=DETAILS[key] if has_desktop or key not in DRAW
                            else '没有桌面底包，保留原设置。'))
+    if 'interface' in world:
+        design=world['interface']
+        labels={'scene':'站台桌面','menu':'频道菜单','inventory':'应用仓库','rail':'快捷侧栏','wheel':'分区轮盘'}
+        parts=[v for k,v in labels.items() if k in design]
+        if 'entry' in design:
+            events=design['entry']['events']
+            timing='和'.join(name for key,name in [('switch','换入时'),('unlock','解锁后')] if key in events)
+            parts.append(timing+'的电视开机效果')
+        note='锁屏和进入视频以预览里勾选的项目为准。' if {'lock','entry'} & set(m['components']) else '系统锁屏和原有解锁视频保留。'
+        report.append(dict(key='interface', state='native' if 'desktop' in m['components'] else 'preserved',
+                           required=False,blocked=False,detail='、'.join(parts)+'。'+note))
     if 'ui' in world:
         # A live window preview can exercise the portable controls. It cannot
         # promise a persistent edge or native Linux workspace switching.
@@ -163,6 +174,8 @@ def recipe(m, root):
               for key in sorted(assets)}
     result = dict(format='scene.world/1', name=world['name'], phases=phases, images=images,
                   desktopID=m['files'][FILES['desktop']]['sha256'], id=identity(m))
+    if 'interface' in world:
+        result['interface'] = world['interface']
     if 'setup' in world:
         result['start'] = world['setup']['start']
     if 'apps' in m['components']:
@@ -194,7 +207,9 @@ def preview(m, root, out, expected=None):
     from adapters import bars
     need('desktop' in m['components'], '这个包没有桌面，可在景匣里查看其他组件。')
     need(not expected or engine.fingerprint(m) == expected, '主题内容已变，请重新打开。')
-    need(out.is_dir() and not out.is_symlink() and not any(out.iterdir()), '请指定空的预览目录。')
+    if not out.exists() and not out.is_symlink():
+        out.mkdir(mode=0o700)
+    need(out.is_dir() and not out.is_symlink() and not any(out.iterdir()), '请指定新的或空的预览目录，不能使用链接。')
     views = ['desktop'] + (['bars'] if 'bars' in m['components'] else [])
     target = out / 'verified.blockskin'
     with (root / FILES['desktop']).open('rb') as src, target.open('xb') as f:

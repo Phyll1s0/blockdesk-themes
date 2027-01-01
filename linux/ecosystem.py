@@ -161,9 +161,12 @@ def plan(package,raw,manifest,source_digest,phase,apps=(),targets=None,descripto
         report["schedule"]=skinpack_v4.phase_schedule(advanced)
         if advanced.get("setup"):
             report["setup"]=advanced["setup"]
+        if advanced.get("interface"):
+            report["interface"]=advanced["interface"]
+            report["components"].append(dict(component="v4:interface",source="pack",status="partial-native-session",detail="Validated shared interface; native Linux uses its own accessible controls. Mac channel/transit/broadcast/storage/segments and unlock tuner effects are preserved, not activated."))
         if "play" in advanced:
             report["play"]=advanced["play"]
-            report["components"].append(dict(component="v6:play",source="pack",required=advanced["play"]["required"],status="consent-required",detail="Trusted native background game; explicit --play required, no imported code."))
+            report["components"].append(dict(component="v6:play",source="pack",required=advanced["play"]["required"],status="consent-required",detail="Trusted native background game; explicit --play required, no imported code. On the legacy shell the native album and garden run together; v5 retains its own authored layout."))
         if "ui" in advanced:
             import layout_schema
             ui=advanced["ui"]
@@ -334,7 +337,7 @@ def prepare_into(path,package,raw,manifest,original_digest,phase,full_export=Tru
     import skinpack_v4 as v4
     base_skin=archive.skin(raw/archive.FILES["desktop"])
     import io
-    day=base64.b64decode(base_skin["png"],validate=True) if "png" in base_skin else (Path(__file__).resolve().parents[1]/"Orbit.png").read_bytes()
+    day=base64.b64decode(base_skin["png"],validate=True) if "png" in base_skin else (Path(__file__).resolve().parents[1]/"macos/Resources/Orbit.png").read_bytes()
     source_material={"light":day,"dark":base64.b64decode(base_skin["nightPng"],validate=True) if "nightPng" in base_skin else day}
     source_sizes={}
     for name in ("light","dark"):
@@ -357,7 +360,7 @@ def prepare_into(path,package,raw,manifest,original_digest,phase,full_export=Tru
                 require(out.stat().st_size==record["bytes"] and archive.digest(out)==record["sha256"],
                         "Explorer launcher asset digest mismatch.")
         phase_data[phase_name]=dict(hotspots=rows,launcher=launcher)
-    world_scene.atomic_json(path/"assets"/"explore.json",dict(format="scene.explorer/1",theme_id=report["package"]["id"],phases=phase_data))
+    world_scene.atomic_json(path/"assets"/"explore.json",dict(format="scene.explorer/1",theme_id=report["package"]["id"],interface=report.get("interface",{}),phases=phase_data))
     art=path/"assets"/"bar-art"; art.mkdir()
     import barart
     if "bars" in manifest["components"]:

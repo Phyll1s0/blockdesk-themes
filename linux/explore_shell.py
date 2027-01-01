@@ -49,6 +49,8 @@ def css(colors,part):
     t=world_visual.tokens(colors,part.get("style",{}))
     panel,surface,ink,accent,line,muted,signal,onaccent,radius,font=(t[k] for k in ("panel","surface","ink","accent","line","muted","signal","onaccent","radius","font"))
     ui_font="monospace" if font=="monospace" else "sans-serif"
+    pixel=part.get("style",{}).get("shape")=="pixel"
+    frame=ink if pixel else line
     return f"""
     window.scene-explorer {{ background:{panel}; color:{ink}; font-family:{ui_font}; font-size:13px; }}
     .scene-explorer box, .scene-explorer viewport, .scene-explorer grid, .scene-explorer scrolledwindow {{ background:transparent; }}
@@ -81,6 +83,8 @@ def css(colors,part):
     .scene-explorer .wheel-selected {{background:alpha({surface},.98); border:2px solid {accent};}}
     .scene-explorer .wheel-selected label {{color:{accent};}}
     .scene-explorer .wheel-center {{background:alpha({panel},.96); border:1px solid {line}; border-radius:{radius}px; padding:12px;}}
+    .scene-explorer .pixel-slot {{ background:{surface}; border:2px solid {frame}; border-radius:0; padding:4px 6px; min-width:37px; }}
+    .scene-explorer .pixel-slot:hover, .scene-explorer .pixel-slot:focus {{border-color:{accent};background:{panel};}}
     .scene-explorer .menu-item {{border-bottom:1px solid alpha({line},.55); border-radius:0; padding:11px 0;}}
     """
 
@@ -128,6 +132,7 @@ class Explorer:
     def __init__(self,path,data):
         self.path=path;self.data=data;self.doc=scene.read_document(path/"assets")
         self.spec=session.read_json(path/"assets/explore.json")
+        self.combined=(path/"combined-world.json").is_file();self.pixel=False
         self.phase=None;self.mode="scene";self.hidden=False;self.pending=False
         self.last_request=None;self.last_evidence=None;self.last_launch=None;self.return_workspace=None
         self.icon_size=42;self.tile_icons=[]
@@ -153,6 +158,7 @@ class Explorer:
         self.win.add(self.stack);self.art=Art();self.page_arts=[];self.hot_buttons=[];self.hud_widgets=[]
         self.build_scene();self.build_inventory();self.build_wheel();self.build_map();self.build_menu()
         self.win.show_all();self.stack.set_visible_child_name("scene")
+        if self.combined:self.win.hide()
         self.tick();GLib.timeout_add(200,self.tick)
     def overlay(self,art):
         o=Gtk.Overlay();o.add(art);return o
@@ -190,7 +196,7 @@ class Explorer:
         root.add_overlay(title);self.hud_widgets.append(title)
         self.rail=self.panel("hud",6);self.rail.set_halign(Gtk.Align.END);self.rail.set_valign(Gtk.Align.CENTER);self.rail.set_margin_end(18)
         root.add_overlay(self.rail);self.hud_widgets.append(self.rail);self.refresh_rail()
-        hint=self.panel("hud",3,False);hint.set_halign(Gtk.Align.CENTER);hint.set_valign(Gtk.Align.END);hint.set_margin_bottom(18)
+        hint=self.hint=self.panel("hud",3,False);hint.set_halign(Gtk.Align.CENTER);hint.set_valign(Gtk.Align.END);hint.set_margin_bottom(18)
         for text,view in (("B  Apps","inventory"),("Tab  Wheel","wheel"),("M  Map","map"),("Esc  Menu","menu")):
             hint.pack_start(button(text,lambda view=view:self.show(view)),False,False,0)
         hint.pack_start(button("H  Hide",self.toggle_hud),False,False,0)
@@ -198,15 +204,32 @@ class Explorer:
         self.stack.add_named(root,"scene")
     def refresh_rail(self):
         for old in self.rail.get_children():self.rail.remove(old)
-        for index in range(4):
+        for index in range(8 if self.pixel else 4):
             key=self.slots[index];app=self.apps.get(key)
-            b=button("",lambda i=index:self.activate_slot(i),"")
+            b=button("",lambda i=index:self.activate_slot(i),"pixel-slot" if self.pixel else "")
+            b.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+            b.connect("button-press-event",lambda _,event,i=index:self.replace_slot(event,i))
             b.set_tooltip_text((app.get_display_name() if app else "Assign shortcut")+" · "+str(index+1))
             b.set_label(str(index+1));box=Gtk.Box(spacing=5)
             box.pack_start(label(str(index+1),"eyebrow"),False,False,0)
             box.pack_start(image_icon(app,32) if app else label("+","title"),False,False,0)
             b.remove(b.get_child());b.add(box);self.rail.pack_start(b,False,False,0)
+        if self.pixel:
+            apps=button("9  Apps",lambda:self.show("inventory"),"pixel-slot");self.rail.pack_start(apps,False,False,0)
         self.rail.show_all()
+        if self.hidden:self.rail.hide()
+    def replace_slot(self,event,index):
+        if event.button==3:self.assign(index);return True
+        return False
+    def rail_layout(self,pixel):
+        if self.pixel==pixel:return
+        self.pixel=pixel
+        self.rail.set_orientation(Gtk.Orientation.HORIZONTAL if pixel else Gtk.Orientation.VERTICAL)
+        self.rail.set_halign(Gtk.Align.CENTER if pixel else Gtk.Align.END)
+        self.rail.set_valign(Gtk.Align.END if pixel else Gtk.Align.CENTER)
+        self.rail.set_margin_end(0 if pixel else 18);self.rail.set_margin_bottom(18 if pixel else 0)
+        self.hint.set_margin_bottom(96 if pixel else 18)
+        self.refresh_rail()
     def place_hotspots(self):
         if not self.art.pix or not self.phase:return
         rows=self.spec["phases"][self.phase]["hotspots"]
@@ -474,6 +497,11 @@ class Explorer:
         self.hide_view();return True
     def show(self,mode,keep_pick=False,activate=True):
         if mode not in model.VIEWS:return
+        if self.combined and mode=="scene":
+            self.mode="scene";self.pick_slot=None;self.hide_view()
+            try:session.ipc(self.data["socket"],"workspace number 1")
+            except (RuntimeError,ValueError,OSError):pass
+            return
         if not keep_pick:self.pick_slot=None
         self.mode=mode;self.stack.set_visible_child_name(mode)
         if mode=="inventory":
@@ -503,7 +531,9 @@ class Explorer:
                 return True
             if key in ("Return","KP_Enter") and not isinstance(self.win.get_focus(),Gtk.Button):self.use_selected();return True
             return False
-        if key.lower()=="b":self.show("inventory");return True
+        if key.lower()=="b" or self.pixel and key.lower() in ("e","9"):self.show("inventory");return True
+        if self.pixel and self.mode=="scene" and key in tuple("12345678"):
+            self.activate_slot(int(key)-1);return True
         if key=="Tab":self.show("wheel" if self.mode!="wheel" else "scene");return True
         if key.lower()=="m":self.show("map");return True
         if key.lower()=="h" and self.mode=="scene":self.toggle_hud();return True
@@ -515,10 +545,19 @@ class Explorer:
         if key is not None and key not in self.apps:return
         try:
             ws=session.ipc(self.data["socket"],kind="get_workspaces");self.return_workspace=next((w["num"] for w in ws if w["focused"]),None)
+            self.launch_workspace=self.return_workspace
+            if self.combined and self.return_workspace==1:
+                self.launch_workspace=2
+                session.ipc(self.data["socket"],"workspace number 2")
+            self.before_launch={w["id"] for w in session.status(self.path,self.data)["windows"]}
             if key is None:session.open_terminal(self.path,self.data)
-            elif not self.apps[key].launch([],None):return
+            elif not self.apps[key].launch([],None):raise RuntimeError("Installed application launch was refused")
         except (GLib.Error,RuntimeError,ValueError,OSError,subprocess.SubprocessError) as exc:
-            print("Local app launch failed:",str(exc)[:200],file=sys.stderr,flush=True);return
+            print("Local app launch failed:",str(exc)[:200],file=sys.stderr,flush=True)
+            if self.combined and self.return_workspace==1:
+                try:session.ipc(self.data["socket"],"workspace number 1")
+                except (OSError,ValueError,RuntimeError):pass
+            return
         self.last_launch=key or "builtin-terminal";self.pending=True;self.launch_started=time.monotonic();self.observed_app=False
         self.win.hide()
     def update_phase(self,snap):
@@ -541,7 +580,7 @@ class Explorer:
         t=world_visual.tokens(self.doc["phases"][p],style)
         for art in (self.art,self.wheel_art,self.map_art,*self.page_arts):art.tokens=t;art.queue_draw()
         self.provider.load_from_data(css(self.doc["phases"][p],part.get("launcher",{})).encode())
-        self.phase=p;self.place_hotspots();self.refresh_map()
+        self.phase=p;self.rail_layout(model.pixel_hotbar(style,self.spec.get("interface")));self.place_hotspots();self.refresh_map()
     def tick(self):
         try:
             snap=session.read_json(self.path/"phase.json")
@@ -561,14 +600,25 @@ class Explorer:
             if self.mode=="map":self.place_map()
             if self.mode=="scene":self.place_hotspots()
             if self.pending:
-                self.observed_app=self.observed_app or bool(windows)
+                if not self.combined:self.observed_app=self.observed_app or bool(windows)
                 current=next((w["num"] for w in status["workspaces"] if w["focused"]),None)
-                if not windows and (self.observed_app or time.monotonic()-self.launch_started>6):
+                if self.combined:
+                    # Track only windows newly mapped on the workspace opened
+                    # by this launch. A deliberate workspace change cancels
+                    # automatic return, even if the app later closes elsewhere.
+                    launched=[w for w in windows if w["workspace"]==self.launch_workspace and w["id"] not in self.before_launch]
+                    self.observed_app=self.observed_app or bool(launched)
+                    if current!=self.launch_workspace:self.pending=False
+                    elif not launched and (self.observed_app or time.monotonic()-self.launch_started>6):
+                        self.pending=False
+                        if self.return_workspace==1 and not any(w["workspace"]==current for w in windows):self.show("scene")
+                elif not windows and (self.observed_app or time.monotonic()-self.launch_started>6):
                     self.pending=False
                     if current==self.return_workspace and not self.win.get_visible():self.show("scene")
             def geometry(w):
                 a=w.get_allocation();return [a.x,a.y,a.width,a.height]
             record=dict(mapped=self.win.get_mapped(),mode=self.mode,phase=self.phase,hidden=self.hidden,
+                        combined=self.combined,pixel_hotbar=self.pixel,scene_slots=len(self.rail.get_children()),
                         selected=self.selected_id,slot_selection=self.wheel_index,slots=self.slots,
                         pick_slot=self.pick_slot,visible_count=len(self.visible_apps),last_launch=self.last_launch,
                         wheel_slots=[geometry(b) for b in self.wheel_buttons] if self.mode=="wheel" else [],

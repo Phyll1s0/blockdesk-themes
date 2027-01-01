@@ -40,10 +40,11 @@ struct WorkspacePreset:Decodable {
     let look,start:String?
     var restoring:[String]?=nil
 }
-enum ImportScope {case selected,workspace,whole}
+enum ImportScope {case selected,workspace,whole,asPack}
 struct Plan:Decodable{
     var preset:WorkspacePreset?=nil
     var presetIssue:String?=nil
+    var worldID:String?=nil
     let name,version,id,digest,author,license:String
     let rows:[Item]
     let format:String?
@@ -54,18 +55,54 @@ struct Recent:Decodable,Identifiable{let id,name,state:String;let keys:[String];
 struct ResultInfo:Decodable{
     let message,error,chromeKey,name:String?
     let targets,restoredTargets,cleared:[String]?
+    var changed:[String]?=nil
+    var googleWarning:String?=nil
     let folders,preserved:[String]?
     let items:[Recent]?
     let admin,complete,chrome:Bool?
     var workspace:Bool?=nil
+    var asPack:Bool?=nil
+    var worldID:String?=nil
     let checks:[OffStep]?
     let problems:[String]?
+    var pending,backups:Int?
+    var planned,removed,restored:[String]?
+    var aerial,saver:Bool?
+    var removalIncludesApp:Bool{(planned ?? []).contains("/Applications/景匣.app")}
+    var removedApp:Bool{(removed ?? []).contains("/Applications/景匣.app")}
+    func removalReview(themesOnly:Bool)->String{
+        if complete != true {return removalIssues}
+        var lines=[String]()
+        if let count=pending,count>0{lines.append("还原 \(count) 批主题改动。手动改过的内容会保留。")}
+        if !themesOnly && removalIncludesApp {
+            lines.append("退出桌面，恢复系统 Dock，关闭景匣登录项。")
+            let files=Set(planned ?? [])
+            let names=[("景匣.app","景匣"),("scenepack","命令行"),("scene-pack","创作 Skill")]
+                .filter{pair in files.contains{URL(fileURLWithPath:$0).lastPathComponent==pair.0}}.map{$0.1}
+            lines.append("把"+(names+["本机设置"]).joined(separator:"、")+"移到废纸篓。")
+        }else if themesOnly{lines.append("保留景匣和工具。")}
+        if aerial==true{lines.append("还原景匣接管的系统墙纸和锁屏。")}
+        if admin==true{lines.append("更改共享航拍时系统会要求管理员验证。")}
+        if chrome==true{lines.append("如果 Chrome 已加载景匣扩展，请在浏览器里移除。")}
+        if !(preserved ?? []).isEmpty{lines.append("另有 \(preserved?.count ?? 0) 项会保留。")}
+        lines.append("\n保留「我的主题」、原始主题包和录屏。")
+        return lines.joined(separator:"\n")
+    }
+    var removalIssues:String{
+        let issues=(problems ?? []).prefix(3).map{row -> String in
+            let words=row.split(separator:" ",maxSplits:1)
+            return words.count==2 && words[0].first?.isNumber==true ? String(words[1]):row
+        }
+        if issues.isEmpty{return message ?? error ?? "请检查安装记录。"}
+        return issues.joined(separator:"\n")+"\n\n恢复记录还在，可以从这里重试。"
+    }
 }
 struct Failure:LocalizedError{let reason:String;init(_ s:String){reason=s};var errorDescription:String?{reason}}
 func run(_ args:[String]) throws -> Data{
     let task=Process(),out=Pipe()
     task.executableURL=URL(fileURLWithPath:"/usr/bin/python3")
     task.arguments=["-I","-B",engine.path]+args
+    task.environment=ProcessInfo.processInfo.environment.merging(["SCENEPACK_MANAGER_CONNECT":"1"]){_,flag in flag}
     task.standardOutput=out;task.standardError=FileHandle.nullDevice
     try task.run()
     let raw=out.fileHandleForReading.readDataToEndOfFile()
@@ -113,6 +150,7 @@ func fresh() throws ->URL{
     @Published var history:[Recent]=[]
     @Published var themes:[ThemeCard]=[]
     @Published var mode:ImportScope = .selected
+    @Published var choices:PackChoices?
     static let linkable:Set<String>=["desktop","bars","finder","terminal","apps"]
     var replace:Bool{
         get { mode == .whole }
@@ -312,7 +350,7 @@ func fresh() throws ->URL{
         load(pack,initial:initial,showStyle:initial=="apps")
     }
     func uninstall(themesOnly:Bool=false){
-        guard busy.isEmpty,assistant==nil,editor==nil,NSApp.mainWindow?.attachedSheet==nil else{return}
+        guard available,worldWindow?.writing != true else{return}
         let flags=themesOnly ? ["--themes-only"]:[]
         busy="正在核对安装记录"
         Task{
@@ -323,8 +361,15 @@ func fresh() throws ->URL{
                 busy=""
                 let alert=NSAlert()
                 alert.alertStyle = .warning
-                alert.messageText=themesOnly ? "还原并清理导入记录？":"还原主题并卸载景匣？"
-                alert.informativeText=report.message ?? ""
+                alert.messageText=themesOnly ? "还原并清理导入记录？":"卸载景匣，保留主题包？"
+                alert.informativeText=report.removalReview(themesOnly:themesOnly)
+                if !themesOnly && report.complete==true && !report.removalIncludesApp{
+                    alert.messageText="未找到已登记的景匣安装"
+                    alert.informativeText="请从安装到「应用程序」的景匣卸载。没有改动你的文件。"
+                    alert.addButton(withTitle:"好")
+                    alert.runModal()
+                    return
+                }
                 guard report.complete==true else{
                     alert.messageText="有项目需要先处理"
                     alert.addButton(withTitle:"好")
@@ -332,7 +377,7 @@ func fresh() throws ->URL{
                     return
                 }
                 alert.addButton(withTitle:"取消")
-                let yes=alert.addButton(withTitle:themesOnly ? "还原主题":"还原并卸载")
+                let yes=alert.addButton(withTitle:themesOnly ? "还原主题":"卸载景匣")
                 yes.hasDestructiveAction=true
                 if alert.runModal() == .alertSecondButtonReturn {
                     execute(["uninstall","--yes"]+flags,admin:report.admin == true)
@@ -393,7 +438,10 @@ func fresh() throws ->URL{
                 if !keepSelection{
                     let last=card ?? stored
                     let saved = last?.selected.isEmpty == false
-                    let targets=p.rows.contains(where:{$0.key=="apps"}) ? (saved ? Set(last?.targets ?? []):Self.defaultTargets):[]
+                    mode = .selected;choices=nil
+                    let offerPack = !saved && initial==nil && !showStyle && p.worldID != nil && p.presetIssue==nil && p.permits(["desktop"]) && p.rows.contains{$0.key=="desktop" && ["ready","same"].contains($0.status)}
+                    let proposed=offerPack ? PackChoices.availableTargets(p,defaults:.standard,preferred:Self.defaultTargets):Self.defaultTargets
+                    let targets=p.rows.contains(where:{$0.key=="apps"}) ? (saved ? Set(last?.targets ?? []):proposed):[]
                     appChoices=targets.intersection(p.style?.targets.filter{$0.installed}.map{$0.key} ?? [])
                     let look=saved ? last?.look:UserDefaults.standard.string(forKey:"SceneAppLookV1")
                     appLook=look ?? (NSApp.effectiveAppearance.bestMatch(from:[.darkAqua,.aqua]) == .aqua ? "light":"dark")
@@ -414,12 +462,14 @@ func fresh() throws ->URL{
                     if last.native != LockGallery.supported && selected.contains("lock"){
                         selected.remove("lock");replace=false
                     }
+                    if last.asPack==true && selected.count==last.selected.count {choosePack(p,remembered:last)}
                     if selected.count != last.selected.count {note="有组件暂时不可用，已只勾选可用项。"}
                 }else{
                     selected=ready.subtracting(["lock","chrome","entry","items"])
                     if p.rows.contains(where:{$0.key=="desktop"}) && !selected.contains("desktop"){selected.remove("bars")}
                     replace=false
-                    if p.preset?.recommended==true {selectMode(.workspace)}
+                    if p.presetIssue==nil && mayChoosePack {choosePack(p)}
+                    else if p.preset?.recommended==true {selectMode(.workspace)}
                     if let detail=p.presetIssue{note="无法核对已接入的配色。"+detail}
                 }
                 if showStyle{stylePage = .apps}
@@ -453,7 +503,7 @@ func fresh() throws ->URL{
         guard let plan,!selected.isEmpty else{return "预览和收藏无需管理员密码。"}
         if linking{
             let count=selected.contains("apps") ? appChoices.count:0
-            return count>0 ? "联动 \(count) 项配色 · 不改锁屏、登录和开门":"不改锁屏、登录和开门"
+            return count>0 ? "联动 \(count) 项配色 · 不改锁屏、登录和个人视频":"不改锁屏、登录和个人视频"
         }
         let entry=plan.rows.first{$0.key=="entry" && selected.contains($0.key)}
         var details=[String]()
@@ -476,7 +526,7 @@ func fresh() throws ->URL{
         let elevated = !native && p.rows.contains{$0.key=="lock" && keys.contains("lock") && $0.status=="ready" && $0.userSaver != true}
         var text=accessNote+"\n\n本次启用"+p.rows.filter{keys.contains($0.key)}.map{$0.name}.joined(separator:"、")+"。"
         if linking {
-            text+="\n\n保留锁屏、屏保、登录项、开门片段和文件图标。"
+            text+="\n\n保留锁屏、屏保、登录项、个人视频和文件图标。"
             if !missing.isEmpty{text+="会收起旧主题的"+missing+"效果。"}
         }
         else if replacing && !missing.isEmpty{text+="\n\n同时停用旧主题的"+missing+"效果，保留文件。"}
@@ -509,8 +559,15 @@ func fresh() throws ->URL{
         // A preview can be committed in one click when all managed effects
         // follow and there are no new app targets or removals to confirm.
         let sameScope=followsManaged
-        guard sameScope || confirm("应用「"+p.name+"」？",text,"应用") else{return}
+        if mode == .asPack {
+            guard asPack,choices?.world==p.worldID,!elevated,
+                  PackChoices.canApply(p,keys:selected,ready:ready,targets:appChoices) else{
+                error="选择已变化，请重新预览后启用。";return
+            }
+        }
+        guard asPack || sameScope || confirm("应用「"+p.name+"」？",text,"应用") else{return}
         var args=["apply",file.path,"--expect",p.digest,"--remember"]
+        if asPack{args.append("--as-pack")}
         if native{args.append("--native-lock")}
         if keys.contains("bars"),let layer=p.rows.first(where:{$0.key=="bars"}){
             guard let target=keys.contains("desktop") ? layer.barTarget:layer.activeDesktop else{
@@ -523,7 +580,7 @@ func fresh() throws ->URL{
         if linking{args.append("--workspace")}
         if sameScope{args.append("--follow-managed")}
         if keys.contains("apps"){args+=["--look",appLook,"--targets"]+appChoices.sorted()}
-        execute(args+["--only"]+keys,admin:elevated)
+        execute(args+["--only"]+keys,admin:elevated,options:asPack ? choices:nil)
     }
     func undo(){
         guard let latest=history.first else{return}
@@ -534,7 +591,7 @@ func fresh() throws ->URL{
         guard confirm("撤销最近一次「"+latest.name+"」导入？",text,"撤销") else{return}
         execute(["undo",latest.id],admin:admin)
     }
-    func execute(_ args:[String],admin:Bool){
+    func execute(_ args:[String],admin:Bool,options:PackChoices?=nil){
         guard busy.isEmpty else{return}
         let removing=args.first=="uninstall"
         let stopping=args.first=="off"
@@ -571,7 +628,11 @@ func fresh() throws ->URL{
                 let status=try JSONDecoder().decode(ResultInfo.self,from:raw)
                 if let e=status.error{throw Failure(e)}
                 note=status.message ?? "已完成"
-                let connectionProblem=await connect(status,action:args.first ?? "",applying:applying,stopping:stopping)
+                if let options{
+                    for warning in await finishPack(options,status){note+=" "+warning}
+                }
+                let confirmed=status.asPack==true && status.complete==true && status.worldID==options?.world ? options:nil
+                let connectionProblem=await connect(status,action:args.first ?? "",applying:applying,stopping:stopping,options:confirmed)
                 if let connectionProblem{note+=" "+connectionProblem}
                 if let id=status.chromeKey,let name=status.name {lastChrome=ChromeExport(id:id,name:name)}
                 if removing || args.first=="undo"{lastChrome=nil}
@@ -581,12 +642,24 @@ func fresh() throws ->URL{
                 if removing {
                     busy=""
                     let done=NSAlert()
-                    let quit=status.complete==true && !args.contains("--themes-only")
-                    done.messageText=status.complete==true ? (quit ? "卸载完成":"已还原主题"):"有项目需要检查"
-                    done.informativeText=note
+                    let whole = !args.contains("--themes-only")
+                    let quit=status.complete==true && whole && status.removedApp
+                    if quit && (status.preserved ?? []).isEmpty{
+                        busy="景匣已移到废纸篓，主题包已保留"
+                        try? await Task.sleep(nanoseconds:1_650_000_000)
+                        busy="";NSApp.terminate(nil);return
+                    }
+                    let pending=status.complete != true || (whole && !quit)
+                    done.messageText=pending ? "还有项目未还原":(quit ? "已卸载景匣，保留了以下项目":"已还原主题")
+                    done.informativeText=pending ? status.removalIssues:
+                        (quit ? (status.preserved ?? []).prefix(5).joined(separator:"\n"):note)
                     done.addButton(withTitle:quit ? "退出":"好")
-                    done.runModal()
+                    if pending && status.admin != true{done.addButton(withTitle:"重试未完成的项目")}
+                    if done.runModal() == .alertSecondButtonReturn{
+                        execute(args,admin:admin);return
+                    }
                     if quit{NSApp.terminate(nil);return}
+                    refresh();return
                 }
                 if stopping || applying || shelving {
                     clearCache();discardDraft();current=nil;plan=nil;selected=[]
@@ -714,6 +787,15 @@ struct Content:View{
         let n=m.plan?.rows.count ?? 0
         return n>=9 ? 29:(n>=8 ? 33:(n==7 ? 37:(n==6 ? 42:47)))
     }
+    private func packFootnote(_ plan:Plan)->String{
+        if let lock=plan.rows.first(where:{$0.key=="lock"}),!m.selected.contains("lock"){
+            return lock.nativeLock==true ? "未更换锁屏，可在「自己选组件」中查看。":"锁屏需单独设置，请在「自己选组件」中查看。"
+        }
+        if plan.rows.contains(where:{$0.key=="items" || $0.key=="chrome"}){
+            return "文件图标和独立 Chrome 组件请在「自己选组件」里设置。"
+        }
+        return "自动收藏这套主题，以后在首页点「切换」即可。"
+    }
     private func choice(_ row:Item)->some View{
         let flag=m.ready.contains(row.key)
         return HStack(spacing:12){
@@ -746,9 +828,25 @@ struct Content:View{
                 HStack(spacing:0){
                     Preview(m:m,plan:plan)
                     VStack(alignment:.leading,spacing:9){
+                        if m.asPack,let options=Binding($m.choices){
+                            HStack{
+                                Text("随包启用").font(.title2.bold())
+                                Spacer()
+                                Button("自己选组件"){m.mode = .selected}.buttonStyle(.plain).foregroundStyle(accent)
+                            }.padding(.bottom,4)
+                            ScrollView{PackPreview(m:m,plan:plan,options:options).frame(maxWidth:.infinity,alignment:.leading)}
+                            VStack(alignment:.leading,spacing:4){
+                                Text("只改上面列出的项目，缺少的影片保留原样。").foregroundStyle(accent)
+                                Text(!m.note.isEmpty ? m.note:packFootnote(plan)).foregroundStyle(.secondary)
+                            }.font(.system(size:12)).fixedSize(horizontal:false,vertical:true)
+                        }else{
                         HStack{
                             Text("选择组件").font(.title2.bold())
                             Spacer()
+                            if m.mayChoosePack {
+                                Button("随包启用"){m.choosePack(plan)}
+                                Divider().frame(height:13)
+                            }
                             Button(m.selected==m.ready ? "清空":"全选可用"){m.selected=m.selected==m.ready ? []:m.ready}
                                 .disabled(m.ready.isEmpty)
                             Divider().frame(height:13)
@@ -781,6 +879,7 @@ struct Content:View{
                         }.font(.system(size:12)).foregroundStyle(.secondary).lineLimit(2)
                             .fixedSize(horizontal:false,vertical:true).padding(.top,4)
                         Spacer(minLength:4)
+                        }
                         Divider().padding(.bottom,4)
                         HStack(spacing:13){
                             Button{if let f=m.current{m.load(f,keep:true,card:m.stored)}}label:{Image(systemName:"arrow.clockwise").font(.system(size:14))}.buttonStyle(.plain).help("重新检查")
@@ -793,7 +892,7 @@ struct Content:View{
                             }
                             Spacer()
                             Button{m.apply()}label:{
-                                Text(m.selected.isEmpty ? "请选择组件":m.linking ? "联动换装  ·  \(m.selected.count)":"应用所选  ·  \(m.selected.count)").font(.system(size:14,weight:.semibold)).frame(minWidth:133,minHeight:38)
+                                Text(m.selected.isEmpty ? "请选择组件":m.asPack ? "一键启用":m.linking ? "联动换装  ·  \(m.selected.count)":"应用所选  ·  \(m.selected.count)").font(.system(size:14,weight:.semibold)).frame(minWidth:133,minHeight:38)
                                 .foregroundStyle(m.selected.isEmpty ? Color.secondary:ink).background(m.selected.isEmpty ? .white.opacity(0.07):accent,in:RoundedRectangle(cornerRadius:11))
                             }.buttonStyle(.plain).disabled(m.selected.isEmpty || !plan.permits(m.selected))
                         }
@@ -851,6 +950,7 @@ struct Content:View{
         let main=NSMenu();let appMenu=NSMenu();let entry=NSMenuItem();entry.submenu=appMenu;main.addItem(entry)
         appMenu.addItem(withTitle:"打开主题包…",action:#selector(openFile),keyEquivalent:"o").target=self
         appMenu.addItem(withTitle:"应用图鉴",action:#selector(openWorld),keyEquivalent:"i").target=self
+        appMenu.addItem(withTitle:"预览星港总站",action:#selector(openStation),keyEquivalent:"").target=self
         appMenu.addItem(withTitle:"预览潮汐电台",action:#selector(openSample),keyEquivalent:"").target=self
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle:"恢复 Mac 原貌",action:#selector(deactivate),keyEquivalent:"").target=self
@@ -870,7 +970,10 @@ struct Content:View{
         window.center();window.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)
         m.refresh()
         DistributedNotificationCenter.default().addObserver(self,selector:#selector(showInventoryRequest(_:)),name:WorldWindow.request,object:nil)
-        if CommandLine.arguments.contains("--worlds"){
+        DistributedNotificationCenter.default().addObserver(self,selector:#selector(showRemovalReview(_:)),name:WorldWindow.removalReview,object:nil)
+        if CommandLine.arguments.dropFirst().elementsEqual(["--review-removal"]){
+            DispatchQueue.main.async{self.reviewRemoval()}
+        }else if CommandLine.arguments.contains("--worlds"){
             DispatchQueue.main.async{self.openWorld()}
         }
     }
@@ -880,7 +983,29 @@ struct Content:View{
             self.openWorld()
         }
     }
+    @objc private func showRemovalReview(_ note:Notification){
+        guard let id=note.object as? String,let pid=pid_t(id),pid>0 else{return}
+        DispatchQueue.main.async{ [weak self] in
+            let helper=Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/SceneDesktop.app").standardizedFileURL
+            guard let app=NSRunningApplication(processIdentifier:pid),!app.isTerminated,
+                  app.bundleIdentifier=="studio.blockdesk.workshop",app.bundleURL?.standardizedFileURL==helper else{return}
+            self?.reviewRemoval()
+        }
+    }
+    private func reviewRemoval(){
+        guard GateSession.current == .desktop else{return}
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps:true)
+        guard m.available,m.worldWindow?.writing != true else{NSSound.beep();return}
+        m.uninstall()
+    }
     @objc func openWorld(){m.showWorld(file:m.plan?.rows.contains(where:{$0.key=="desktop"})==true ? m.current:nil,expected:m.plan?.digest)}
+    @objc func openStation(){
+        guard let pack=Bundle.main.url(forResource:"Starport",withExtension:"scenepack",subdirectory:"Worlds") else{
+            m.error="内置主题缺失，请检查安装。";return
+        }
+        m.load(pack)
+    }
     @objc func openSample(){m.sample()}
     @objc func deactivate(){m.off()}
     @objc func resetThemes(){m.uninstall(themesOnly:true)}
@@ -899,6 +1024,16 @@ struct Content:View{
 }
 MainActor.assumeIsolated {
 let app=NSApplication.shared
+if CommandLine.arguments.count==3,CommandLine.arguments[1]=="--sync-codex"{
+    app.setActivationPolicy(.prohibited)
+    Task { @MainActor in
+        let reply=await LocalConnection.afterCommit(CommandLine.arguments[2])
+        if let data=try? JSONSerialization.data(withJSONObject:reply){FileHandle.standardOutput.write(data)}
+        exit(0)
+    }
+    app.run()
+    exit(1)
+}
 let delegate=AppDelegate()
 app.setActivationPolicy(.regular)
 app.delegate=delegate

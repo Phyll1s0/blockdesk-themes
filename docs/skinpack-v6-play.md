@@ -88,3 +88,7 @@ the new play module rather than silently substitute a different game.
 [Jadewater Valley](../examples/jadewater/README.md) is a complete illustrated
 authoring example, including four actual generated backgrounds and nine
 transparent growth-stage sprites.
+
+## 原生图鉴与互动背景共存
+
+统一 Linux 入口从 Mac 1.11 Workbench 合并后，普通 v6 包的显式 `--play` 让两种原生生境在一个私有 compositor 里协作：后台游戏仍直接用 Wayland background 层，前台 GTK 图鉴由可信底栏打开。点击 Apps、搜索实际已安装程序、明确打开到工作区 2 后，关闭应用或使用 Super+E 回到原有的工作区 1，不重启 compositor、不重建游戏状态。显式工作区切换会取消自动返回。若包另带 v5 声明布局，该布局依然优先。没有主题执行代码、没有主机系统修改。GUI 勾选互动选项和 CLI `--play` 是同一显式许可；跨次启动保存仍需要 `--play-save-dir` 指定私有目录。

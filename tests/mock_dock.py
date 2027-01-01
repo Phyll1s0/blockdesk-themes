@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Run with python3 check.py /path/to/DockSession.swift on macOS. No Dock or preference access.
+"""Run with python3 tests/mock_dock.py /path/to/DockSession.swift on macOS. No Dock or preference access.
 Replaces both storage adapters and all process control before compilation. Only the resulting
 file-backed simulator runs, with its lock and test files inside a disposable test directory.
 """
 from pathlib import Path
 import subprocess, sys, tempfile, time
 base=Path(__file__).resolve().parent
-source=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else base.parent/'DockSession.swift'
+source=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else base.parent/'macos/Dock/DockSession.swift'
 program=source.read_text()
 src=program.split('private enum DockStorage {')[0]
 src=src.replace('FileManager.default.temporaryDirectory','URL(fileURLWithPath:FileManager.default.currentDirectoryPath)')
@@ -114,7 +114,9 @@ print("PASS 21 value, manual change, profile, legacy and recovery cases")
 """
 for forbidden in ['kill(', 'CFPreferences','NSRunningApplication','FileManager.default.temporaryDirectory','/System/']:
     assert forbidden not in src
-with tempfile.TemporaryDirectory(dir=base) as temp:
+# Keep the simulated lock, generated executable and crash recovery files
+# outside the checkout (including iCloud-synced or read-only source trees).
+with tempfile.TemporaryDirectory(prefix='SceneDockTest-') as temp:
     d=Path(temp)
     (d/'main.swift').write_text(src)
     subprocess.run(['swiftc','-swift-version','5','main.swift','-o','simulator'],cwd=d,check=True)

@@ -65,10 +65,25 @@ int main(int argc, char **argv) {
             }
             BOOL dusk = [bundle URLForResource:@"dusk" withExtension:@"mp4"] != nil;
             BOOL night = [bundle URLForResource:@"night" withExtension:@"mp4"] != nil;
-            [view showHour:16];
-            verifyClip(video.player, dusk ? @"dusk.mp4" : @"day.mp4");
-            [view showHour:dusk ? 19 : 18];
-            verifyClip(video.player, night ? @"night.mp4" : @"day.mp4");
+            NSString *evening = dusk ? @"dusk.mp4" : @"day.mp4";
+            NSString *overnight = night ? @"night.mp4" : evening;
+            // Exercise the real clock selector without changing the Mac's time.
+            // An unchanged time slot should keep the current loop playing.
+            NSArray *slots = @[@15, @16, @17, @18, @19, @23, @0, @5, @6];
+            NSArray *expected = @[@"day.mp4", evening, evening,
+                                  (dusk ? evening : overnight), overnight, overnight,
+                                  (night ? overnight : @"day.mp4"),
+                                  (night ? overnight : @"day.mp4"), @"day.mp4"];
+            NSString *previous = @"day.mp4";
+            for (NSUInteger i = 0; i < slots.count; i++) {
+                AVPlayer *before = video.player;
+                [view showHour:[slots[i] integerValue]];
+                verifyClip(video.player, expected[i]);
+                if ([previous isEqualToString:expected[i]])
+                    check(video.player == before, "same phase must not restart playback");
+                previous = expected[i];
+            }
+            puts("PASS · clock boundaries, midnight, morning and continuous playback within a phase");
         } else {
             check(!video.player, "still image without a player");
         }

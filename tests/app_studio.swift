@@ -31,6 +31,11 @@ MainActor.assumeIsolated {
     app.finishLaunching()
     let model=Model()
     do{
+        let review=try JSONDecoder().decode(ResultInfo.self,from:Data(#"{"complete":true,"pending":25,"planned":["/Applications/景匣.app","/a/b/scene-pack","/other/target/wall-abc.png"],"chrome":true}"#.utf8))
+        let copy=review.removalReview(themesOnly:false)
+        precondition(review.removalIncludesApp && !review.removedApp && copy.contains("25 批") && copy.contains("创作 Skill") && !copy.contains("wall-abc") && copy.contains("保留"))
+        let failed=try JSONDecoder().decode(ResultInfo.self,from:Data(#"{"complete":false,"problems":["20261230-120000-0000000000 桌面已编辑"]}"#.utf8))
+        precondition(failed.removalIssues.contains("桌面已编辑") && !failed.removalIssues.contains("20261230"))
         let home=FileManager.default.homeDirectoryForCurrentUser
         let expected=URL(fileURLWithPath:CommandLine.arguments[2],isDirectory:true)
         guard realpathMatches(home.path,expected.path) else{
@@ -78,6 +83,14 @@ MainActor.assumeIsolated {
             try capture(BarEditor(m:model,plan:local,file:URL(fileURLWithPath:privateFile)),860,633,"local-editor")
         }
         try capture(Content(m:model),920,600,"home")
+        var liveStatus=DesktopStatus(running:true,enabled:true,state:"播放中",appVersion:MacRelease.installed,
+                                     appBuild:MacRelease.build,tuning:.init(),themeID:"",revision:"default")
+        precondition(MacVersionPanel(status:liveStatus).desktop=="桌面已运行同一版本")
+        try capture(MacVersionPanel(status:liveStatus).background(ink),285,208,"mac-version")
+        liveStatus.appBuild="old"
+        precondition(MacVersionPanel(status:liveStatus).desktop.contains("(old)"))
+        liveStatus.appBuild=nil
+        precondition(MacVersionPanel(status:liveStatus).desktop.contains("未知"))
         model.current=file;model.plan=plan;model.active="desktop";model.selected=["desktop","finder","terminal","bars"];model.replace=false
         precondition(plan.preset?.recommended==false && plan.preset?.targets.isEmpty==true)
         // A disposable host may not have a Finder session or an active
@@ -94,6 +107,33 @@ MainActor.assumeIsolated {
             }
             return try JSONDecoder().decode(Plan.self,from:JSONSerialization.data(withJSONObject:fixture))
         }
+        let testSuite="test.pack."+UUID().uuidString
+        let localPrefs=UserDefaults(suiteName:testSuite)!
+        defer{localPrefs.removePersistentDomain(forName:testSuite)}
+        let snap=fixture
+        fixture["worldID"]=String(repeating:"b",count:64)
+        fixture["rows"]=rows.filter{($0["key"] as? String) != "lock"}.map{ row in
+            var item=row;item["status"]="ready";return item
+        } + ["lock","entry","items","chrome"].map{ ["key":$0,"name":$0,"detail":"test","status":"ready","size":1,"nativeLock":$0=="lock"] as [String:Any] }
+        let full=try JSONDecoder().decode(Plan.self,from:JSONSerialization.data(withJSONObject:fixture))
+        fixture=snap
+        let ready=Set(full.rows.map(\.key))
+        let scope=PackChoices.selection(full,ready:ready)
+        precondition(["desktop","lock","entry"].allSatisfy(scope.contains))
+        precondition(scope.isDisjoint(with:["items","chrome"]))
+        precondition(!PackChoices.canApply(full,keys:scope.union(["items"]),ready:ready,targets:[]))
+        precondition(!PackChoices.canApply(full,keys:["desktop","apps"],ready:ready,targets:["invented"]))
+        var settings=PackChoices.local(full.worldID!,inventory:localPrefs,prefs:localPrefs)
+        precondition(settings.scene && settings.rail && !settings.autoStart && settings.setupArrival)
+        settings.rail=false;settings.saveScene(localPrefs)
+        precondition(localPrefs.bool(forKey:"Inventory.OpenScene."+full.worldID!))
+        precondition(!PackChoices.local(full.worldID!,inventory:localPrefs,prefs:localPrefs).rail)
+        precondition(localPrefs.object(forKey:InventoryArrival.key)==nil)
+        precondition(localPrefs.object(forKey:CodexAppearance.enabled)==nil)
+        model.plan=full;model.choosePack(full)
+        precondition(model.asPack && !model.linking && !model.replacing)
+        try capture(Content(m:model),920,600,"one-click")
+        model.selectMode(.selected);model.selected=["desktop"];model.choices=nil
         model.plan=try preview(true)
         model.selectMode(.workspace)
         precondition(!model.linking && model.mode == .selected && model.note.contains("不可用"))
