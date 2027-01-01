@@ -1,6 +1,6 @@
 # 07 频道的车站主题
 
-本分支更新了 Mac 版的界面。先看[实机观察和新布局](../../docs/channel-ui.md)，再用[独立试用窗口](../../demo/channel/#在-mac-上试操作)检查自己的主题。旧包继续使用同一份 `interface`，无需重打包。
+景匣 1.11.0 更新了 Mac 版的车站界面。先看[实机观察和新布局](../../docs/channel-ui.md)，再用[独立试用窗口](../../demo/channel/#在-mac-上试操作)检查自己的主题。旧包继续使用同一份 `interface`，无需重打包。
 
 [到主题馆试用罗斯凯利法](https://phyll1s0.github.io/scene-pack-themes/roscaelifer/) · [素材说明](https://github.com/Phyll1s0/scene-pack-themes/blob/main/NOTICE.md)
 

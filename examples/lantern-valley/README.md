@@ -2,7 +2,7 @@
 
 一张可以点的方块风景。点河边的灯换时段，点门打开菜单，点箱子打开访达，点日月看时钟，点河面打开浏览器。在试用窗口里，应用都会用示例代替。
 
-[下载主题包](https://raw.githubusercontent.com/Phyll1s0/scene-pack/feat/mac-scene-workbench/examples/lantern-valley/Lantern-Valley.scenepack) · [试用窗口](../../demo/channel/#在-mac-上试操作) · [从自己的图片开始](../../skills/scene-pack/references/first-world.md)
+[下载主题包](https://raw.githubusercontent.com/Phyll1s0/scene-pack/macos-v1.11.0/examples/lantern-valley/Lantern-Valley.scenepack) · [试用窗口](../../demo/channel/#在-mac-上试操作) · [从自己的图片开始](../../skills/scene-pack/references/first-world.md)
 
 ![麦灯谷](../../docs/creator/dusk-scene.webp)
 
@@ -25,7 +25,7 @@ open "$HOME/麦灯谷试用.app"
 
 **包含范围**　v4 底包有桌面、上下栏和日夜应用配色。外层加了四时段、菜单近景和地图。清晨 05:30，白天 08:00，黄昏 17:30，夜晚 20:00，均为本地时间。没有锁屏、解锁视频、文件图标或自动启动项。用「随包启用」时，已有锁屏和解锁影片会保留。
 
-**兼容范围**　这个分支把 `bottom` 布局、`pixel` 外形和 `pixel` 字体组合映射为物品栏。1.10.3 仍可读取同一个包，沿用通用图鉴。界面控件始终由 Mac 绘制。画面、纹理、图案和地图来自这里的源文件。应用图标由 Mac 就地提供。
+**兼容范围**　景匣 1.11.0 把 `bottom` 布局、`pixel` 外形和 `pixel` 字体组合映射为物品栏。1.10.3 仍可读取同一个包，沿用通用图鉴。界面控件始终由 Mac 绘制。画面、纹理、图案和地图来自这里的源文件。应用图标由 Mac 就地提供。
 
 ## 重新画一份
 

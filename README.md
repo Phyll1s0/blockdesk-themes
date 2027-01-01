@@ -6,14 +6,14 @@
 
 [![麦灯谷的黄昏，河岸、亮灯的小屋和底部快捷栏](docs/creator/dusk-scene.webp)](examples/lantern-valley/)
 
-**这里是 Mac 1.11.0 试用分支。** [麦灯谷主题包](https://raw.githubusercontent.com/Phyll1s0/scene-pack/feat/mac-scene-workbench/examples/lantern-valley/Lantern-Valley.scenepack)约 12.4 MB，含清晨、白天、黄昏和夜晚。正式版 1.10.3 可以读这个包，用原来的网格显示应用。想看图中的物品栏、新菜单和右侧常用栏，先试下面的窗口。
+**[下载景匣 1.11.0 · Mac 版](https://github.com/Phyll1s0/scene-pack/releases/tag/macos-v1.11.0)**，再双击打开[麦灯谷主题包](https://raw.githubusercontent.com/Phyll1s0/scene-pack/macos-v1.11.0/examples/lantern-valley/Lantern-Valley.scenepack)。这套主题约 12.4 MB，有清晨、白天、黄昏和夜晚四幅场景。想先试试物品栏和右侧常用栏，可以在独立窗口里操作。
 
 ## 先在窗口里试
 
 准备一台装有 Xcode 命令行工具的 Mac，在终端运行下面四行。窗口里有麦灯谷、星港总站和方块原野，关闭就结束。它只用示例应用，不接管桌面、Dock 或锁屏。
 
 ```sh
-git clone --depth 1 --branch feat/mac-scene-workbench https://github.com/Phyll1s0/scene-pack.git scene-pack-trial
+git clone --depth 1 --branch main https://github.com/Phyll1s0/scene-pack.git scene-pack-trial
 cd scene-pack-trial
 bash demo/channel/try.sh "$HOME/景匣试用.app"
 open "$HOME/景匣试用.app"
@@ -37,11 +37,11 @@ open "$HOME/景匣试用.app"
 
 | 平台 | 现在可以下载什么 |
 | --- | --- |
-| **Mac** | [1.10.3 正式版 · Apple 芯片](https://github.com/Phyll1s0/scene-pack/releases/download/v1.10.3/ScenePack-Mac-arm64.zip) · [配套 Skill](https://github.com/Phyll1s0/scene-pack/releases/download/v1.10.3/scene-pack.zip) · [SHA-256 校验值](https://github.com/Phyll1s0/scene-pack/releases/download/v1.10.3/SHA256SUMS) · [版本说明](https://github.com/Phyll1s0/scene-pack/releases/tag/v1.10.3) |
+| **Mac** | [1.11.0 正式版 · Apple 芯片](https://github.com/Phyll1s0/scene-pack/releases/download/macos-v1.11.0/ScenePack-macOS-1.11.0-arm64.zip) · [配套 Skill](https://github.com/Phyll1s0/scene-pack/releases/download/macos-v1.11.0/ScenePack-Skill-macOS-1.11.0.zip) · [SHA-256 校验值](https://github.com/Phyll1s0/scene-pack/releases/download/macos-v1.11.0/SHA256SUMS-macOS-1.11.0.txt) · [版本说明](https://github.com/Phyll1s0/scene-pack/releases/tag/macos-v1.11.0) |
 | **Linux** | [实验分支和使用说明](https://github.com/Phyll1s0/scene-pack/tree/linux-unified-world) |
 | **Windows** | 暂无公开安装包 |
 
-**Mac 1.11.0 试用版**可以在景匣首页右下角点版本号，核对应用和正在运行的桌面是否同版。点「检查 Mac 更新」才会连接 GitHub，按芯片架构查找 Mac 正式版。检查不会安装软件，也不会切换主题。
+在景匣 1.11.0 首页右下角点版本号，能核对应用和正在运行的桌面是否同版。点「检查 Mac 更新」才会连接 GitHub，按芯片类型查找正式版。检查不会安装软件，也不会切换主题。[下载旧版 1.10.3](https://github.com/Phyll1s0/scene-pack/releases/tag/v1.10.3)
 
 需要 macOS 14 或更新版本。景匣用 `/usr/bin/python3` 读取主题，要求 Python 3.9 或更新版本。如果还没有 Xcode 命令行工具，先运行 `xcode-select --install` 并等安装完成。
 
@@ -49,7 +49,7 @@ open "$HOME/景匣试用.app"
 
 ### 从源码安装和升级
 
-想用 **1.11.0 试用版**，就在前面下载的 `scene-pack-trial` 目录里运行 `bash install.sh`。想用 **主分支**，另开一个终端，运行下面的命令。
+已经下载了上面的 `scene-pack-trial` 源码，可以在该目录运行 `bash install.sh`。首次从源码安装，运行下面的命令。
 
 ```sh
 git clone --depth 1 --branch main https://github.com/Phyll1s0/scene-pack.git
@@ -97,7 +97,7 @@ bash install.sh
 
 ### 从一个能点的样例开始
 
-在上面的试用分支目录运行。只想做主题时，不需要安装景匣。
+在前面下载的源码目录里运行下面的命令。只想做主题时，无需安装景匣。
 
 ```sh
 tool=skills/scene-pack/scripts/scene.py
