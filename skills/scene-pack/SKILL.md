@@ -11,6 +11,8 @@ description: "用景匣 ScenePack 在 Mac 上制作、检查或预览 .scenepack
 
 从 Skill 目录运行 `python3 scripts/scene.py`。下文的命令用这份脚本，避免旧版命令行缺少功能。Python 需要 3.9 或以上。输出用新路径，保留原包。
 
+在 Windows 上，用 `python scripts/scene.py` 制作和检查静态主题包，参见[PowerShell 示例](references/guide.md#素材清单)。用色号或已有色板配色。主题库、访达和系统外观需要 Mac，`plan` 仅供查看包内组件和预览素材。
+
 - **从零做互动桌面**，先读[四时段样例和离线试用](references/first-world.md)。下面的样例能直接运行。根据需求替换画面、物件位置、配色和界面，检查是否混入样例图案。不要把未改的样例当成用户定制的成品。
 - **已有素材或只做几项**，按[素材清单](references/guide.md#素材清单)命名，直接 `make`。普通 `init` 只默认打包一份日夜色板，不需要它就移走 `palette.json`。单个图标、配色或视频也能成包。单独指定路径用[格式与命令](references/format.md)里的 `design` 或 `create`。
 - **改已有包**，先 `inspect` 看组件。追加图案、视频或单改一项优先用 `share 原包.scenepack 新包.scenepack --mode full` 加对应参数。要编辑 v4/v5 外层，用 `unpack` 和 `build`，保留底包和未知用途的素材。仅在需要增加配色时用 `upgrade`。

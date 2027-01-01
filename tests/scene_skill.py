@@ -22,12 +22,12 @@ class SkillTests(unittest.TestCase):
         if os.environ.get('SCENEPACK_TEST_SKILL'):
             self.roots.append(Path(os.environ['SCENEPACK_TEST_SKILL']).resolve())
 
-    def run_cli(self, skill, *args):
+    def run_cli(self, skill, *args, expected_status=0):
         cli = skill / 'scripts/scene.py'
-        env = dict(os.environ, HOME=str(self.home), CFFIXED_USER_HOME=str(self.home))
+        env = dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home), CFFIXED_USER_HOME=str(self.home))
         result = subprocess.run([sys.executable, '-I', '-B', cli, *args], env=env, cwd=self.home,
-                                timeout=90, capture_output=True, text=True, check=False)
-        self.assertEqual(result.returncode, 0, (result.stdout + result.stderr)[-300:])
+                                timeout=90, capture_output=True, encoding='utf-8', check=False)
+        self.assertEqual(result.returncode, expected_status, (result.stdout + result.stderr)[-300:])
         return json.loads(result.stdout)
 
     def rejected(self, skill, message, *args):
@@ -126,6 +126,24 @@ class SkillTests(unittest.TestCase):
             self.rejected(skill,'不能使用链接','make',folder,dest)
             self.assertFalse(dest.exists())
 
+    def test_launcher_preserves_spaces_and_exit_status(self):
+        for index, skill in enumerate(self.roots):
+            folder = self.home / f'海岸 来信 {index}'
+            self.run_cli(skill, 'init', folder)
+            self.assertTrue((folder / 'palette.json').is_file())
+            # A second init must report the engine's refusal to overwrite the folder.
+            self.assertIn('error', self.run_cli(skill, 'init', folder, expected_status=1))
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows command dispatch')
+    def test_windows_rejects_mac_integrations_before_reading_posix_state(self):
+        for skill in self.roots:
+            for args in [('connection', 'google'), ('google', '--prepare'), ('wallpaper', 'restore')]:
+                with self.subTest(command=args):
+                    error = self.run_cli(skill, *args, expected_status=1)['error']
+                    self.assertIn('Mac', error)
+                    self.assertNotIn('geteuid', error)
+        self.assertFalse((self.home / 'Library').exists())
+
     def test_bundled_references_and_prompt(self):
         for skill in self.roots:
             for file in [skill / 'SKILL.md', *sorted((skill / 'references').glob('*.md'))]:
@@ -160,7 +178,10 @@ class SkillTests(unittest.TestCase):
             with zipfile.ZipFile(colors) as archive:
                 self.assertEqual(set(archive.namelist()),{'manifest.json','apps/palette.json'})
                 self.assertNotIn(bytes(self.home),archive.read('manifest.json'))
-            self.assertEqual(self.run_cli(skill,'library','list')['themes'],[])
+            if os.name == 'nt':
+                self.assertIn('Mac', self.run_cli(skill, 'library', 'list', expected_status=1)['error'])
+            else:
+                self.assertEqual(self.run_cli(skill,'library','list')['themes'],[])
             self.assertFalse((self.home / 'Library/Application Support/Blockdesk Workshop').exists())
             equivalent.append(colors.read_bytes())
         self.assertEqual(equivalent[0],equivalent[-1])
@@ -185,8 +206,12 @@ class SkillTests(unittest.TestCase):
             slim=self.home/('only'+str(n)+'.scenepack')
             self.run_cli(skill,'share',dest,slim,'--mode','full','--no-items')
             self.assertEqual(list(self.run_cli(skill,'check',slim)['manifest']['components']),['bars'])
-            self.run_cli(skill,'library','add',slim)
-            self.assertTrue(self.run_cli(skill,'library','list')['themes'][0]['hasCover'])
+            if os.name == 'nt':
+                self.assertIn('Mac', self.run_cli(skill, 'library', 'add', slim, expected_status=1)['error'])
+                self.assertFalse((self.home / 'Library').exists())
+            else:
+                self.run_cli(skill,'library','add',slim)
+                self.assertTrue(self.run_cli(skill,'library','list')['themes'][0]['hasCover'])
             self.assertEqual(self.run_cli(skill,'history')['items'],[])
 
     def test_color_only_demo_is_reproducible(self):
