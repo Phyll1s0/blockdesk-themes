@@ -35,6 +35,8 @@ description: "为 Mac 景匣创作、导入、切换和恢复 .scenepack 主题�
 
 ## 制作和检查
 
+在 Windows 上，用 `python scripts/scene.py` 制作和检查静态主题包，参见[PowerShell 示例](references/guide.md#素材清单)。用色号或已有色板配色。主题库、访达和系统外观需要 Mac，`plan` 仅供查看包内组件和预览素材。
+
 从 Skill 所在目录运行以下命令。需要 Python 3.9 以上。装过命令行工具也可用 `~/.local/bin/scenepack` 代替 `python3 scripts/scene.py`。景匣 1.10.3 能打开 v1 至 v5，完整布局支持范围见 `references/worlds.md`。输出到新文件，保留原件。
 
 **从文件夹制作**时按[素材清单](references/guide.md)命名。已有素材就从 `make` 开始。新建目录可用 `init`，它提供一份会打包的色板和三份需改名才会生效的示例。无需应用配色时移走 `palette.json`。只放一张 `bar-home.png` 或 `icon-pdf.png` 就能单独做桌面按钮或 PDF 图标。按 `included` 和 `notes` 核对已打包和遗漏的素材。

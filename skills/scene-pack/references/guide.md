@@ -17,7 +17,18 @@
 
 ## 素材清单
 
-把要用的文件放在同一层。只读下表中的名称，没用到的文件不用建。Windows 或手机也能准备素材，打包和体验请用 Mac。
+把要用的文件放在同一层。只读下表中的名称，没用到的文件不用建。
+
+Windows 上可用 Python 3.9 或更高版本制作、检查和分享静态主题包。在源码根目录用 PowerShell 试一份配色包。
+
+```powershell
+$scene = '.\skills\scene-pack\scripts\scene.py'
+python $scene init '海岸 来信'
+python $scene make '海岸 来信' '海岸 来信.scenepack'
+python $scene check '海岸 来信.scenepack'
+```
+
+从图片取色、核对视频、保存到景匣主题库和应用桌面外观仍需 Mac。
 
 | 想做什么 | 文件夹里放什么 | 使用时会看到什么 |
 | --- | --- | --- |
