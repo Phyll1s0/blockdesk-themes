@@ -33,6 +33,38 @@ python3 -IB "$out/scene-pack/scripts/scene.py" check "$out/景匣.app/Contents/R
 
 只分发创作工具时，运行 `bash pack/build.sh --skill-only ./skill-out` 即可得到包含脚本、示例和预览源码的 `skill-out/scene-pack.zip`。构建和出图都使用新目录。仓库中的 Skill 入口还引用同一仓库的引擎，直接复制 `skills/scene-pack` 会漏文件。
 
+## 分平台打包
+
+一个 GitHub Release 对应一个平台。同一平台的应用、配套 Skill 和校验文件放在一起。三个平台各自决定版本号和发布时间。旧的 `v1.10.3` 及更早的下载地址继续有效。
+
+| 平台 | 标签格式 | 标题示例 |
+| --- | --- | --- |
+| Mac | `macos-vX.Y.Z` | 景匣 1.11.0 · macOS · Apple 芯片 |
+| Linux | `linux-vX.Y.Z` | 景匣 X.Y.Z · Linux |
+| Windows | `windows-vX.Y.Z` | 景匣 X.Y.Z · Windows |
+
+在前面的 Mac 构建完成后，运行下面三行。脚本从应用读取版本，从可执行文件识别 `arm64`、`x86_64` 或 `universal`。它在本地打包并核对解压后的签名、桌面组件架构、Skill 内的引擎和预览素材。已有同名目录时会停止。它不会创建 Git 标签或上传文件。
+
+```sh
+releases="$(mktemp -d)"
+mac="$(python3 -IB scripts/release_macos.py "$out" "$releases")" &&
+  (cd "$mac" && shasum -a 256 -c SHA256SUMS-macOS-*.txt)
+```
+
+例如，1.11.0 在 Apple 芯片上会生成目录 `macos-v1.11.0/`，其中只有三份文件。
+
+- `ScenePack-macOS-1.11.0-arm64.zip` 给使用主题的人。
+- `ScenePack-Skill-macOS-1.11.0.zip` 给制作主题的人。
+- `SHA256SUMS-macOS-1.11.0.txt` 同时校验两个压缩包。
+
+准备正式发布时，把该目录名用作标签，指向通过测试的提交。标题中写明平台和芯片，说明中列出最低系统版本、签名和公证状态。上传这三份文件后，从发布页下载并复核，再更新 README 表格中对应平台的直接链接。试用包请标为预发布。各平台的下载按钮都应链接到具体发行版，仓库的 `/releases/latest` 可能指向另一平台。
+
+### Mac 怎样检查更新
+
+景匣首页的版本号取自正在运行的管理窗口。点开可核对正在运行的桌面版本。`scenepack version` 查看「应用程序」里安装的版本，`scenepack status` 的 `appVersion` 查看桌面进程启动时读到的版本。旧版桌面没有这个字段，重启景匣桌面后再核对。
+
+只有点击「检查 Mac 更新」才会查询 [GitHub Releases](https://github.com/Phyll1s0/scene-pack/releases)。景匣按版本号比较已发布的 Mac 安装包，接受当前架构和通用包，兼容以前的 `vX.Y.Z` 和 `ScenePack-Mac-arm64.zip`。草稿、预发布、缺少安装包和上传中的版本都会跳过。请求只读公开发布列表，不会发送桌面设置、应用清单或主题文件。若分页查询中断，界面会提示重试。
+
 ## 测试
 
 接着在同一个终端里执行。可选的 `jsonschema` 用来检查格式和示例。Chrome 连接测试需要 Node.js。原生界面测试需要已登录的图形会话。
@@ -50,6 +82,7 @@ bash tests/app_studio.sh "$out/景匣.app"
 bash tests/worlds.sh "$out/景匣.app"
 bash tests/scene_preview.sh "$out/scene-pack.zip"
 bash tests/check.sh
+bash tests/motion.sh
 bash tests/connections.sh
 bash tests/studio.sh
 bash tests/header.sh

@@ -6,7 +6,7 @@
 
 [![麦灯谷的黄昏，河岸、亮灯的小屋和底部快捷栏](docs/creator/dusk-scene.webp)](examples/lantern-valley/)
 
-**这里是 Mac 试用分支。** [麦灯谷主题包](https://raw.githubusercontent.com/Phyll1s0/scene-pack/feat/mac-scene-workbench/examples/lantern-valley/Lantern-Valley.scenepack)约 12.4 MB，含清晨、白天、黄昏和夜晚。正式版 1.10.3 可以读这个包，用原来的网格显示应用。想看图中的物品栏、新菜单和右侧常用栏，先试下面的窗口。
+**这里是 Mac 1.11.0 试用分支。** [麦灯谷主题包](https://raw.githubusercontent.com/Phyll1s0/scene-pack/feat/mac-scene-workbench/examples/lantern-valley/Lantern-Valley.scenepack)约 12.4 MB，含清晨、白天、黄昏和夜晚。正式版 1.10.3 可以读这个包，用原来的网格显示应用。想看图中的物品栏、新菜单和右侧常用栏，先试下面的窗口。
 
 ## 先在窗口里试
 
@@ -35,13 +35,21 @@ open "$HOME/景匣试用.app"
 
 ## 安装景匣
 
-[下载 1.10.3 · Apple 芯片版](https://github.com/Phyll1s0/scene-pack/releases/download/v1.10.3/ScenePack-Mac-arm64.zip) · [1.10.3 配套 Skill](https://github.com/Phyll1s0/scene-pack/releases/download/v1.10.3/scene-pack.zip) · [SHA-256 校验值](https://github.com/Phyll1s0/scene-pack/releases/download/v1.10.3/SHA256SUMS) · [版本说明](https://github.com/Phyll1s0/scene-pack/releases/tag/v1.10.3)
+| 平台 | 现在可以下载什么 |
+| --- | --- |
+| **Mac** | [1.10.3 正式版 · Apple 芯片](https://github.com/Phyll1s0/scene-pack/releases/download/v1.10.3/ScenePack-Mac-arm64.zip) · [配套 Skill](https://github.com/Phyll1s0/scene-pack/releases/download/v1.10.3/scene-pack.zip) · [SHA-256 校验值](https://github.com/Phyll1s0/scene-pack/releases/download/v1.10.3/SHA256SUMS) · [版本说明](https://github.com/Phyll1s0/scene-pack/releases/tag/v1.10.3) |
+| **Linux** | [实验分支和使用说明](https://github.com/Phyll1s0/scene-pack/tree/linux-unified-world) |
+| **Windows** | 暂无公开安装包 |
+
+**Mac 1.11.0 试用版**可以在景匣首页右下角点版本号，核对应用和正在运行的桌面是否同版。点「检查 Mac 更新」才会连接 GitHub，按芯片架构查找 Mac 正式版。检查不会安装软件，也不会切换主题。
 
 需要 macOS 14 或更新版本。景匣用 `/usr/bin/python3` 读取主题，要求 Python 3.9 或更新版本。如果还没有 Xcode 命令行工具，先运行 `xcode-select --install` 并等安装完成。
 
 解压应用，把 **景匣.app** 拖到「应用程序」后打开。这个版本只有本地签名，未经 Apple 公证。如果系统阻止打开，可以按下面的步骤从源码构建。使用主题无需安装 Skill。想让 Codex 帮你做主题，可以把 Skill 解压后的 `scene-pack` 文件夹放到 `~/.codex/skills/`。
 
 ### 从源码安装和升级
+
+想用 **1.11.0 试用版**，就在前面下载的 `scene-pack-trial` 目录里运行 `bash install.sh`。想用 **主分支**，另开一个终端，运行下面的命令。
 
 ```sh
 git clone --depth 1 --branch main https://github.com/Phyll1s0/scene-pack.git
@@ -52,7 +60,7 @@ bash install.sh
 
 安装脚本把景匣放到「应用程序」，命令行放到 `~/.local/bin`。最后一行打开内置的车站预览。想让 Codex 帮你做主题，安装时用 `bash install.sh --with-skill`。只检查安装位置可以用 `bash install.sh --dry-run`。
 
-从源码升级时，先退出景匣管理窗口，在原目录运行 `git pull --ff-only`，再执行原安装命令。旧版 1.7.0 无法打开新版主题馆里的四时段场景。
+从源码升级时，先退出景匣管理窗口，在原目录运行 `git pull --ff-only`，再执行原安装命令。1.11.0 起，运行 `~/.local/bin/scenepack version` 看安装版本，运行 `~/.local/bin/scenepack status` 看当前桌面回报的 `appVersion`。旧版 1.7.0 无法打开新版主题馆里的四时段场景。
 
 ## 换一套主题
 
@@ -112,7 +120,7 @@ open 小屋预览/zones.html
 
 ## 开发
 
-[目录和构建](docs/development.md) · [主题包格式](skills/scene-pack/references/format.md) · [Mac 与 Linux 的兼容范围](docs/mac-worlds.md) · [Linux 实验分支](https://github.com/Phyll1s0/scene-pack/tree/linux-unified-world)
+[目录和构建](docs/development.md) · [分平台打包](docs/development.md#分平台打包) · [主题包格式](skills/scene-pack/references/format.md) · [Mac 与 Linux 的兼容范围](docs/mac-worlds.md) · [Linux 实验分支](https://github.com/Phyll1s0/scene-pack/tree/linux-unified-world)
 
 主分支是 Mac 版。支持 v1–v4 主题，可以在图鉴里预览部分 v5 布局。示例和主题馆的下载包分开维护。
 
