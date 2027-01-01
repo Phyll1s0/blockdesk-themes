@@ -314,6 +314,26 @@ class ServiceTests(unittest.TestCase):
             self.assertTrue((output/'entry.png').is_file())
             self.assertTrue((output/'lock.png').is_file())
 
+    def test_20_required_boot_is_preserved_but_cannot_be_enabled(self):
+        source=SRC/'examples/skinpack-v4/Blockwild-Wayfarer-v4.scenepack'
+        incoming=ROOT/'须有开场.scenepack'
+        with zipfile.ZipFile(source) as z,zipfile.ZipFile(incoming,'x') as out:
+            for name in z.namelist():
+                data=z.read(name)
+                if name=='manifest.json':
+                    manifest=parse(data)
+                    manifest['components']['boot']['required']=True
+                    data=dump(manifest)
+                out.writestr(name,data)
+        original=incoming.read_bytes()
+        card=s.ingest(incoming)
+        self.assertEqual(card['blocked'],['boot'])
+        saved=s.find(card['key'])
+        self.assertFalse(incoming.samefile(saved))
+        incoming.write_bytes(b'changed by author')
+        self.assertEqual(saved.read_bytes(),original)
+        self.assertFalse((s.DATA/'settings.json').exists())
+
 if __name__=='__main__':
     try:unittest.main(verbosity=2)
     finally:tmp.cleanup()

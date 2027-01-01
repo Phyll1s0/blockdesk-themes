@@ -150,7 +150,17 @@ class SkinPackV4(unittest.TestCase):
                 else:return None
                 return info,data
             self.rewrite(bad,mutate=mutate);self.fail_read(bad)
-        link=self.path/"linked.scenepack";link.symlink_to(self.pack)
+
+    def test_local_symlink(self):
+        # NTFS file links can require Developer Mode or a privilege that
+        # standard accounts lack. ZIP symlinks above are always tested.
+        link=self.path/"linked.scenepack"
+        try:
+            link.symlink_to(self.pack)
+        except OSError as exc:
+            if sys.platform=='win32' and getattr(exc,'winerror',None)==1314:
+                self.skipTest('Current Windows account cannot create a file symlink (1314)')
+            raise
         with self.assertRaises(ValueError):v4.identify(link)
 
     def test_nonmatching_inventory(self):

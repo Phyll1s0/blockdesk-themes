@@ -110,6 +110,7 @@ def installed():
 
 
 def _safe_state():
+    need(os.name!='nt','Windows 请使用景匣桌面版管理主题。Mac 版的状态目录不可用。')
     need(os.geteuid() != 0 and os.geteuid() == os.getuid(), '请使用当前普通用户运行景匣。')
     for p in (engine.STATE.parent, engine.STATE, engine.HISTORY):
         _no_links(p)

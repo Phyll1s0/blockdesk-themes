@@ -189,6 +189,7 @@ def plan(m,root,keys,thumbs=None,*,scope=None,native=False,targets=None,look="da
     return plan
 @contextlib.contextmanager
 def exclusive():
+    need(os.name!='nt','Windows 请使用景匣桌面版管理主题。Mac 版的导入记录不可用。')
     import fcntl
     need(os.geteuid()!=0,'请以普通账户运行工具，只有锁屏缓存写入会单独申请权限。')
     HISTORY.mkdir(mode=0o700,parents=True,exist_ok=True)

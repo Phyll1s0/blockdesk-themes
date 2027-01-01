@@ -41,6 +41,7 @@ class MacWorld(unittest.TestCase):
         target.mkdir()
         return worldpack.read(path,target)
 
+    @unittest.skipIf(os.name=='nt','Mac restore snapshots use POSIX 0600 permissions and file symlinks')
     def test_restore_images_are_independent_even_when_cloned(self):
         a,b=self.tmp/'a',self.tmp/'b'
         a.write_bytes(b'original')
@@ -197,6 +198,14 @@ class MacWorld(unittest.TestCase):
         self.edit_outer(BLOCK,item,lambda d:d['components']['boot'].update(required=True))
         row=self.load(item,'check')
         self.assertEqual([r['key'] for r in worldpack.support(row) if r['blocked']],['boot'])
+        self.assertRaisesRegex(ValueError,'boot',worldpack.can_apply,row,['desktop'])
+        self.assertRaisesRegex(ValueError,'boot',worldpack.can_apply,row,['terminal'])
+        if os.name=='nt':
+            self.assertRaisesRegex(ValueError,'Mac',self.cli,'use-world',item,'--expect',engine.fingerprint(row))
+            self.assertRaisesRegex(ValueError,'Mac',self.cli,'apply',item,'--only','terminal')
+            self.assertRaisesRegex(ValueError,'Windows',library.add,item)
+            self.assertFalse(engine.STATE.exists())
+            return
         with self.assertRaisesRegex(ValueError,'boot'):
             self.cli('use-world',item,'--expect',engine.fingerprint(row))
         with self.assertRaisesRegex(ValueError,'boot'):
@@ -235,6 +244,15 @@ class MacWorld(unittest.TestCase):
     def test_quick_apply_scope_and_existing_choices(self):
         row=self.load(BLOCK,'base')
         key=engine.fingerprint(row)
+        self.assertRaises(ValueError,engine.apply,row,self.tmp/'base',['desktop','terminal'],key,remember=BLOCK,quick=True)
+        if os.name=='nt':
+            self.assertRaisesRegex(ValueError,'Windows',library.add,BLOCK)
+            self.assertRaisesRegex(ValueError,'Mac',self.cli,'use-world',BLOCK,'--expect',key)
+            with self.assertRaisesRegex(ValueError,'Windows'):
+                with engine.exclusive():
+                    self.fail('Windows must not acquire a Mac state lock')
+            self.assertFalse(engine.STATE.exists())
+            return
         library.add(BLOCK)
         library.remember(key,['desktop','terminal'],False,False)
         def check_plan(m,root,keys,*args,**kwargs):
@@ -244,7 +262,6 @@ class MacWorld(unittest.TestCase):
             response=self.cli('use-world',BLOCK,'--expect',key)
             self.assertEqual(response['changed'],[])
             self.assertEqual(library.card(key)['selected'],['desktop','terminal'])
-        self.assertRaises(ValueError,engine.apply,row,self.tmp/'base',['desktop','terminal'],key,remember=BLOCK,quick=True)
 
     def test_missing_or_reused_preview_out_is_rejected(self):
         out=self.tmp/'out'
@@ -266,6 +283,12 @@ class MacWorld(unittest.TestCase):
         self.assertEqual(live['layout'],m['ui'])
         self.assertIn('assets/control.png',live['images'])
         self.assertEqual([r['key'] for r in view['roles'] if r['blocked']],['layout'])
+        self.assertRaisesRegex(ValueError,'layout',worldpack.can_apply,self.load(source,'check'),['desktop'])
+        if os.name=='nt':
+            self.assertRaisesRegex(ValueError,'Mac',self.cli,'use-world',source,'--expect',view['digest'])
+            self.assertRaisesRegex(ValueError,'Windows',library.add,source)
+            self.assertFalse(engine.STATE.exists())
+            return
         with self.assertRaisesRegex(ValueError,'layout'):
             self.cli('use-world',source,'--expect',view['digest'])
         self.assertFalse(engine.STATE.exists())
