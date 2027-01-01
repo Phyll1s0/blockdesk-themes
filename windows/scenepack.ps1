@@ -1,4 +1,4 @@
-﻿# ScenePack Windows launcher v1.0 (UTF-8)
+﻿# ScenePack Windows launcher v1.1 (UTF-8)
 $ErrorActionPreference = 'Stop'
 $app = if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'ScenePack.exe')) {
     $PSScriptRoot
@@ -33,6 +33,9 @@ if ($action -in 'help','--help','-h') {
     Write-Output @'
 景匣 ScenePack  |  Windows 桌面版
   scenepack                                打开场景
+  scenepack desktop                        启用或恢复互动桌面
+  scenepack native                         临时显示原桌面
+  scenepack window                         关闭互动桌面，切回窗口模式
   scenepack open '海岸 来信.scenepack'        检查并收藏主题包
   scenepack apps                           打开应用图鉴
   scenepack studio                         打开主题创作台
@@ -62,10 +65,22 @@ if ($action -in 'list','examples') {
 if ($action -eq 'status') {
     $status = Join-Path $data 'runtime.json'
     $running = $false
-    if (Test-Path -LiteralPath $status) {
-        $info = Get-Content -LiteralPath $status -Encoding UTF8 -Raw | ConvertFrom-Json
-        $process = Get-Process -Id $info.pid -ErrorAction SilentlyContinue
-        $running = $null -ne $process -and $process.ProcessName -eq 'ScenePack'
+    # The host replaces the record atomically. Permit deletion while reading
+    # and tolerate the short interval between replacement and a status query.
+    for ($attempt=0; $attempt -lt 4; $attempt++) {
+        try {
+            $share=[IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete
+            $stream=[IO.File]::Open($status,[IO.FileMode]::Open,[IO.FileAccess]::Read,$share)
+            try {
+                $reader=[IO.StreamReader]::new($stream,[Text.Encoding]::UTF8)
+                try { $info=$reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+            } finally { $stream.Dispose() }
+            $process=Get-Process -Id $info.pid -ErrorAction SilentlyContinue
+            $running=$null -ne $process -and $process.ProcessName -eq 'ScenePack'
+            break
+        } catch [System.IO.IOException] {
+            if ($attempt -lt 3) { Start-Sleep -Milliseconds 35 }
+        }
     }
     if ($running) { $info }
     else { [pscustomobject]@{running=$false; installed=(Test-Path -LiteralPath $program); themes=@(Get-SceneThemes).Count; path=$program} }
@@ -76,7 +91,7 @@ if ($action -eq 'quit') {
     [void]$p.WaitForExit(5000)
     return
 }
-if ($action -in 'apps','inventory','library','studio','files','settings','off','undo','motion','links','restore') {
+if ($action -in 'apps','inventory','library','studio','files','settings','off','undo','motion','links','restore','native','window' -or ($action -eq 'desktop' -and $args.Count -eq 1)) {
     if ($action -eq 'off') { $action = 'restore' }
     Open-ScenePack "--$action"
     return

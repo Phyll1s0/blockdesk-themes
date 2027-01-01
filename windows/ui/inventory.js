@@ -74,6 +74,7 @@ async function changePins(next,message=''){
   await save(true);if(message)note(message)
 }
 function place(index,id){
+  if(surfaceView)return deskSend('pin',id+':'+index)
   const old=currentPins(),next=old.slice()
   const same=next.indexOf(id)
   if(id&&same>=0)next[same]=old[index]
@@ -86,12 +87,12 @@ function pickSlot(index){
   if(S.page==='apps')render()
   else go('apps',true)
 }
-async function launch(id,fresh=false){
+async function launch(id,fresh=false,surface=false){
   if(!currentApp(id))return note('没有找到此应用，请刷新图鉴。',true)
   if(S.preview)return note('仅预览 · '+currentApp(id).name)
-  await rpc('launch',{item:id,fresh})
+  await rpc('launch',{item:id,fresh,surface})
   pref().recent=[id,...pref().recent.filter(x=>x!==id)].slice(0,60)
-  if(S.page!=='scene')go()
+  if(!surface&&S.page!=='scene')go()
   await save()
 }
 async function chooseApp(id){
@@ -205,7 +206,13 @@ document.addEventListener('contextmenu',e=>{
   const slot=e.target.closest('[data-slot]'),app=e.target.closest('.appCell'),z=e.target.closest('.target')
   if(slot||app){const id=slot?.dataset.item||app?.dataset.item;appMenu(id,slot?Number(slot.dataset.slot):currentPins().indexOf(id),cursorPoint(e))}
   else if(z)acts.bindZone(z.dataset.v,z)
-  else if(S.page==='scene')popup(item('go','menu','主菜单','menu','Esc')+item('go','images','主题库','library','L')+item('go','map','场景地图','map','M')+item('editActive','pencil-line','编辑这套桌面')+'<hr>'+item('quiet','eye-off',S.hidden?'显示界面':'只看风景','','F')+item('go','settings','设置与恢复','settings'),cursorPoint(e))
+  else if(S.page==='scene'){
+    const mode=surfaceView?item('native','monitor-down','显示原桌面')+item('windowMode','app-window','切回窗口模式'):
+      !S.preview&&!pref().paused?item('desktop','monitor-play',S.native.desktopVisible?'回到桌面':'开启互动桌面'):''
+    popup(item('go','menu','主菜单','menu','Esc')+item('go','images','主题库','library','L')+item('go','map','场景地图','map','M')+
+      item('editActive','pencil-line','编辑这套桌面')+'<hr>'+item('quiet','eye-off',S.hidden?'显示界面':'只看风景','','H')+
+      mode+item('go','settings','设置与恢复','settings'),cursorPoint(e))
+  }
 })
 let dragging=null
 document.addEventListener('dragstart',e=>{
@@ -217,7 +224,7 @@ document.addEventListener('dragstart',e=>{
 document.addEventListener('dragover',e=>{
   const slot=e.target.closest('[data-slot]')
   if(slot&&dragging){e.preventDefault();slot.classList.add('over');e.dataTransfer.dropEffect='move'}
-  if(!dragging&&e.dataTransfer.types.includes('Files')){e.preventDefault();e.dataTransfer.dropEffect='copy';$('#dragTarget').hidden=false}
+  if(!surfaceView&&!dragging&&e.dataTransfer.types.includes('Files')){e.preventDefault();e.dataTransfer.dropEffect='copy';$('#dragTarget').hidden=false}
 })
 document.addEventListener('dragleave',e=>{
   e.target.closest('[data-slot]')?.classList.remove('over')
@@ -229,7 +236,7 @@ document.addEventListener('drop',e=>{
   e.preventDefault()
   const slot=e.target.closest('[data-slot]'),files=[...e.dataTransfer.files]
   if(slot&&dragging)run(()=>place(+slot.dataset.slot,dragging))
-  else if(files.length)run(()=>busy('正在检查主题包',async()=>{
+  else if(!surfaceView&&files.length)run(()=>busy('正在检查主题包',async()=>{
     for(const f of files.slice(0,10)){
       if(!/\.(scenepack|blockskin)$/i.test(f.name)){note('请拖入 .scenepack 或 .blockskin 主题包。',true);continue}
       const t=await rpc('dropped',{},[f])
@@ -242,6 +249,7 @@ events.running=ids=>{
   S.running=new Set(ids)
   $$('[data-item]').forEach(el=>el.classList.toggle('running',S.running.has(el.dataset.item)))
   if(S.page==='apps'&&S.range==='运行中')appGrid()
+  if(!surfaceView&&pref().interactiveDesktop&&!S.preview)return rpc('surfaceRunning',{items:currentPins().filter(id=>S.running.has(id))})
 }
 
 const typesExt={
@@ -301,7 +309,7 @@ pages.files=()=>{
     <div class="fileScene" style="background-image:linear-gradient(#091c2c60,#071829ab),${bg(backdrop)}">
       <div class="fileGrid scroll ${list?'list':''}">${fileTiles()}</div>
     </div></div>
-    <div class="footer"><small class="grow">${dir.more?'仅显示前 1000 项':dir.items.length+' 个项目'}　·　不改动原文件</small>${part('items')&&!S.preview?btn('reviewLinks','link','生成主题快捷方式'):''}${btn('editRules','tags','编辑图标与标签')}</div>`
+    <div class="footer"><small class="grow">${dir.more?'仅显示前 1000 项':dir.items.length+' 个项目'}　·　双击或按回车打开文件</small>${part('items')&&!S.preview?btn('reviewLinks','link','生成主题快捷方式'):''}${btn('editRules','tags','编辑图标与标签')}</div>`
 }
 function linkChoices(){
   const t=part('items')
@@ -338,7 +346,11 @@ Object.assign(acts,{
 })
 fields.fileType=v=>{S.fileType=v;fileGrid()}
 Object.assign(acts,{
-  dirPlace:p=>filePlace(p),fileChild:item=>filePlace('child',item),openFile:item=>S.preview?note('仅预览，未打开文件。'):rpc('openFile',{item}),
+  dirPlace:p=>filePlace(p),fileChild:item=>filePlace('child',item),
+  openFile:(item,el,e)=>{
+    if(e?.detail>0&&e.detail!==2){el.focus();return}
+    return S.preview?note('仅预览，未打开文件。'):rpc('openFile',{item})
+  },
   explorer:()=>rpc('folder'),editRules:()=>beginEdit(part('items')||scene(),'items'),
   fileList:()=>{pref().fileList=!pref().fileList;render();return save()}
 })

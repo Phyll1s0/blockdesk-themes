@@ -56,35 +56,40 @@ internal sealed partial class Host {
         highlight=m.Flag("outline");
         if(System.Text.RegularExpressions.Regex.IsMatch(m.Get("accent"),"^#[0-9a-fA-F]{6}$"))
             edgeColor=ColorTranslator.FromHtml(m.Get("accent"));
-        if(outline!=null)outline.EnableOutline(Handle,highlight&&!locked,edgeColor);
+        if(outline!=null)outline.EnableOutline(Handle,highlight&&!locked&&!desktopHidden,edgeColor);
         int n;
         idleMinutes=Int32.TryParse(m.Get("idle"),out n)&&n>=1&&n<=180?n:0;
         lastPins=m.ContainsKey("pins")?((System.Collections.IEnumerable)m["pins"]).Cast<object>().Take(8).Select(k=>k==null?"":k.ToString()).ToArray():new string[0];
         Hotkey(m.Flag("hotkey"));
-        if(!Files.Testing){
-            var info=new {running=true,pid=Process.GetCurrentProcess().Id,theme=m.Get("theme"),phase=m.Get("phase"),
-                loaded=apps.Views().Length,hotkey=shortcut,rail=displayRail,edge=displayEdge,paused=m.Flag("paused"),version="1.0.0"};
-            Files.Write(Files.PathIn("runtime.json"),Files.Json().Serialize(info));
-        }
-        return new Map{{"hotkey",shortcut},{"wallpaper",Wall.Active},{"startup",File.Exists(Files.Startup)}};
+        DesktopKeys(m.Flag("hotkey")&&m.Flag("interactiveDesktop")&&m.Flag("extraKeys")&&!m.Flag("paused"));
+        status=new Map{{"running",true},{"pid",Process.GetCurrentProcess().Id},{"theme",m.Get("theme")},{"phase",m.Get("phase")},
+            {"loaded",apps.Views().Length},{"hotkey",shortcut},{"rail",displayRail},{"edge",displayEdge},{"paused",m.Flag("paused")},{"version","1.1.0"}};
+        UpdateDesktop(m);
+        WriteStatus();
+        return new Map{{"hotkey",shortcut},{"wallpaper",Wall.Active},{"startup",File.Exists(Files.Startup)},
+            {"desktopVisible",DesktopVisible},{"desktopHidden",desktopHidden},{"desktopFailed",desktopFailed},{"conflicts",keyConflicts.ToArray()}};
     }
     async Task<object> Dispatch(Map m){
         string op=m.Get("op"),id=m.Get("item");
         switch(op){
+#if VERIFY
+            case "qaSurface":return await VerifySurface(m);
+#endif
             case "hello":{
                 Map prefs;
                 try{prefs=Files.Read(prefFile);}catch{
                     if(File.Exists(prefFile))File.Copy(prefFile,prefFile+".previous",true);
                     prefs=new Map();
                 }
-                live=true;
-                var report=new {version="1.0.0",prefs=prefs,native=WindowInfo(),
+                var report=new {version="1.1.0",prefs=prefs,native=WindowInfo(),
+                    mode=DesktopIntent,quietStartup=quietStartup,
                     testing=Files.Testing,login=args.Contains("--login"),battery=SystemInformation.PowerStatus.PowerLineStatus==PowerLineStatus.Offline};
                 return report;
             }
             case "ready":{
+                live=true;
                 if(!Files.Testing){
-                    var names=Program.Requests(args);
+                    var names=Program.Requests(args).Where(n=>n!="page=desktop"&&n!="page=window"&&n!="page=native").ToArray();
                     if(names.Length>0)Deliver(names);
                 }
                 return true;
@@ -115,7 +120,7 @@ internal sealed partial class Host {
                 }
                 return WindowInfo();
             }
-            case "launch":Launch(id,m.Flag("fresh"));return true;
+            case "launch":Launch(id,m.Flag("fresh"),m.Flag("surface"));return true;
             case "stop":{
                 var app=apps.Get(id);
                 if(app!=null&&Confirm("关闭应用窗口","向「"+app.name+"」发送正常关闭请求？未保存的内容由应用提示处理。"))apps.RequestClose(id);
@@ -132,7 +137,17 @@ internal sealed partial class Host {
             }
             case "show":Reveal(m.Get("page"));return WindowInfo();
             case "minimize":WindowState=FormWindowState.Minimized;return true;
-            case "desktop":if(backgroundMode)Win.Bottom(Handle);else WindowState=FormWindowState.Minimized;return true;
+            case "resumeDesktop":ResumeDesktop(m.Flag("park"));return WindowInfo();
+            case "park":{
+                bool keys=m.Flag("keys")&&Win.GetForegroundWindow()==Handle;
+                Park();
+                if(keys&&DesktopVisible)surface.FocusScene();
+                return WindowInfo();
+            }
+            case "original":DesktopCommand("native");return WindowInfo();
+            case "surfaceNotice":if(surface!=null)surface.Post("notice",m.Get("message"));return true;
+            case "quietDesktop":if(DesktopVisible)surface.Post("quietDesktop",true);return true;
+            case "surfaceRunning":if(surface!=null)surface.Post("running",m["items"]);return true;
             case "expand":ToggleMax();return WindowInfo();
             case "fullscreen":ToggleFull();return WindowInfo();
             case "hide":if(!Files.Testing)Hide();return true;
@@ -144,6 +159,7 @@ internal sealed partial class Host {
                     activeDisplay=n;var area=Current.WorkingArea;
                     normal=Windowed(area);
                     Bounds=fullscreen?Current.Bounds:area;
+                    ArrangeDesktop(true);
                 }
                 return WindowInfo();
             }

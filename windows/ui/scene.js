@@ -16,6 +16,7 @@ function setBackdrop(t){
     el.classList.add('show')
     $('#bg'+(1-bgIndex)).classList.remove('show')
     fitZones()
+    if(surfaceView)desktopPainted()
   }
   el.onerror=()=>{if(rev===bgRevision&&url!=='orbit.png'){el.src='orbit.png';note('场景图片无法读取，已使用内置背景。',true)}}
   el.src=url
@@ -78,17 +79,19 @@ function topbar(){
     <button class="brand" ${action('dropdown')} ${tip('切换主题与场景偏好')}>${avatar}<b>${transit()?'七号线 · ':''}${esc(t.name)}</b>${svg('chevron-down',14)}</button>
     <i class="divide"></i>
     <button class="phase" ${action('phasePop')} ${tip('选择时段')}>${svg(ph[0],16)}<span>${ph[1]}</span>${o.phase==='auto'?'<em>自动</em>':''}</button></div>
-    <div class="drag"></div>
+    <div class="${surfaceView?'grow':'drag'}"></div>
     <div class="topRight glass">
-    ${iconBtn('showMarks',pMarks()?'scan':'scan-line','热点提示 · H','','minor')}
+    ${!surfaceView&&!S.preview&&!pref().paused?`<button class="modeBtn" ${action('desktop')} ${tip('把景匣放在普通窗口下方，可随时显示原桌面')}>${svg('monitor-play',16)}<span>${w.desktopVisible?'回到桌面':'互动桌面'}</span></button><i class="divide"></i>`:''}
+    ${iconBtn('showMarks',pMarks()?'scan':'scan-line','热点提示 · Shift + H','','minor')}
     ${iconBtn('page','images','主题库','library',S.page==='library'?'active':'')}
     ${iconBtn('go','pencil-line','编辑这套桌面','edit','minor')}
     ${iconBtn('page','settings','设置与恢复','settings',S.page==='settings'?'active':'')}
     <i class="divide"></i>
+    ${surfaceView?`<button class="modeBtn" ${action('native')} ${tip('暂时显示 Windows 原桌面，单击托盘的景匣恢复')}>${svg('monitor-down',16)}<span>显示原桌面</span></button>`:`
     ${iconBtn('win',w.full?'minimize':'maximize','全屏 · F11','fullscreen','minor')}
     ${iconBtn('win','minus','最小化','minimize')}
     ${iconBtn('win',w.maximized?'copy':'square',w.maximized?'还原窗口':'最大化','expand','smallIc')}
-    ${iconBtn('win','x',pref().stayTray?'隐藏到托盘':'退出景匣','close','closeWin')}
+    ${iconBtn('win','x',pref().stayTray?'隐藏到托盘':'退出景匣','close','closeWin')}`}
     </div>`
   const edit=$('[data-v="edit"]',$('#top'));if(edit)edit.dataset.a='editActive'
 }
@@ -143,21 +146,23 @@ function zoneName(action){
   if(action==='light')return dark()?'切到白昼':'切到夜晚'
   return zoneActions[action]?.[1]||'打开'
 }
-function zoneRun(k){
+function zoneRun(k,fromDesktop=false){
+  const desktop=fromDesktop===true
+  const open=fn=>desktop?showPanel(fn):fn()
   if(S.preview&&['terminal','mail','camera','clock','radio','assistant','phone','arcade'].includes(k)){note('仅预览 · '+zoneName(k));return}
   const assigned=currentApp(options().roles?.[k])
-  if(assigned)return launch(assigned.id)
+  if(assigned)return launch(assigned.id,false,desktop)
   const view={chest:'library',applications:'apps',menu:'menu',compass:'map',gear:'settings'}
-  if(view[k])return go(view[k],true)
+  if(view[k])return open(()=>go(view[k],!desktop))
   if(k==='light')return changePhase(dark()?'day':'night')
   if(k==='clock')return acts.calendar('', $('#watch'))
-  if(k==='folder'||k==='desktop'||k==='book'||k==='downloads')return filePlace(k==='book'?'documents':k==='folder'?'current':k)
+  if(k==='folder'||k==='desktop'||k==='book'||k==='downloads')return open(()=>filePlace(k==='book'?'documents':k==='folder'?'current':k))
   if(k==='mail'||k==='camera')return rpc('special',{name:k})
   const preferred={radio:'music',assistant:'codex',phone:'chat',terminal:'terminal'}[k]
   let app=k==='terminal'?(S.apps.find(x=>x.name==='终端'||x.name==='Windows Terminal')||currentApp('powershell')):
     S.apps.find(x=>preferred&&x.tag===preferred)
-  if(app)return launch(app.id)
-  S.q='';S.range=k==='arcade'?'游戏':k==='radio'?'影音':'全部';go('apps')
+  if(app)return launch(app.id,false,desktop)
+  S.q='';S.range=k==='arcade'?'游戏':k==='radio'?'影音':'全部';return open(()=>go('apps'))
 }
 async function changePhase(mode){
   if(mode!=='auto'&&!phases[mode])return
@@ -250,7 +255,9 @@ function animate(now){
   }
   rings=rings.filter(p=>now-p.at<1150)
   for(const p of rings){
-    const f=Math.min(1,(now-p.at)/1150)
+    // A pointer event can run after this animation frame's timestamp was
+    // sampled. Canvas rejects a negative ellipse radius.
+    const f=clamp((now-p.at)/1150,0,1)
     paint.globalAlpha=(1-f)*.8
     paint.beginPath();paint.ellipse(p.x,p.y,65*f,15*f,0,0,Math.PI*2);paint.stroke()
     paint.globalAlpha=(1-f)*.35

@@ -227,3 +227,7 @@ span.typeIcon{background:linear-gradient(148deg,color-mix(in srgb,var(--hue) 75%
 .linkChoices .typeIcon{height:2.55rem;width:2.55rem;border-radius:.63rem}
 .linkChoices .typeIcon svg{height:1.55rem;width:1.55rem}
 .linkChoices input{accent-color:var(--accent);width:1.03rem;height:1.03rem}
+.filetile:focus,.appCell:focus-visible,.mapRow:focus-visible,.menulist .mi:focus-visible{
+  background:color-mix(in srgb,var(--accent) 20%,#0a1a2cd9);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 60%,transparent)
+}

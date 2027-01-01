@@ -236,3 +236,19 @@ body:not([data-page=scene]) #top{z-index:5}
 [data-dock=glass] .dockBody{background-color:#172b4180;box-shadow:0 10px 36px #03142455,inset 0 1px 1px #e0faff52}
 body[data-page=scene] #toast{bottom:auto;top:5.34rem}
 #toast{pointer-events:none}
+
+/* A non-draggable desktop surface and a reversible entry in the window. */
+#top .modeBtn{height:2.15rem;padding:0 .72rem;font-size:.88rem;line-height:1.1;border-radius:.78rem;color:var(--accent)}
+#top .modeBtn:hover{background:color-mix(in srgb,var(--accent) 15%,transparent)}
+.interactive #top .modeBtn{color:#f2f7ff}
+.interactive #grips{display:none}
+.interactive.covered *,.interactive.covered *:before,.interactive.covered *:after{animation-play-state:paused!important}
+.interactive.desktopKeys #hints kbd{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 40%,transparent)}
+@media(max-width:940px){
+  body:not(.interactive) #top .modeBtn span{display:none}
+  #top .modeBtn{padding:0 .55rem}
+}
+@media(max-width:700px){
+  #top .phase em{display:none}
+  #top .brand b{max-width:11vw}
+}

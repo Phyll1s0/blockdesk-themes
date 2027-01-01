@@ -1,4 +1,5 @@
 "use strict"
+const surfaceView=location.search==='?desktop'
 const $ = (s, root=document) => root.querySelector(s)
 const $$ = (s, root=document) => [...root.querySelectorAll(s)]
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -60,6 +61,7 @@ const pending=new Map()
 const bridge=window.chrome.webview
 const previewWrites=new Set(['addApp','stop','launch','startup','wall','undoWall','integrate','restore','restoreAll','follow','suspend','resume','browserPrepare','browserDisable','remove','fileLinks'])
 function rpc(op,p={},files){
+  if(surfaceView)return Promise.reject(new Error('互动桌面不直接读写本机数据。'))
   if(S.preview&&previewWrites.has(op))return Promise.reject(new Error('仅预览。请先启用主题或返回，再更改本机设置。'))
   const id=++sequence
   return new Promise((resolve,reject)=>{
@@ -102,11 +104,12 @@ function runtime(){
   if(S.preview)return Promise.resolve()
   const p=pref(),o=options()
   return rpc('runtime',{pins:o.pins||[],theme:scene().name,phase:S.phase,paused:p.paused,stayTray:p.stayTray,hotkey:p.hotkey,background:p.background,
+    interactiveDesktop:!!p.interactiveDesktop,extraKeys:!!p.extraKeys,surface:p.interactiveDesktop&&!p.paused?surfaceModel():null,
     outline:!p.paused&&p.outline,accent:safeHex(scene().palette?.dark?.accent),
     idle:p.paused?0:p.idle,returnOnClose:!p.paused&&o.returnOnClose,rail:!p.paused&&o.rail,edge:!p.paused&&p.edge})
     .then(value=>{Object.assign(S.native,value)})
 }
-async function save(active=false){await storePrefs();if(active)await runtime()}
+async function save(active=false){await storePrefs();if(active||pref().interactiveDesktop)await runtime()}
 function pageHead(icon,title,sub='',buttons=''){
   const back=S.prev.length>0
   return `<div class="head">${back?iconBtn('back','arrow-left','返回'):'<span class="titleicon">'+svg(icon,21)+'</span>'}
@@ -132,8 +135,10 @@ function go(page='scene',push=false){
     S.draft=null
     run(()=>rpc('discardInputs'))
   }
+  const returning=page==='scene'&&S.page!=='scene'&&!S.preview
   S.page=page
   render()
+  if(returning&&S.fromDesktop)queueMicrotask(parkAfterPanel)
 }
 function render(keep=false){
   const box=$('#workspace'),surface=$('#surface'),isHome=S.page==='scene'
@@ -194,6 +199,10 @@ Object.assign(acts,{
   win:async op=>{
     if(op==='quit'||(op==='close'&&!pref().stayTray))return events.requestQuit()
     const result=await rpc(op);if(result?.displays){S.native=result;topbar()}
+    if(S.fullFromDesktop&&!S.native.full){
+      S.fullFromDesktop=false
+      if(S.page==='scene'&&S.native.desktopVisible)nativeUpdate(await rpc('park',{keys:true}))
+    }
   },
   copy:async v=>{await rpc('copy',{value:v});note('已复制到剪贴板')}
 })
@@ -213,6 +222,10 @@ document.addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&['s','p','r','l','o','+','-','0'].includes(e.key))e.preventDefault()
 })
 window.addEventListener('error',e=>{
+  if(surfaceView){bridge.postMessage({op:'failed',message:String(e.message).slice(0,500)});return}
   if(e.message){rpc('log',{message:[e.message,e.filename,e.lineno].join(' ')}).catch(()=>{});note('界面发生错误，已记录在本机。',true)}
 })
-window.addEventListener('unhandledrejection',e=>{fail(e.reason);rpc('log',{message:String(e.reason)}).catch(()=>{})})
+window.addEventListener('unhandledrejection',e=>{
+  if(surfaceView){bridge.postMessage({op:'failed',message:String(e.reason).slice(0,500)});return}
+  fail(e.reason);rpc('log',{message:String(e.reason)}).catch(()=>{})
+})

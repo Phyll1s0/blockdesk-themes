@@ -18,6 +18,7 @@ internal sealed class FloatingDock : Form {
     bool horizontal,folded;
     float scale=1;
     internal void Conceal(){Hide();if(bottom!=null)bottom.Hide();}
+    internal void Fold(){folded=!folded;Hide();}
     string[] pinned=new string[0];
     int hover=-1;
     readonly FloatingDock bottom;
@@ -77,7 +78,7 @@ internal sealed class FloatingDock : Form {
     protected override void OnMouseLeave(EventArgs e){hover=-1;Invalidate();}
     protected override void OnMouseClick(MouseEventArgs e){
         int n=Index(e.Location);
-        if(folded||(!horizontal&&n>pinned.Length)){folded=!folded;Hide();}
+        if(folded||(!horizontal&&n>pinned.Length)){Fold();}
         else if(n==0||n>pinned.Length||e.Button==MouseButtons.Right||catalog.Get(pinned[n-1])==null)home();
         else launch(pinned[n-1]);
     }

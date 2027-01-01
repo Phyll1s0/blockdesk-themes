@@ -90,8 +90,11 @@ let movieTimer,movieSeq=0
 function endMovie(){
   movieSeq++;clearTimeout(movieTimer)
   const el=$('#movie'),video=$('video',el)
+  const park=!!(video&&S.returnAfterMovie)
+  if(video)S.returnAfterMovie=false
   if(video){video.pause();video.removeAttribute('src');video.load()}
   el.replaceChildren();el.hidden=true;syncAnimation()
+  if(park&&pref().interactiveDesktop&&!S.draft?.dirty)run(()=>rpc('park'))
 }
 function playMovie(k,t=part(k)){
   endMovie()
@@ -122,7 +125,8 @@ function setting(key,label,desc,icon='',scope='global'){
 const prefTabs={scene:['sliders-horizontal','这套场景'],desktop:['monitor','桌面与显示器'],motion:['film','动画与登录'],links:['palette','应用配色'],keys:['keyboard','键盘操作'],restore:['history','恢复与退出'],about:['info','关于景匣']}
 function settingsBody(){
   const t=scene(),p=pref(),o=options(),n=S.native
-  const hot=p.hotkey?(n.hotkey||'组合键已被占用，可通过托盘返回。'):'关闭时可通过托盘图标返回。'
+  const hot=p.hotkey?(S.test?'测试时不占用全局组合键。':n.hotkey?(n.hotkey+(p.interactiveDesktop?' 打开应用图鉴':' 回到景匣')):'组合键已被占用，可通过托盘返回。'):'关闭时可通过托盘图标返回。'
+  const conflict=n.conflicts?.length?' 已被占用的组合键有 '+n.conflicts.join('、')+'。':''
   switch(S.settingsTab||'scene'){
     case 'scene':return `<div class="prefHero">${wallpaper(t)}<div><h2>${esc(t.name)}</h2><small>这些选项按主题保存</small></div>${btn('editActive','pencil','编辑桌面')}</div>
       ${row('进入主题时',null,sel({scene:'先看场景',apps:'先看应用图鉴'},o.entry,'entry'),'house')}
@@ -134,20 +138,23 @@ function settingsBody(){
       ${row('从任务栏带入快捷位','只读取能匹配到的传统程序快捷方式，可在轮盘中重新排序。',btn('taskbar','arrow-down-to-line','查看匹配项'),'panel-bottom')}
       ${row('快捷位与热点','在轮盘中设置应用，在地图中重新指定物件的动作。',btn('go','disc-3','轮盘','wheel')+btn('go','map','地图','map'),'pin')}`
     case 'desktop':return `<h2>桌面与显示器</h2>
+      ${row('互动桌面','让场景常驻在应用窗口下方，覆盖原有桌面图标。右上角或托盘可随时显示原桌面。',toggle('desktopToggle',p.interactiveDesktop,'互动桌面'),'monitor-play')}
+      ${p.interactiveDesktop&&!p.paused?row(n.desktopVisible?'正在显示互动桌面':'互动桌面已隐藏',n.desktopVisible?'点击空白处后可使用 B、Tab、M 和 Esc。':'原有文件、图标位置和系统壁纸保持不变。',btn('desktop','monitor-play',n.desktopVisible?'回到桌面':'恢复互动桌面')+(n.desktopVisible?btn('native','monitor-down','显示原桌面'):''),'layers'):''}
       ${row('显示器','景匣显示在所选屏幕。',sel(Object.fromEntries(n.displays.map(d=>[d.id,`${d.id+1} · ${d.w} × ${d.h}${d.main?' 主屏':''}`])),n.display,'display'),'monitor')}
       ${row('界面大小','调整文字、图标与工具栏。',sel({80:'80%',90:'90%',100:'100%',110:'110%',120:'120%',130:'130%'},p.scale,'scale'),'type')}
-      ${row('热点提示','按 H 循环切换。',sel({points:'光点',labels:'显示动作',off:'悬停时显示'},p.shows,'shows'),'scan-line')}
+      ${row('热点提示','按 Shift + H 循环切换。',sel({points:'光点',labels:'显示动作',off:'悬停时显示'},p.shows,'shows'),'scan-line')}
       ${setting('showClock','在场景显示时钟','点击时钟可查看当月日历。','calendar')}
       ${setting('hotkey','全局返回快捷键',hot,'keyboard')}
+      ${p.interactiveDesktop&&p.hotkey?setting('extraKeys','更多全局快捷键','按 Ctrl + Alt 加 L 切换原桌面，加 1–4 启动前四格，加 D 折叠常用栏。'+conflict,'command'):''}
       ${setting('stayTray','关闭窗口时保留托盘图标','右击托盘中的景匣图标可以完全退出。','panel-bottom')}
-      ${setting('background','切去其他应用时置底','关闭时，从景匣启动应用会最小化场景。','layers')}
+      ${!p.interactiveDesktop?setting('background','切去其他应用时置底','关闭时，从景匣启动应用会最小化场景。','layers'):''}
       ${setting('edge','其他应用下方呼出快捷栏','将鼠标停在屏幕工作区底边的中央，不修改任务栏固定项。','dock')}
       ${setting('outline','为前台窗口描边','使用主题强调色描出当前窗口的边缘，全屏应用除外。','square')}
       ${setting('hover','鼠标经过时放大图标','','mouse-pointer-2')}
       ${setting('eco','电池供电时降低动效帧率','','battery-medium')}
       ${setting('reduce','减少动态效果','关闭场景粒子和切换过渡。','wind')}
       ${row('Windows 静态壁纸','只替换所选屏幕的图片。',btn('wall','image','使用当前图片',t.key)+(n.wallpaper?btn('undoWall','undo','恢复'):''),'image')}`
-    case 'keys':return `<h2>键盘操作</h2>${[['应用图鉴','B'],['主菜单与返回','Esc'],['快捷轮盘','Tab'],['启动快捷位','1 – 8'],['地图','M'],['文件柜','E'],['主题库','L'],['切换昼夜','T'],['切换热点显示','H'],['只看风景','F'],['全屏或退出全屏','F11'],['设置',','],['导入主题包','Ctrl + O'],['保存编辑副本','Ctrl + S'],['从其他应用回来',n.hotkey||'托盘图标']].map(([l,k])=>row(l,null,'<kbd>'+esc(k)+'</kbd>')).join('')}`
+    case 'keys':return `<h2>键盘操作</h2>${[['应用图鉴','B'],['主菜单与返回','Esc'],['快捷轮盘','Tab'],['启动快捷位','1 – 8'],['地图','M'],['文件柜','E'],['主题库','L'],['切换昼夜','T'],['选择物件或应用','方向键'],['打开选中项','Enter'],['查找应用','Ctrl + F'],['切换热点显示','Shift + H'],['只看风景','H'],['打开物件或地图','F'],['全屏或退出全屏','F11'],['设置',','],['导入主题包','Ctrl + O'],['保存编辑副本','Ctrl + S'],['从其他应用回来',n.hotkey||'托盘图标']].map(([l,k])=>row(l,null,'<kbd>'+esc(k)+'</kbd>')).join('')}`
     case 'restore':return `<h2>恢复与退出</h2>
       ${row('暂停外观','暂时恢复受管配色，暂停自动联动、侧栏、待机动画和动效。',btn('pause',p.paused?'play':'pause',p.paused?'恢复联动':'暂停外观'),'pause')}
       ${row('切换历史','返回之前的一组场景组件。',btn('history','history','查看历史'),'rotate-ccw')}
@@ -213,7 +220,7 @@ Object.assign(acts,{
   },
   restoreAll:()=>ask('恢复原貌？','将恢复景匣管理的应用配置和壁纸，关闭登录启动与自动联动。保留主题和快捷位。','恢复原貌',()=>busy('核对并恢复设置',async()=>{
     const p=pref()
-    Object.assign(p,{edge:false,outline:false,unlock:false,loginMovie:false,idle:0,paused:true,background:false,follow:false,hotkey:false})
+    Object.assign(p,{edge:false,outline:false,unlock:false,loginMovie:false,idle:0,paused:true,interactiveDesktop:false,background:false,follow:false,hotkey:false})
     Object.values(p.byTheme).forEach(o=>{o.rail=false})
     await save(true)
     let issues=[]

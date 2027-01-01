@@ -13,8 +13,8 @@ using Microsoft.Win32;
 
 [assembly:AssemblyTitle("景匣 ScenePack 安装与维护")]
 [assembly:AssemblyProduct("ScenePack for Windows")]
-[assembly:AssemblyVersion("1.0.0.0")]
-[assembly:AssemblyFileVersion("1.0.0.0")]
+[assembly:AssemblyVersion("1.1.0.0")]
+[assembly:AssemblyFileVersion("1.1.0.0")]
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 internal static class Installer {
@@ -50,6 +50,21 @@ internal static class Installer {
     static void LocalDirectory(string path){
         if(Directory.Exists(path))Need((File.GetAttributes(path)&FileAttributes.ReparsePoint)==0,"请先核对目录链接："+path);
         Directory.CreateDirectory(path);
+    }
+    // Shell extensions and scanners can briefly hold the application directory
+    // after the last process exits. Never close the holder or replace a target.
+    static void MoveDirectory(string source,string target){
+        for(int attempt=0;;attempt++){
+            Need((File.GetAttributes(source)&FileAttributes.ReparsePoint)==0,"请先核对目录链接："+source);
+            try{Directory.Move(source,target);return;}
+            catch(Exception ex){
+                // .NET Framework can wrap ERROR_ACCESS_DENIED as a plain IOException.
+                if(!(ex is IOException||ex is UnauthorizedAccessException)||attempt>=8||
+                   !Directory.Exists(source)||Directory.Exists(target)||File.Exists(target))throw;
+                if(testing&&attempt==0)Notice("retry "+Path.GetFileName(target));
+            }
+            System.Threading.Thread.Sleep(Math.Min(600,60<<attempt));
+        }
     }
     static string Hash(string path){
         using(var f=File.OpenRead(path))using(var sha=SHA256.Create())
@@ -129,7 +144,7 @@ internal static class Installer {
         if(!remove){
             using(var un=user.CreateSubKey(RegistryPath)){
                 un.SetValue("DisplayName",Label+" (Windows)");
-                un.SetValue("DisplayVersion","1.0.0");un.SetValue("InstallLocation",Dest);
+                un.SetValue("DisplayVersion","1.1.0");un.SetValue("InstallLocation",Dest);
                 un.SetValue("DisplayIcon",Program);un.SetValue("UninstallString","\""+Tool+"\"");
                 un.SetValue("NoModify",1);un.SetValue("NoRepair",1);
                 un.SetValue("EstimatedSize",(int)(Inventory(Dest).Sum(x=>new FileInfo(x).Length)/1024L));
@@ -153,11 +168,13 @@ internal static class Installer {
         Link(menu,Label,"",remove);
         Link(menu,"景匣 · 主题创作台","--studio",remove);
         Link(menu,"景匣 · 应用图鉴","--apps",remove);
+        Link(menu,"景匣 · 互动桌面","--desktop",remove);
+        Link(menu,"景匣 · 显示原桌面","--native",remove);
         if(!String.IsNullOrEmpty(desktop))Link(desktop,Label,"",remove);
         if(remove)Link(startup,"ScenePack Desktop","--login",true);
     }
-    static void Command(bool remove){
-        var src=Path.Combine(Dest,"scenepack.ps1");
+    static void Command(bool remove,string programFolder){
+        var src=Path.Combine(programFolder,"scenepack.ps1");
         var backup=Path.Combine(root,"Previous-launcher.ps1");
         if(remove){
             if(File.Exists(Cli)&&File.Exists(src)&&Hash(Cli)==Hash(src)){
@@ -216,18 +233,20 @@ internal static class Installer {
             }
             if(Directory.Exists(Dest)){
                 old=ReservedFolder("Previous");
-                Directory.Move(Dest,old);
+                MoveDirectory(Dest,old);
             }
+            bool moved=false;
             try{
-                Directory.Move(stage,Dest);
+                MoveDirectory(stage,Dest);
+                moved=true;
                 using(var raw=asm.GetManifestResourceStream("remove.exe"))
                 using(var output=File.Create(Tool))raw.CopyTo(output);
                 File.WriteAllText(ToolHash,Hash(Tool),Utf8);
                 File.WriteAllText(Receipt,manifest,Utf8);
-                Command(false);Shortcuts(false);Register(false);
+                Command(false,Dest);Shortcuts(false);Register(false);
             }catch{
-                if(Directory.Exists(Dest))Directory.Move(Dest,ReservedFolder("Incomplete"));
-                if(old!=null)Directory.Move(old,Dest);
+                if(moved&&Directory.Exists(Dest))MoveDirectory(Dest,ReservedFolder("Incomplete"));
+                if(old!=null&&!Directory.Exists(Dest))MoveDirectory(old,Dest);
                 throw;
             }
             if(!quiet&&Yes("已安装景匣。现在打开桌面？"))Process.Start(new ProcessStartInfo(Program){WorkingDirectory=Dest});
@@ -254,10 +273,15 @@ internal static class Installer {
         if(File.Exists(Tool))Need(File.Exists(ToolHash)&&Hash(Tool)==File.ReadAllText(ToolHash,Utf8),"维护程序已更改。请先核对安装目录。");
         if(!Yes("移除景匣桌面版及其快捷方式？\n\n"+(modified?"检测到程序目录有改动，会保留整个目录。\n":"")+
             "本机主题、备份、创作工具和离线演示会保留。手动加载的浏览器扩展请在浏览器内停用。"))return;
-        Command(true);Shortcuts(true);Register(true);
         var dest=ReservedFolder("Windows");
-        Directory.Move(Dest,dest);
-        File.Move(Receipt,dest+".sha256");
+        MoveDirectory(Dest,dest);
+        try{
+            Command(true,dest);Shortcuts(true);Register(true);
+            File.Move(Receipt,dest+".sha256");
+        }catch{
+            MoveDirectory(dest,Dest);
+            throw;
+        }
         Notice("已移除桌面版。为便于还原，原目录保留在\n"+dest);
     }
     [STAThread]

@@ -35,7 +35,7 @@ description: "为 Windows 和 Mac 景匣创作、导入、切换和恢复 .scene
 
 ## 制作和检查
 
-在 Windows 上，先用 PowerShell 的 `Get-Command scenepack` 和 `scenepack status` 核对本机独立桌面版。已安装时，用 `scenepack list` 查看主题，`scenepack open '文件.scenepack'` 导入并查看，`scenepack switch '主题名'` 启用已收藏的主题。`scenepack apps` 打开图鉴，`scenepack studio` 打开创作台，`scenepack off` 打开恢复页。文件图标和标签在景匣文件柜内显示，影片用于前台待机和登录或解锁之后，Windows 安全登录保持原样。系统壁纸、应用配色和登录启动由用户在界面确认。
+在 Windows 上，先用 PowerShell 的 `Get-Command scenepack` 和 `scenepack status` 核对本机独立桌面版。已安装时，用 `scenepack list` 查看主题，`scenepack open '文件.scenepack'` 导入并查看，`scenepack switch '主题名'` 启用已收藏的主题。`scenepack apps` 打开图鉴，`scenepack studio` 打开创作台，`scenepack off` 打开恢复页。Windows 桌面版 1.1 起可用 `scenepack desktop` 常驻互动桌面，`scenepack native` 暂时显示原图标，`scenepack window` 回到普通窗口。文件图标和标签在景匣文件柜内显示，影片用于前台待机和登录或解锁之后，Windows 安全登录保持原样。系统壁纸、应用配色和登录启动由用户在界面确认。
 
 仅安装创作工具时用 `python scripts/scene.py` 制作和检查主题包，参见[PowerShell 示例](references/guide.md#素材清单)。Windows 可从本机图片取色，媒体检查和无损截取需要 ffprobe 和 FFmpeg。`plan` 仅供查看包内组件和预览素材。
 

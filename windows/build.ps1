@@ -66,6 +66,9 @@ Copy-Item -LiteralPath "$PSScriptRoot\scenepack.ps1" -Destination $app -Force
 if (Test-Path -LiteralPath "$PSScriptRoot\README.md") {
     Copy-Item -LiteralPath "$PSScriptRoot\README.md" -Destination $app -Force
 }
+if (Test-Path -LiteralPath "$PSScriptRoot\desktop.png") {
+    Copy-Item -LiteralPath "$PSScriptRoot\desktop.png" -Destination $app -Force
+}
 Copy-Item -LiteralPath "$sdk\LICENSE.txt" -Destination "$app\licenses\WebView2.txt" -Force
 Copy-Item -LiteralPath "$sdk\NOTICE.txt" -Destination "$app\licenses\WebView2-notice.txt" -Force
 Copy-Item -LiteralPath "$env:NODE_PATH\lucide-static\LICENSE" -Destination "$app\licenses\Lucide.txt" -Force

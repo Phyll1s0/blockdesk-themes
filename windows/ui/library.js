@@ -118,7 +118,7 @@ function partPanel(t,k){
   const [icon,name]=components[k]||['box',k]
   const c=part(k)
   const desc={
-    desktop:'本机时钟控制昼夜。场景内的物件可点击，Windows 壁纸需要单独确认。',
+    desktop:'可设为互动桌面，跟随本机时间切换昼夜。更换 Windows 静态壁纸需单独确认。',
     bars:'使用包内图案装饰景匣顶部、快捷栏和应用图标。Windows 任务栏保持原样。',
     finder:'日夜背景用于景匣文件柜，可浏览本机目录、搜索并打开文件。',
     items:'在文件柜按类型显示图标和标签，不改动原文件。',
@@ -136,7 +136,7 @@ function partPanel(t,k){
   if(k==='items')preview=`<div class="typeSample">${Object.entries(t.items).map(([typ,r])=>`<span>${typeArt(typ,t)}<small>${esc(S.types[typ])}</small></span>`).join('')}</div>`
   if(['terminal','chrome'].includes(k))preview=`<div class="mainShot">${img(t.images[k])}</div>`
   if(['lock','entry'].includes(k))preview=`<button class="mainShot playShot" ${action('mediaPreview',k)}>${wallpaper(t)}<span>${svg('circle-play',36)}播放预览</span></button>`
-  const control=k==='desktop'?btn('preview','eye','仅预览',t.key)+btn('wall','monitor','设为壁纸',t.key):
+  const control=k==='desktop'?btn('preview','eye','仅预览',t.key)+btn('wall','monitor','设为静态壁纸',t.key):
     k==='apps'||k==='terminal'?btn('go','palette','应用配色','links'):k==='chrome'?btn('chrome','download','导出 Chrome 主题',t.key):
     k==='lock'||k==='entry'?btn('go','film','动画设置','motion'):''
   return `<div class="partTop"><b>${svg(icon,18)}　${esc(name)}</b><small>${c?'当前来自 '+esc(c.name):'未启用'}</small></div>${preview}<p>${esc(desc[k])}</p><div class="row wrap">${control}

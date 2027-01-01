@@ -54,10 +54,14 @@ if ($TestInstaller) {
     if (!(Test-Path -LiteralPath "$base\ScenePack.exe")) { throw 'Installation did not complete' }
     $shell = New-Object -ComObject WScript.Shell
     $links = @(Get-ChildItem -LiteralPath "$profile\Desktop","$profile\Menu" -Filter '*.lnk')
-    if ($links.Count -ne 4) { throw 'Start or desktop shortcuts missing' }
+    if ($links.Count -ne 6) { throw 'Start or desktop shortcuts missing' }
+    $desktopLinks=@{'景匣 · 互动桌面'='--desktop';'景匣 · 显示原桌面'='--native'}
     foreach($link in $links){
         $check=$shell.CreateShortcut($link.FullName)
         if ($check.TargetPath -ne "$base\ScenePack.exe") { throw 'Shortcut has the wrong target' }
+        if ($desktopLinks.ContainsKey($link.BaseName) -and $check.Arguments -ne $desktopLinks[$link.BaseName]) {
+            throw 'Desktop action shortcut has the wrong argument'
+        }
         [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($check)
     }
     [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell)
@@ -66,6 +70,9 @@ if ($TestInstaller) {
     & "$base\runtime\python.exe" -I -B -X utf8 "$base\engine\pack.py" check $worlds[0] | Out-Null
     if ($LASTEXITCODE) { throw 'Portable theme validator failed' }
     [IO.File]::WriteAllText("$base\keep.txt",'user document',$utf8)
+    [void][IO.Directory]::CreateDirectory("$profile\Data")
+    $settings='{"active":"旧主题","byTheme":{"旧主题":{"pins":["a","b"],"phase":"night","roles":{"mail":"m"}}}}'
+    [IO.File]::WriteAllText("$profile\Data\settings.json",$settings,$utf8)
     & $invokeTest 'install'
     if (!(Get-ChildItem -LiteralPath "$profile\Data\Removed" -Filter keep.txt -File -Recurse)) { throw 'Upgrade lost a local file' }
     & $invokeTest 'remove'
@@ -73,7 +80,22 @@ if ($TestInstaller) {
         (Get-ChildItem -LiteralPath "$profile\Desktop","$profile\Menu" -Filter '*.lnk')) { throw 'Failed to remove the test installation' }
     & $invokeTest 'install'
     if (!(Test-Path -LiteralPath "$base\ScenePack.exe")) { throw 'Reinstallation did not complete' }
-    & $invokeTest 'remove'
+    # Hold a file across the first rename, then release it while setup retries.
+    $hold=[IO.File]::Open("$base\ScenePack.exe",[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::ReadWrite)
+    $log="$profile\setup.log"
+    $before=([IO.File]::ReadAllText($log,$utf8)).Length
+    try {
+        $retry=Start-Process -FilePath $test -ArgumentList "remove `"$profile`"" -WindowStyle Hidden -PassThru
+        $until=[DateTime]::UtcNow.AddSeconds(20)
+        do {
+            Start-Sleep -Milliseconds 50
+            $retried=[IO.File]::ReadAllText($log,$utf8).Substring($before).Contains('retry Windows-')
+        } until ($retried -or $retry.HasExited -or [DateTime]::UtcNow -gt $until)
+    } finally { $hold.Dispose() }
+    if (!$retry.WaitForExit(15000) -or $retry.ExitCode -ne 0 -or !$retried -or (Test-Path -LiteralPath $base)) {
+        throw "Cannot recover from a temporary directory lock. $([IO.File]::ReadAllText($log,$utf8))"
+    }
+    if ([IO.File]::ReadAllText("$profile\Data\settings.json",$utf8) -cne $settings) { throw 'Preferences changed during upgrade or removal' }
     Write-Output 'Setup, update, preservation, launcher, removal and reinstallation tests passed.'
 }
 Get-Item -LiteralPath $zip,$setup | Select-Object Name,Length
