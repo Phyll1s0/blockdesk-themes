@@ -73,6 +73,17 @@ enum DesktopMotion: String {
         var headerMode:String?
         var menuBadge:Bool?
         var menuInset:Double?
+        var appVersion,appBuild:String?
+        var dockPollHz:Int?
+
+        // A full report can include both the unlock diagnostics and an open inventory.
+        // Reject messages for other themes or revisions before displaying their state.
+        static func live(_ data:Data, themeID:String, revision:String) -> Self? {
+            guard data.count<=4096, let value=try? JSONDecoder().decode(Self.self,from:data),
+                  value.running, value.tuning.valid, value.themeID==themeID,
+                  value.revision==revision, DesktopMotion(rawValue:value.state) != nil else{return nil}
+            return value
+        }
     }
 
     static func state(enabled: Bool, reduced: Bool, power: Bool, thermal: ProcessInfo.ThermalState,

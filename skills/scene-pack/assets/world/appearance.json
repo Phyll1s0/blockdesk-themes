@@ -1,0 +1,12 @@
+{
+  "enabled": false,
+  "dockSize": 0,
+  "tuning": {
+    "look": "auto",
+    "style": "stars",
+    "density": 0.25,
+    "speed": 0.5,
+    "ripple": false,
+    "glow": false
+  }
+}

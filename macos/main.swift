@@ -181,10 +181,8 @@ if ["--host-state","--ensure-desktop","--quit-and-restore","--motion-status","--
             let center=DistributedNotificationCenter.default(),probe=UUID().uuidString
             var result:DesktopMotion.Report?
             let observer=center.addObserver(forName:DesktopMotion.response,object:probe,queue:.main){ note in
-                if let data=note.userInfo?["report"] as? Data,data.count<=1024,
-                   let decoded=try? JSONDecoder().decode(DesktopMotion.Report.self,from:data),
-                   decoded.tuning.valid, decoded.themeID==local.id, decoded.revision==local.revision,
-                   DesktopMotion(rawValue:decoded.state) != nil {
+                if let data=note.userInfo?["report"] as? Data,
+                   let decoded=DesktopMotion.Report.live(data,themeID:local.id,revision:local.revision) {
                     result=decoded
                 }
             }

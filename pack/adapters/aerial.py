@@ -244,7 +244,8 @@ def _patch(raw, *, select=None, restore=None, owned=()):
     """Keep Idle, other metadata and the user's later wallpaper choices intact."""
     data = _index(raw)
     old = _index(restore) if restore else None
-    now = datetime.datetime.utcnow()
+    # plistlib on Python 3.9 expects a naive UTC timestamp.
+    now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
     changed = False
     for scope in SCOPES:
         group = data[scope]

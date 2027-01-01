@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 WORLDS = ('station', 'forest')
-VIEWS = ('scene','menu','inventory','wheel','atlas')
+VIEWS = ('scene','menu','inventory','wheel','atlas','picker','settings')
 PHASES = ('dawn','day','dusk','night')
 
 

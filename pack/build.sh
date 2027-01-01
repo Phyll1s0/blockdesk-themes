@@ -1,32 +1,54 @@
 #!/bin/bash
 set -euo pipefail
-cd "$(dirname "$0")"
-out="${1:-.build}"
+base="$(cd "$(dirname "$0")" && pwd -P)"
+only_skill=0
+if [[ "${1:-}" == --skill-only ]];then only_skill=1;shift;fi
+if [[ $# -gt 1 ]];then echo '用法  bash pack/build.sh [--skill-only] [新目录]' >&2;exit 2;fi
+# Resolve an explicit path from the caller, even when invoked via pack/build.sh.
+out="${1:-$base/.build}"
 mkdir -p "$out"
-out="$(cd "$out" && pwd)"
+out="$(cd "$out" && pwd -P)"
+cd "$base"
+case "$out/" in
+    "$(cd ../skills/scene-pack && pwd -P)/"*) echo '构建目录不能放在 Skill 源码内。' >&2; exit 2;;
+esac
 app="$out/景匣.app"
 bin="$app/Contents/MacOS"
 res="$app/Contents/Resources"
 code="$res/Engine"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-if [[ -e "$app" || -e "$out/scene-pack" ]];then echo '请指定新的构建目录';exit 1;fi
-mkdir -p "$bin" "$res" "$tmp/Scene.iconset"
-cp -X Info.plist "$app/Contents/"
-plutil -lint Info.plist
+for target in "$app" "$out/scene-pack" "$out/scene-pack.zip";do
+    if [[ -e "$target" || -L "$target" ]];then echo '请指定新的构建目录';exit 1;fi
+done
 function copyEngine(){
     local dir="$1" old=../skills/blockdesk-theme
+    mkdir -p "$dir/preview/World" "$dir/preview/Scene"
+    cp Icon.swift ../demo/channel/{Applications,Trial,Proof}.swift ../demo/channel/try.sh "$dir/preview/"
+    cp ../macos/World/*.swift "$dir/preview/World/"
+    cp ../macos/Scene/*.swift "$dir/preview/Scene/"
     mkdir -p "$dir/adapters" "$dir/compat/scripts" "$dir/compat/chrome"
     cp -R google "$dir/"
-    cp *.py encode.swift extract.swift swatch_cli.swift "$dir/"
+    cp *.py zone-editor.html encode.swift extract.swift swatch_cli.swift "$dir/"
     cp adapters/*.{py,swift,m} "$dir/adapters/"
     cp "$old/scripts/theme.py" "$old/scripts/chrome_pack.py" "$dir/compat/scripts/"
     cp ../LICENSE "$dir/compat/LICENSE"
     cp -R "$old/chrome/"{newtab,google-site,icons,README.md} "$dir/compat/chrome/"
     find "$dir" -name .DS_Store -delete
 }
+cp -R ../skills/scene-pack "$out/scene-pack"
+copyEngine "$out/scene-pack/scripts"
+find "$out/scene-pack" -name .DS_Store -delete
+find "$out/scene-pack" -type d -name __pycache__ -prune -exec rm -r {} +
+(cd "$out" && ditto -c -k --norsrc --keepParent scene-pack scene-pack.zip)
+echo "$out/scene-pack.zip"
+if [[ $only_skill -eq 1 ]];then exit 0;fi
+mkdir -p "$bin" "$res" "$tmp/Scene.iconset"
+cp -X Info.plist "$app/Contents/"
+plutil -lint Info.plist
 copyEngine "$code"
-cp ../skills/scene-pack/references/{guide,worlds,artwork}.md "$code/"
+cp -R ../skills/scene-pack/assets/world "$code/starter"
+cp ../skills/scene-pack/references/{guide,worlds,artwork,first-world,visual}.md "$code/"
 bash ../demo/sample.sh "$tmp/Tidal-Radio.scenepack" "$PWD/../demo/art/lock.mov"
 cp "$tmp/Tidal-Radio.scenepack" "$tmp/Tidal-Radio.blockskin" "$res/"
 mkdir -p "$res/Worlds"
@@ -37,8 +59,6 @@ cp -X ../macos/Resources/{Orbit,Workshop}.png "$res/"
 cp -X ../demo/art/desktop.png "$res/Harbor.png"
 cp -X ../demo/art/finder-day.png "$res/Daylight.png"
 cp -X ../demo/art/chrome.png "$res/Browser.png"
-cp -R ../skills/scene-pack "$out/scene-pack"
-copyEngine "$out/scene-pack/scripts"
 # Keep the desktop service private to the only app the user installs.
 bash ../build.sh "$tmp/desktop" & hp=$!
 swift Icon.swift "$tmp/Scene.iconset"
@@ -63,6 +83,4 @@ codesign -fs - --timestamp=none "$desktop"
 for h in "$code/extract" "$code/encode" "$code"/adapters/{finder-host,terminal-helper,lock-helper,video-helper,marks-helper};do codesign -fs - --timestamp=none "$h";done
 codesign -fs - --timestamp=none "$app"
 codesign --verify --strict --deep "$app"
-cd "$out"
-ditto -c -k --norsrc --keepParent scene-pack scene-pack.zip
 echo "$app"

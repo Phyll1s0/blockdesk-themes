@@ -16,7 +16,7 @@ work="$(cd "$work" && pwd -P)"
 mkdir -p "$work/home/Library/Preferences" "$work/native" "$work/screens"
 export HOME="$work/home" CFFIXED_USER_HOME="$work/home"
 target="$(uname -m)-apple-macosx14.0"
-swiftc -j 5 -swift-version 5 -target "$target" macos/{World,Scene}/*.swift demo/channel/Capture.swift -o "$work/capture"
+swiftc -j 5 -swift-version 5 -target "$target" macos/{World,Scene}/*.swift demo/channel/{Applications,Capture}.swift -o "$work/capture"
 bash examples/roscaelifer/build.sh --demo "$work/Starport.scenepack"
 function render_theme() {
     local name="$1" pack="$2"

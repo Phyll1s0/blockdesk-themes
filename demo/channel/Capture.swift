@@ -9,28 +9,6 @@ struct ChannelCapture {
         let bounds: [Int]
     }
 
-    static func catalog() -> [LakeApp] {
-        let source = [
-            ("Music","音乐"), ("Photos","照片"), ("Maps","地图"), ("Mail","邮件"),
-            ("Utilities/Terminal","终端"), ("Notes","备忘录"), ("Calendar","日历"), ("Books","图书"),
-            ("Clock","时钟"), ("Messages","信息"), ("Calculator","计算器"), ("Preview","预览"),
-            ("Weather","天气"), ("Contacts","通讯录"), ("Reminders","提醒事项"), ("Freeform","无边记"),
-            ("Podcasts","播客"), ("VoiceMemos","语音备忘录"), ("Home","家庭"), ("App Store","App Store"),
-            ("Utilities/Activity Monitor","活动监视器"), ("Shortcuts","快捷指令"), ("TV","视频"),
-            ("QuickTime Player","QuickTime"), ("Dictionary","词典"), ("TextEdit","文本编辑"),
-            ("Utilities/Disk Utility","磁盘工具"), ("Utilities/Console","控制台"), ("Automator","自动操作"),
-            ("Stickies","便笺"), ("Font Book","字体册"), ("System Settings","系统设置"),
-            ("Photo Booth","照片亭"), ("FaceTime","FaceTime"), ("Utilities/Grapher","绘图器"),
-            ("Image Capture","图像捕捉"), ("Utilities/Screenshot","截屏"), ("Stocks","股市"),
-            ("Chess","国际象棋"), ("Utilities/Script Editor","脚本编辑器")
-        ]
-        return source.enumerated().compactMap { index, entry in
-            let url = URL(fileURLWithPath:"/System/Applications/\(entry.0).app")
-            guard let id=Bundle(url:url)?.bundleIdentifier, id.lowercased().hasPrefix("com.apple.") else{return nil}
-            return LakeApp(id:id, title:entry.1, url:url, isRunning:[0,2,4].contains(index), pinned:index<8, active:index==0)
-        }
-    }
-
     static func main() throws {
         let args=CommandLine.arguments
         guard args.count==3 else{exit(2)}
@@ -41,7 +19,7 @@ struct ChannelCapture {
         let suite="studio.scenepack.demo."+UUID().uuidString
         let prefs=UserDefaults(suiteName:suite)!
         defer {prefs.removePersistentDomain(forName:suite)}
-        let fixture=catalog()
+        let fixture=DemoApps.catalog()
         precondition(fixture.count>=24)
         prefs.set(Data("[]".utf8),forKey:"workshop.shelf.pins.v1")
         prefs.set(Array(fixture.prefix(8).map(\.id)),forKey:"Inventory.Favorites."+theme.id)
@@ -63,9 +41,12 @@ struct ChannelCapture {
         func action(_ key:WorldHit)->String? {
             switch key {
             case .book,.search: return "inventory"
-            case .scene,.back: return "scene"
+            case .scene: return "scene"
+            case .back: return c.surface == .settings ? "menu":c.surface == .picker ? "wheel":"scene"
             case .close: return c.surface == .scene ? nil:"scene"
-            case .wheel,.editWheel: return "wheel"
+            case .wheel: return "wheel"
+            case .editWheel: return "picker"
+            case .settings,.profile: return "settings"
             case .menu: return c.surface == .menu ? "scene":"menu"
             case .atlas: return "atlas"
             case .previousWorld,.nextWorld,.themes: return "swap"
@@ -113,6 +94,14 @@ struct ChannelCapture {
                     try shoot(target)
                     press(53,"\u{1b}")
                 }
+                c.enter(.menu)
+                c.choose(.profile)
+                try shoot(.settings)
+                c.enter(.wheel)
+                c.alternate(.quick(2))
+                try shoot(.picker)
+                c.back()
+                precondition(c.surface == .wheel && c.inventory.app(at:2)?.id==fixture[2].id)
             }
         }
         let encoder=JSONEncoder()

@@ -4,10 +4,10 @@ import sys,os
 from pathlib import Path
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-import argparse,json,shutil,tempfile,traceback
+import argparse,shutil,tempfile
 import videos
-from archive import member,version,FMT3,VIDEO_KEYS
-from archive import FMT,FMT2,FILES,FINDER_DARK,NAMES,META,inventory,parse,need,build,skin,dump
+from archive import member,version,VIDEO_KEYS
+from archive import FILES,FINDER_DARK,NAMES,META,inventory,parse,need,build,skin,dump
 import worldpack
 from worldpack import read
 def create(a):
@@ -88,7 +88,7 @@ def _run(a):
     if cmd in ('init','make','guide'):
         import creator
         if cmd=='guide':return creator.guide()
-        if cmd=='init':return creator.start(a.dir,a.accent)
+        if cmd=='init':return creator.start(a.dir,a.accent,a.world,a.minimal)
         return creator.make(a)
     if cmd=='design':
         import design
@@ -185,6 +185,9 @@ def _run(a):
         return dict(folder=str(verify_export(a.key)))
     with tempfile.TemporaryDirectory() as tmp:
         root=Path(tmp);m=read(a.file,root)
+        if cmd in ('inspect','preview'):
+            import proof
+            return proof.inspect(m,root,a.against) if cmd=='inspect' else proof.preview(m,root,a)
         if cmd=='wear':
             import engine
             options=engine.workspace_options(m)
@@ -271,6 +274,13 @@ def args():
     a.add_argument('--finder-dark',type=Path,help='与 --finder 配套的深色访达 PNG')
     for k in ('fg','bg','cursor'):a.add_argument('--'+k)
     a=sub.add_parser('build');a.add_argument('dir',type=Path);a.add_argument('out',type=Path)
+    a=sub.add_parser('inspect',allow_abbrev=False,help='只读包内清单、热点和 Mac 布局，不探测本机应用')
+    a.add_argument('file',type=Path)
+    a.add_argument('--against',type=Path,help='与旧包比较实际素材、组件选项和分时界面')
+    a=sub.add_parser('preview',allow_abbrev=False,help='用 Mac 原生界面和示例应用离线出图，不更改系统设置')
+    a.add_argument('file',type=Path)
+    a.add_argument('dir',type=Path,help='未创建的预览目录')
+    a.add_argument('--trial',action='store_true',help='同时生成可独立打开的试用窗口压缩包')
     for cmd in ('check','unpack','plan','apply'):
         a=sub.add_parser(cmd);a.add_argument('file',type=Path)
         if cmd=='unpack':a.add_argument('dir',type=Path)
@@ -301,7 +311,7 @@ def args():
     a.add_argument('--expect',required=True)
     a=sub.add_parser('world',allow_abbrev=False,help='提取经校验的桌面和应用图鉴供景匣预览')
     a.add_argument('file',type=Path)
-    a.add_argument('dir',type=Path)
+    a.add_argument('dir',type=Path,help='新的或空的目录，父目录须已存在')
     a.add_argument('--expect')
     a=sub.add_parser('review-items',allow_abbrev=False,help='查看这个本地文件夹里哪些图标或标签会改变，不写入')
     a.add_argument('file',type=Path)

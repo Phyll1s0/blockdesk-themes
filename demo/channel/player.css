@@ -50,12 +50,13 @@ aside{color:#93959f;font-size:12px;letter-spacing:.02em;margin:0 2px 3px}
 #player:fullscreen{display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:0;background:#07090d}
 #player:fullscreen #stage,#player:fullscreen .toolbar{width:min(100vw, (100vh - 65px)*16/9)}
 #player:fullscreen #stage{border-radius:0}
-@media(max-width:920px){
+@media(max-width:1040px){
   .toolbar button{padding-inline:8px}
   .brand span,#moment{display:none}
   .views,.times{gap:1px}
   .themes button{padding-inline:12px}
 }
+@media(max-width:900px){.views kbd{display:none}}
 @media(max-width:740px){
   main{margin:20px auto;max-width:calc(100vw - 24px)}
   header{grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
@@ -82,5 +83,5 @@ aside{color:#93959f;font-size:12px;letter-spacing:.02em;margin:0 2px 3px}
   #targets button{border-radius:3px}
   #caption{min-height:3em}
 }
-@media(max-width:390px){.brand span{display:none}.views button{padding-inline:4px}}
+@media(max-width:420px){.brand span,.views svg{display:none}.views button{padding-inline:3px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

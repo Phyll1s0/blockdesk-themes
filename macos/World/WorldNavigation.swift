@@ -1,7 +1,7 @@
 import AppKit
 
-// The field controls stay at the perimeter while the wheel is open. Only
-// the visible action under the ring activates the highlighted application.
+// Keep the wheel's primary action inside the hub for segmented themes and
+// below the ring for illustrated themes.
 extension WorldCanvas {
     static let ringCenter=NSPoint(x:640,y:385)
     static let ringRadius:CGFloat=141
@@ -10,13 +10,11 @@ extension WorldCanvas {
         for i in 0..<WorldInventory.slots {
             let angle=CGFloat(i)*(.pi/4)
             let point=NSPoint(x:c.x+sin(angle)*Self.ringRadius,y:c.y-cos(angle)*Self.ringRadius)
+            let hitRadius:CGFloat=segments ? 34:39
             let title=inventory.app(at:i).map{(editingWheel ? "替换":"打开")+$0.title} ?? "添加应用"
-            set(.quick(i),.init(x:point.x-39,y:point.y-39,width:78,height:78),"第 \(i+1) 格 · "+title)
+            set(.quick(i),.init(x:point.x-hitRadius,y:point.y-hitRadius,width:hitRadius*2,height:hitRadius*2),"第 \(i+1) 格 · "+title)
         }
-        let index=wheelIndex ?? 0
-        let name=inventory.app(at:index)?.title
-        set(.wheelCenter,segments ? .init(x:521,y:621,width:238,height:46):.init(x:c.x-122,y:c.y+201,width:244,height:42),
-            editingWheel || name==nil ? "编辑第 \(index+1) 格":"打开"+(name ?? ""))
+        set(.wheelCenter,segments ? .init(x:c.x-54,y:c.y-54,width:108,height:108):.init(x:c.x-122,y:c.y+201,width:244,height:42),wheelTitle)
         set(.editWheel,.init(x:visibleBoard.maxX-198,y:visibleBoard.maxY-79,width:161,height:44),
             editingWheel ? "完成编辑":"编辑轮盘")
     }
@@ -34,6 +32,21 @@ extension WorldCanvas {
     }
     func chartControls(_ set:(WorldHit,NSRect,String)->Void){
         let r=mapPanel,a=mapArea
+        if transit {
+            set(.scene,.init(x:a.minX+42,y:r.minY+17,width:65,height:44),"回到场景  M")
+            set(.themes,.init(x:a.minX+118,y:r.minY+12,width:381,height:56),"切换主题")
+            let times:[WorldPhase?]=[nil]+theme.phases
+            for (i,p) in times.enumerated(){
+                set(.phase(p),.init(x:r.maxX-31-CGFloat(times.count-i)*49,y:r.minY+20,width:41,height:41),p?.title ?? "自动换景")
+            }
+            set(.book,.init(x:r.minX+22,y:r.minY+134,width:r.width-66,height:55),storage ? "应用仓库  B":"应用图鉴  B")
+            let h=min(68,(r.height-303)/CGFloat(max(1,journey.landmarks.count)))
+            for (i,point) in journey.landmarks.enumerated(){
+                let label=point.item == .applications && storage ? "应用仓库":point.label
+                set(.route(i),.init(x:r.minX+23,y:r.minY+228+CGFloat(i)*h,width:r.width-68,height:h-3),label)
+            }
+            return
+        }
         set(.scene,.init(x:r.maxX-55,y:r.minY+6,width:48,height:46),"回到场景  M")
         set(.themes,.init(x:a.minX+20,y:a.minY-63,width:380,height:50),"切换主题")
         let times:[WorldPhase?]=[nil]+theme.phases

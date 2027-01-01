@@ -1,0 +1,46 @@
+{
+  "format": "scene.pack/4",
+  "setup": {
+    "mode": "workspace",
+    "start": "scene"
+  },
+  "phases": {
+    "dawn": "05:30",
+    "day": "08:00",
+    "dusk": "17:30",
+    "night": "20:00"
+  },
+  "components": {
+    "desktop": {
+      "variants": {
+        "dawn": {
+          "assets": {
+            "background": "assets/dawn.png"
+          }
+        },
+        "dusk": {
+          "assets": {
+            "background": "assets/dusk.png"
+          }
+        }
+      }
+    },
+    "launcher": {
+      "style": {
+        "layout": "bottom",
+        "shape": "pixel",
+        "font": "pixel",
+        "motion": "none",
+        "colors": {
+          "accent": "#FFD170",
+          "indicator": "#ADE76F",
+          "border": "#EEEBDD"
+        }
+      },
+      "assets": {
+        "icon": "assets/lamp.png",
+        "map": "assets/map.png"
+      }
+    }
+  }
+}

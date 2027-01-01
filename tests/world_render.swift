@@ -279,6 +279,7 @@ import AppKit
         window.isReleasedWhenClosed=false
         let files=try FileManager.default.contentsOfDirectory(at:root,includingPropertiesForKeys:nil)
             .filter {FileManager.default.fileExists(atPath:$0.appendingPathComponent("verified.blockskin").path)}
+        var checkedCombinations=false
         for folder in files.sorted(by:{$0.path < $1.path}) {
             let theme=try WorldTheme.read(folder,file:folder)
             inventory.update(list,theme:theme.id,start:theme.recipe?.start)
@@ -410,6 +411,19 @@ import AppKit
                     canvas.choose(.profile)
                     precondition(canvas.surface == .settings)
                     try checkScene("console",save:false)
+                    key(125)
+                    precondition(canvas.stationTab == .wheel && canvas.liveControls[.phase(nil)]==nil)
+                    try checkScene("console-wheel",save:false)
+                    let before=inventory.favoritesIDs
+                    canvas.choose(.targetSlot(5))
+                    precondition(canvas.surface == .picker && canvas.picker?.slot==5)
+                    key(53)
+                    precondition(canvas.surface == .settings && canvas.stationTab == .wheel && inventory.favoritesIDs==before)
+                    key(125)
+                    precondition(canvas.stationTab == .keys && canvas.liveControls[.targetSlot(0)]==nil)
+                    try checkScene("console-keys",save:false)
+                    canvas.choose(.consoleTab(.scene))
+                    precondition(canvas.liveControls[.desktopHUD] != nil)
                     canvas.choose(.back)
                     precondition(canvas.surface == .menu)
                     key(53)
@@ -424,7 +438,12 @@ import AppKit
                     key(48,"\t")
                     precondition(canvas.surface == .wheel)
                     try checkScene("segments",save:false)
-                    for surface:WorldSurface in [.atlas,.scope,.picker]{
+                    canvas.choose(.editWheel)
+                    precondition(canvas.surface == .picker && inventory.capacity==12 && canvas.step==4)
+                    try checkScene("slot-editor",save:false)
+                    key(53)
+                    precondition(canvas.surface == .wheel)
+                    for surface:WorldSurface in [.atlas,.scope]{
                         canvas.enter(surface)
                         try checkScene("line-"+surface.rawValue,save:false)
                     }
@@ -441,6 +460,161 @@ import AppKit
                 }
                 precondition(WorldCanvas.sector(WorldCanvas.ringCenter)==nil && launch.isEmpty)
                 window.setContentSize(savedSize)
+                // Exercise exactly one full storage page and a partial page on
+                // every Mac, even when the OS supplies very few applications.
+                let fake=(0..<41).map { i in
+                    LakeApp(id:"test.channel.\(i)",title:String(format:"App %02d",i),
+                            url:URL(fileURLWithPath:"/Test-\(i).app"),isRunning:i%3==0,pinned:i<4,active:false)
+                }
+                inventory.update(fake,theme:theme.id+".navigation",start:"scene")
+                canvas.enter(.scene)
+                canvas.onDesktopHit={_ in fatalError("desktop activation during layout")}
+                canvas.desktopBottomInset=88
+                canvas.sync()
+                try checkScene("desktop-dock",save:false)
+                for i in 0..<4 {
+                    let q=canvas.position(.quick(i))
+                    precondition(!q.isEmpty && q.midY==canvas.position(.quick(0)).midY)
+                    precondition(canvas.rect(q).maxY<=canvas.usableBounds.maxY-88)
+                    if i>0{precondition(canvas.position(.quick(i-1)).maxX<q.minX)}
+                }
+                canvas.partyInPanel=true
+                precondition((0..<4).allSatisfy{canvas.liveControls[.quick($0)]==nil})
+                canvas.onDesktopHit=nil
+                canvas.partyInPanel=false
+                key(53)
+                canvas.highlighted = .book
+                key(124);precondition(canvas.highlighted == .settings)
+                key(126);precondition(canvas.highlighted == .profile)
+                key(126);precondition(canvas.highlighted == .editWheel)
+                key(126);precondition(canvas.highlighted == .scope)
+                key(126);precondition(canvas.highlighted == .settings)
+                key(125);precondition(canvas.highlighted == .scope)
+                key(125);precondition(canvas.highlighted == .editWheel)
+                key(123);precondition(canvas.highlighted == .settings)
+                key(36);precondition(canvas.surface == .settings)
+                key(53);precondition(canvas.surface == .menu)
+                key(53);key(11,"b")
+                canvas.choose(.order(.name))
+                precondition(canvas.showsStorage && inventory.capacity==36 && canvas.step==9)
+                precondition(inventory.pages==2 && inventory.visible.count==36 && canvas.liveControls[.app(36)]==nil)
+                precondition(canvas.position(.group(.all)).minX>canvas.position(.app(8)).maxX)
+                try checkScene("full-storage",save:false)
+                key(125);precondition(inventory.selectedID==fake[9].id)
+                key(121);precondition(inventory.page==1 && inventory.visible.count==5)
+                precondition(canvas.liveControls[.app(5)]==nil && canvas.liveControls[.nextPage]==nil)
+                try checkScene("partial-storage",save:false)
+                key(116);precondition(inventory.page==0)
+                canvas.restoreQuery("App")
+                canvas.sync()
+                let editor=NSTextView(),field=NSTextField()
+                precondition(canvas.control(field,textView:editor,doCommandBy:#selector(NSResponder.moveDown(_:))))
+                precondition(inventory.selectedID==fake[9].id)
+                precondition(canvas.control(field,textView:editor,doCommandBy:#selector(NSResponder.moveUp(_:))))
+                precondition(inventory.selectedID==fake[0].id)
+                canvas.restoreQuery("no matches")
+                canvas.sync()
+                precondition(inventory.matches.isEmpty && canvas.liveControls[.launch]==nil)
+                try checkScene("empty-storage",save:false)
+                key(53);precondition(inventory.query.isEmpty && canvas.showsStorage)
+                key(53);precondition(canvas.surface == .scene)
+                key(48,"\t")
+                precondition(canvas.position(.wheelCenter).contains(WorldCanvas.ringCenter))
+                precondition(canvas.liveControls[.book]==nil && canvas.liveControls[.atlas]==nil)
+                key(123)
+                precondition(canvas.wheelIndex==7 && inventory.app(at:7)==nil)
+                precondition(canvas.subviews.contains{($0 as? NSButton)?.toolTip=="编辑第 8 格"})
+                canvas.choose(.wheelCenter)
+                precondition(canvas.surface == .picker && canvas.picker?.slot==7)
+                let pick=inventory.visible[8]
+                canvas.choose(.app(8))
+                precondition(launch.isEmpty && canvas.surface == .wheel && canvas.wheelIndex==7)
+                precondition(inventory.app(at:7)?.id==pick.id && inventory.app(at:0)?.id==fake[0].id)
+                canvas.choose(.wheelCenter)
+                precondition(launch==pick.id)
+                launch=""
+                let original=inventory.favoritesIDs
+                canvas.choose(.editWheel)
+                precondition(canvas.surface == .picker && canvas.picker?.slot==7)
+                for i in 0..<8{
+                    let button=canvas.position(.targetSlot(i))
+                    precondition(SegmentPicker.sector(NSPoint(x:button.midX,y:button.midY))==i)
+                    canvas.choose(.targetSlot(i))
+                    precondition(canvas.picker?.slot==i && original==inventory.favoritesIDs)
+                }
+                canvas.restoreQuery("App 30")
+                canvas.sync()
+                let select=NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[.command],timestamp:0,
+                    windowNumber:window.windowNumber,context:nil,characters:"2",charactersIgnoringModifiers:"2",
+                    isARepeat:false,keyCode:19)!
+                precondition(canvas.performKeyEquivalent(with:select))
+                precondition(canvas.picker?.slot==1 && inventory.query=="App 30" && inventory.selectedID==fake[30].id)
+                try checkScene("change-slot-during-search",save:false)
+                canvas.choose(.quick(0))
+                key(53)
+                precondition(launch.isEmpty && canvas.surface == .wheel && inventory.favoritesIDs==original)
+                canvas.alternate(.quick(1))
+                canvas.choose(.app(0))
+                precondition(inventory.app(at:0)?.id==fake[1].id && inventory.app(at:1)?.id==fake[0].id)
+                canvas.alternate(.quick(0))
+                canvas.choose(.targetSlot(7))
+                canvas.choose(.clearSlot)
+                precondition(inventory.app(at:7)==nil && inventory.app(at:0)?.id==fake[1].id)
+                canvas.enter(.menu)
+                canvas.choose(.editWheel)
+                precondition(canvas.surface == .picker && canvas.picker?.slot==4)
+                key(53)
+                precondition(canvas.surface == .menu && inventory.app(at:4)==nil)
+                canvas.enter(.scene)
+                var routed:WorldHit?
+                canvas.onDesktopHit={routed=$0}
+                canvas.alternate(.quick(2))
+                precondition(routed == .targetSlot(2) && launch.isEmpty)
+                canvas.onDesktopHit=nil
+                canvas.enter(.wheel)
+                canvas.choose(.editWheel)
+                canvas.restoreQuery("App 12")
+                canvas.show(theme)
+                precondition(canvas.picker==nil && inventory.query.isEmpty && canvas.wheelIndex==nil)
+                precondition(!canvas.editingWheel && canvas.liveControls[.targetSlot(0)]==nil)
+                if !checkedCombinations {
+                    // Each surface is optional. Exercise all combinations against
+                    // one canvas to catch flags and hit targets leaking across packs.
+                    let variants=["scene":"transit","menu":"broadcast","wheel":"segments","rail":"rack","inventory":"storage"]
+                    let names=variants.keys.sorted()
+                    var info=try JSONSerialization.jsonObject(with:Data(contentsOf:folder.appendingPathComponent("World.json"))) as! [String:Any]
+                    info["images"]=[String:String]()
+                    for flags in 0..<(1<<names.count) {
+                        var enabled=[String:String]()
+                        for (index,k) in names.enumerated() where flags & (1<<index) != 0{enabled[k]=variants[k]}
+                        if enabled.isEmpty {info.removeValue(forKey:"interface")}else{info["interface"]=enabled}
+                        let data=try JSONSerialization.data(withJSONObject:info)
+                        let recipe=try JSONDecoder().decode(WorldRecipe.self,from:data)
+                        try recipe.interface?.check()
+                        canvas.show(WorldTheme(skin:theme.skin,recipe:recipe,scene:theme.scene))
+                        for page:WorldSurface in [.scene,.menu,.settings,.inventory,.wheel,.atlas] {
+                            canvas.enter(page)
+                            try checkScene("optional-\(flags)-"+page.rawValue,save:false)
+                            if page == .inventory{
+                                precondition(canvas.showsStorage == (enabled["inventory"] != nil))
+                                precondition((inventory.capacity==36)==canvas.showsStorage)
+                            }
+                            if page == .menu{precondition((canvas.liveControls[.editWheel] != nil) && canvas.broadcast==(enabled["menu"] != nil))}
+                            if page == .wheel{
+                                precondition(canvas.segments==(enabled["wheel"] != nil))
+                                canvas.alternate(.quick(3))
+                                precondition(canvas.picker?.slot==3 && (canvas.step==4)==canvas.segments)
+                                try checkScene("optional-\(flags)-picker",save:false)
+                                canvas.back()
+                                precondition(canvas.surface == .wheel)
+                            }
+                        }
+                    }
+                    checkedCombinations=true
+                    print("PASS · 32 independent channel component combinations, including bare fallback")
+                }
+                print("PASS · slot editor, search retention, cancel, swap, clear and pack reset")
+                print("PASS · Dock clearance, filmstrip navigation, 9×4 paging, search and wheel add/launch")
                 print("PASS · transit, broadcast, storage, 72 segment bearings and five display sizes")
                 continue
             }

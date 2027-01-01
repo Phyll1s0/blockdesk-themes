@@ -58,10 +58,13 @@ extension WorldPaint {
             }else{image(theme.picture(phase),view.sceneImageFrame,stretch:true)}
         }
         switch view.surface{
-        case .menu:if view.broadcast{drawBroadcast(view)}else{drawMainMenu(view)}
+        case .menu:
+            if view.hotbar {drawHotbarMenu(view)}
+            else if view.broadcast{drawBroadcast(view)}
+            else{drawMainMenu(view)}
         case .settings:if view.broadcast{drawConsole(view)}else{drawSceneSettings(view)}
         case .scope:drawScope(view)
-        case .picker:drawPicker(view)
+        case .picker:if view.segments{drawSegmentPicker(view)}else{drawPicker(view)}
         case .layout:drawLayout(view)
         case .inventory:break
         case .atlas:
@@ -82,6 +85,7 @@ extension WorldPaint {
             let r=view.position(.scene)
             shadow{symbol("eye",r,19,ivory.withAlphaComponent(view.highlighted == .scene ? 1:0.44))}
         case .scene:
+            if view.hotbar{drawHotbar(view);return}
             if view.transit{drawTransit(view);return}
             wash(area,color:skyInk,from:.init(x:0,y:area.maxY),to:.init(x:0,y:area.maxY-90*view.hudScale),
                  alpha:[0.34,0.15,0],stops:[0,0.52,1])

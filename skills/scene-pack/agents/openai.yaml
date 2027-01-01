@@ -1,4 +1,4 @@
 interface:
   display_name: "景匣 ScenePack"
-  short_description: "做互动桌面和应用图鉴，支持跨平台主题、分时背景与 v5 布局预览"
-  default_prompt: "用 $scene-pack 看看我的画面，为它设计一套日夜桌面、应用图鉴、上沿淡纹和 Dock。先做通用外观，再按需要细调常用软件，交付能预览和直接导入的主题包。"
+  short_description: "制作四时段互动桌面，检查主题包，生成可点的 Mac 试用窗口"
+  default_prompt: "用 $scene-pack 把我给的画面做成可导入的 Mac 主题，保留应用图标，给我预览和试用窗口，先不更改桌面。"

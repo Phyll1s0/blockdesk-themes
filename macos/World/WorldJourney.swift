@@ -98,6 +98,7 @@ struct WorldJourney {
             let destination:String?
             switch zone.action {
             case .folder,.chest:destination="com.apple.finder"
+            case .compass:destination=(view.exampleBrowserID ?? zone.action.bundleID)?.lowercased()
             case .light,.desktop,.applications,.downloads,.sceneMenu:destination=nil
             default: destination=zone.action.bundleID?.lowercased()
             }
@@ -195,6 +196,7 @@ extension WorldCanvas {
         case .picker:pickerControls(set)
         case .wheel:
             if segments {
+                if transit{journey.prepare(self)}
                 ringControls(set)
                 set(.back,.init(x:area.minX+34,y:area.minY+30,width:58,height:40),"返回  Esc")
                 return
@@ -206,10 +208,7 @@ extension WorldCanvas {
                 return
             }
             set(.back,NSRect(x:right-46,y:top,width:46,height:46),"返回  Esc")
-            let index=wheelIndex ?? 0
-            let name=inventory.app(at:index)?.title
-            set(.wheelCenter,NSRect(x:547,y:299,width:186,height:186),
-                editingWheel || name==nil ? "编辑第 \(index+1) 格":"打开"+(name ?? ""))
+            set(.wheelCenter,NSRect(x:547,y:299,width:186,height:186),wheelTitle)
             set(.editWheel,.init(x:545,y:693,width:190,height:43),editingWheel ? "完成编辑":"编辑轮盘")
             for i in 0..<WorldInventory.slots {
                 let a=inventory.app(at:i)
@@ -237,6 +236,8 @@ extension WorldCanvas {
                 for (i,point) in journey.landmarks.enumerated(){
                     fixed(.route(i),.init(x:901,y:180+CGFloat(i)*h,width:316,height:h-2),point.label)
                 }
+            }else if hotbar{
+                hotbarControls(fixed)
             }else if transit{
                 transitControls(fixed)
             }else{
@@ -273,6 +274,7 @@ extension WorldCanvas {
     func hoveredScene(_ point:NSPoint)->WorldHit?{
         guard scale>0,busy.isEmpty else{return nil}
         let p=NSPoint(x:(point.x-offset.x)/scale,y:(point.y-offset.y)/scale)
+        if surface == .picker && segments{return SegmentPicker.sector(p).map{.targetSlot($0)}}
         if surface == .wheel && segments{return Self.sector(p).map{.quick($0)}}
         guard surface == .scene || surface == .atlas else{return nil}
         guard visibleBoard.contains(p),let i=journey.landmarks.firstIndex(where:{$0.target.contains(p)}),
@@ -300,8 +302,20 @@ extension WorldCanvas {
     func handleJourneyKey(_ event:NSEvent)->Bool{
         guard event.modifierFlags.intersection([.command,.control,.option]).isEmpty else{return false}
         let key=event.charactersIgnoringModifiers?.lowercased() ?? ""
+        if hotbar && (surface == .scene || surface == .menu) && (key=="e" || key=="9") {
+            if !event.isARepeat {choose(.book)}
+            return true
+        }
         if key=="b" || event.keyCode==11 {if !event.isARepeat{choose(.book)};return true}
         if surface == .menu{return handleMenuKey(event)}
+        if surface == .settings && broadcast {
+            if event.keyCode==125 || event.keyCode==126 {
+                let pages=StationTab.allCases
+                let offset=event.keyCode==125 ? 1:pages.count-1
+                choose(.consoleTab(pages[(stationTab.rawValue+offset)%pages.count]))
+            }
+            return true
+        }
         if surface == .settings || surface == .scope {return true}
         if key=="h" { if !event.isARepeat{enter(surface == .scenery ? .scene:.scenery)};return true }
         if surface == .scenery{return true}

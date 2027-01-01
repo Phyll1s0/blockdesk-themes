@@ -83,6 +83,14 @@ MainActor.assumeIsolated {
             try capture(BarEditor(m:model,plan:local,file:URL(fileURLWithPath:privateFile)),860,633,"local-editor")
         }
         try capture(Content(m:model),920,600,"home")
+        var liveStatus=DesktopStatus(running:true,enabled:true,state:"播放中",appVersion:MacRelease.installed,
+                                     appBuild:MacRelease.build,tuning:.init(),themeID:"",revision:"default")
+        precondition(MacVersionPanel(status:liveStatus).desktop=="桌面已运行同一版本")
+        try capture(MacVersionPanel(status:liveStatus).background(ink),285,208,"mac-version")
+        liveStatus.appBuild="old"
+        precondition(MacVersionPanel(status:liveStatus).desktop.contains("(old)"))
+        liveStatus.appBuild=nil
+        precondition(MacVersionPanel(status:liveStatus).desktop.contains("未知"))
         model.current=file;model.plan=plan;model.active="desktop";model.selected=["desktop","finder","terminal","bars"];model.replace=false
         precondition(plan.preset?.recommended==false && plan.preset?.targets.isEmpty==true)
         // A disposable host may not have a Finder session or an active

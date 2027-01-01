@@ -112,7 +112,11 @@ struct WorldPaint {
     }
     func draw(_ view:WorldCanvas) {
         let rect=view.visibleBoard
-        if view.showsStorage {drawStorage(view)}else if view.showsAlbum {drawAlbum(view)}else if view.surface == .inventory {drawBook(view)}else{drawJourney(view)}
+        if view.showsHotbarBag {drawHotbarBag(view)}
+        else if view.showsStorage {drawStorage(view)}
+        else if view.showsAlbum {drawAlbum(view)}
+        else if view.surface == .inventory {drawBook(view)}
+        else {drawJourney(view)}
         drawNotices(view,rect:rect)
     }
     private func drawBook(_ view:WorldCanvas) {
@@ -194,7 +198,7 @@ struct WorldPaint {
 }
 
 extension WorldPaint {
-    private func originalIcon(_ app:LakeApp,_ icons:NSCache<NSString,NSImage>) -> NSImage {
+    func originalIcon(_ app:LakeApp,_ icons:NSCache<NSString,NSImage>) -> NSImage {
         if let image=icons.object(forKey:app.id as NSString){return image}
         let icon=NSWorkspace.shared.icon(forFile:app.url.path)
         icon.size=NSSize(width:128,height:128)

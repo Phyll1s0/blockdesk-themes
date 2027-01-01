@@ -34,6 +34,7 @@ struct Landing:View {
     @ViewState private var automation=false
     @ViewState private var movie=false
     @ViewState private var creator=false
+    @ViewState private var showVersion=false
     @ViewState private var made:URL?
     private var saver:Recent?{m.history.first{$0.saverKey != nil}}
 
@@ -280,8 +281,12 @@ struct Landing:View {
                 Button("清理主题导入记录…"){m.uninstall(themesOnly:true)}
                 Button("卸载景匣…"){m.uninstall()}
             }label:{Label("更多",systemImage:"ellipsis.circle")}.menuStyle(.borderlessButton).fixedSize()
-            Text("v"+(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""))
-                .foregroundStyle(.tertiary)
+            Button{showVersion=true;update()}label:{
+                Text("Mac "+MacRelease.installed).monospacedDigit().fixedSize()
+                    .foregroundStyle(.secondary)
+            }.help("查看桌面版本与 Mac 更新")
+                .accessibilityIdentifier("SceneMacVersion")
+                .popover(isPresented:$showVersion,arrowEdge:.bottom){MacVersionPanel(status:status)}
         }.font(.system(size:12.5)).foregroundStyle(.secondary).padding(.horizontal,35).frame(height:80)
     }
     var body:some View {
@@ -314,6 +319,54 @@ struct Landing:View {
                 .debounce(for:.milliseconds(300),scheduler:RunLoop.main)){_ in update()}
             .onChange(of:m.history.map(\.id)){_,_ in update()}
             .onDisappear{if m.busy.isEmpty{probe?.cancel()}}
+    }
+}
+
+struct MacVersionPanel:View {
+    let status:DesktopStatus
+    @ViewState private var checking=false
+    @ViewState private var release:MacRelease?
+    @ViewState private var error:String?
+
+    var desktop:String {
+        if !status.running {return status.state=="正在查看" ? status.state:"桌面未运行"}
+        guard let current=status.appVersion else{return "桌面正在运行，版本未确认"}
+        guard current==MacRelease.installed else{return "桌面仍在运行 "+current}
+        guard let build=status.appBuild else{return "桌面版本 "+current+"，构建号未知"}
+        return build==MacRelease.build ? "桌面已运行同一版本":"桌面仍在运行 \(current) (\(build))"
+    }
+    var body:some View {
+        VStack(alignment:.leading,spacing:12){
+            HStack(spacing:10){
+                Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:42,height:42)
+                VStack(alignment:.leading,spacing:3){
+                    Text("景匣 \(MacRelease.installed) (\(MacRelease.build))").font(.headline)
+                    Text(MacRelease.architecture=="arm64" ? "Mac · Apple 芯片":"Mac · Intel")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Label(desktop,systemImage:"desktopcomputer")
+            Divider()
+            if let release {
+                Text(release.summary(comparedTo:MacRelease.installed))
+                Link("查看 Mac \(release.version) 发布页",destination:release.page)
+            }else{
+                Text(error ?? "点击后从 GitHub 查询适合这台 Mac 的正式版。")
+                    .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                Button(checking ? "正在检查…":"检查 Mac 更新"){checking=true}
+                    .buttonStyle(.bordered).disabled(checking)
+            }
+        }
+        .font(.system(size:13)).padding(20).frame(width:285,alignment:.leading)
+        .task(id:checking){
+            guard checking else{return}
+            defer{checking=false}
+            do{
+                release=try await MacRelease.check()
+                if release==nil {error="暂未找到适合这台 Mac 的正式版。"}
+            }catch is CancellationError {return}
+            catch {self.error="暂时连不上 GitHub，请稍后重试。"}
+        }
     }
 }
 
