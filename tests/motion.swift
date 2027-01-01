@@ -52,6 +52,33 @@ import QuartzCore
         print("PASS · strict preference input, defaults and stopped status")
     }
 
+    static func testLiveReport() throws {
+        var report=DesktopMotion.Report(enabled:true,running:true,state:DesktopMotion.playing.rawValue)
+        report.themeID=String(repeating:"e",count:64)
+        report.worldID=String(repeating:"d",count:64)
+        report.revision=UUID().uuidString
+        report.appVersion="1.11.0"
+        report.dockPollHz=10
+        report.gateFrames=75
+        report.inventoryPage="scene"
+        var raw=try JSONEncoder().encode(report)
+        // A valid >1 KiB report with a future optional field must still be readable.
+        raw.removeLast()
+        raw.append(Data((",\"extension\":\""+String(repeating:"a",count:1024)+"\"}").utf8))
+        func decode(_ data:Data)->DesktopMotion.Report?{
+            DesktopMotion.Report.live(data,themeID:report.themeID,revision:report.revision)
+        }
+        precondition(decode(raw)?.appVersion=="1.11.0" && decode(raw)?.dockPollHz==10)
+        precondition(DesktopMotion.Report.live(raw,themeID:"other",revision:report.revision)==nil)
+        precondition(DesktopMotion.Report.live(raw,themeID:report.themeID,revision:"stale")==nil)
+        raw.append(Data(repeating:32,count:4096))
+        precondition(decode(raw)==nil)
+        report.running=false
+        let stopped=try JSONEncoder().encode(report)
+        precondition(decode(stopped)==nil)
+        print("PASS · extended report, wrong session, stale revision, oversize and stopped host")
+    }
+
     static func testTuning(_ scene:LakeWorld, layer:CALayer, count:Int, duration:Double) throws {
         let targets=scene.lakeTargets.map{$0.area}
         let low = Tuning(look:.night,style:.stars,density:0.25,speed:0.5,ripple:false,glow:false)
@@ -94,6 +121,7 @@ import QuartzCore
     static func main() throws {
         NSApplication.shared.setActivationPolicy(.prohibited)
         try testInput()
+        try testLiveReport()
         testFocusTrim()
         for skin in [Skin.lake, Skin.orbit] {
             Skin.current=skin

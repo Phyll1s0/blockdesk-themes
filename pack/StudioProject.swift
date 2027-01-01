@@ -69,6 +69,7 @@ enum StudioBridge {
 struct DesktopStatus:Decodable {
     let running,enabled:Bool
     let state:String
+    var appVersion:String?
     let tuning:DesktopMotion.Tuning
     let themeID:String
     var worldID:String?

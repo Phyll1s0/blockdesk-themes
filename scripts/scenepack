@@ -10,6 +10,7 @@ case "${1:-help}" in
   -h|--help|help)
     cat <<'HELP'
 景匣 · ScenePack
+  scenepack version                          查看已安装的 Mac 版本
   scenepack open [文件.scenepack]             打开景匣或预览主题包
   scenepack demo                             预览内置的潮汐电台
   scenepack demo station                     预览星港总站的桌面、频道菜单和应用仓库
@@ -62,6 +63,11 @@ case "${1:-help}" in
   scenepack uninstall --yes                  还原主题并卸载登记的工具
   scenepack create --help                    查看主题打包选项
 HELP
+    exit 0 ;;
+  version|--version|-V)
+    if (( $# != 1 )); then echo '用法  scenepack version' >&2; exit 2; fi
+    version=$(/usr/bin/plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")
+    printf '景匣 Mac %s\n' "$version"
     exit 0 ;;
   open)
     if (( $# == 1 )); then exec /usr/bin/open "$app"; fi

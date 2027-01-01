@@ -1,6 +1,23 @@
 import Foundation
 import CoreGraphics
 
+/// Keep dwell, grace and hide deadlines in EdgeTrigger on the monotonic clock.
+/// Slow down only once the pointer is still. No mouse monitors or extra permissions.
+struct DockSampling {
+    static let movingHz = 30
+    static let restingHz = 10
+    private var lastPoint: NSPoint?
+    private var lastMovement: TimeInterval = 0
+
+    mutating func rate(at point: NSPoint, now: TimeInterval, dragging: Bool) -> Int {
+        if dragging || point != lastPoint || now < lastMovement {
+            lastMovement = now
+            lastPoint = point
+        }
+        return now - lastMovement >= 0.8 ? Self.restingHz : Self.movingHz
+    }
+}
+
 /// Pure state machine, in AppKit global screen coordinates (origin at bottom left).
 /// No transparent hit window or event tap. Each display has its own trigger.
 struct EdgeTrigger {

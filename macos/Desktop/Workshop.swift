@@ -83,6 +83,11 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var worldTheme:WorldTheme?
     private var clockTimer:Timer?
     private var pointerTimer:Timer?
+    private var sampling=DockSampling()
+    private var locked=false
+    // Capture the release that launched this process before its bundle can be replaced.
+    private let launchVersion=Workshop.importerURL.flatMap { Bundle(url:$0) }?
+        .object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String
     private var tick=0
     private var keys=[Int:EventHotKeyRef]()
     private var receiver:EventHandlerRef?
@@ -168,14 +173,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         DistributedNotificationCenter.default().addObserver(self,selector:#selector(changedSkin(_:)),name:Skin.changed,object:nil)
         DistributedNotificationCenter.default().addObserver(self,selector:#selector(reportMotion(_:)),name:DesktopMotion.request,object:nil)
         DistributedNotificationCenter.default().addObserver(self,selector:#selector(syncMotion(_:)),name:DesktopMotion.changed,object:nil)
-        let pointer=Timer(timeInterval:1.0/30.0,repeats:true){[weak self] _ in
-            guard let s=self,!s.paused,!s.viewingInventory else{return}
-            let pt=NSEvent.mouseLocation,time=ProcessInfo.processInfo.systemUptime
-            s.rails.forEach{$0.poll(pt,time)}
-            s.focusTrim.update(time,allowed:s.sleepReasons.isEmpty && !s.loggingOut && !s.present)
-        }
-        pointer.tolerance=0.006;pointerTimer=pointer
-        RunLoop.main.add(pointer,forMode:.common)
+        locked=canUpdateBackdrop && GateSession.current == .locked
         for name in [NSWorkspace.didActivateApplicationNotification,NSWorkspace.didLaunchApplicationNotification,NSWorkspace.didTerminateApplicationNotification,NSWorkspace.didWakeNotification,NSWorkspace.activeSpaceDidChangeNotification,NSWorkspace.didHideApplicationNotification,NSWorkspace.didUnhideApplicationNotification]{
             ws.notificationCenter.addObserver(self,selector:#selector(changed(_:)),name:name,object:nil)
         }
@@ -215,6 +213,33 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             self.report()
         }
+    }
+    private var canPollDock:Bool{
+        mainWindow != nil && !paused && !locked && !loggingOut && sleepReasons.isEmpty && !viewingInventory
+    }
+    private func syncPointerClock(){
+        if !canPollDock {
+            pointerTimer?.invalidate()
+            pointerTimer=nil
+            sampling=DockSampling()
+        } else if pointerTimer==nil {
+            pollDock(at:DockSampling.movingHz)
+        }
+    }
+    private func pollDock(at hz:Int){
+        pointerTimer?.invalidate()
+        let timer=Timer(timeInterval:1.0/Double(hz),repeats:true){ [weak self] timer in
+            guard let self else{timer.invalidate();return}
+            guard self.canPollDock else{self.syncPointerClock();return}
+            let point=NSEvent.mouseLocation,now=ProcessInfo.processInfo.systemUptime
+            self.rails.forEach{$0.poll(point,now)}
+            self.focusTrim.update(now,allowed:!self.present)
+            let next=self.sampling.rate(at:point,now:now,dragging:NSEvent.pressedMouseButtons != 0)
+            if next != hz && timer.isValid {self.pollDock(at:next)}
+        }
+        timer.tolerance=0.006
+        pointerTimer=timer
+        RunLoop.main.add(timer,forMode:.common)
     }
     @objc private func previewChanged(_ note:Notification){
         guard canUpdateBackdrop,let raw=note.object as? String,let pid=pid_t(raw),pid>1,
@@ -273,6 +298,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc @MainActor private func sessionEnding(){
         loggingOut=true;backingJob?.cancel()
+        syncPointerClock()
         stopSideTrip();sideRail.hide();receipt.hide()
         gate=GateLatch();GatePlayback.shared.stop()
     }
@@ -457,6 +483,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller.onAwayChanged={ [weak self] away in
             guard let self else{return}
             self.inventoryAway=away
+            self.syncPointerClock()
             if away{self.sideDirty=true;self.refresh(true)}
             else{
                 self.sideRail.hide()
@@ -468,6 +495,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else{return}
             self.inventoryWindow=nil
             self.inventoryAway=false
+            self.syncPointerClock()
             self.sideDirty=true
             self.refresh(true)
             if self.present && NSApp.isActive{self.mainWindow.makeKeyAndOrderFront(nil)}
@@ -480,6 +508,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         inventoryWindow=controller
+        syncPointerClock()
         controller.show(on:screen,behindGate:behindGate)
         inventoryEvent=arrival ?? "manual"
         preparedApps=nil
@@ -609,6 +638,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
                                              tuner:event=="unlock" ? tuner(.unlock):nil){[weak self] _ in
                 guard let self,self.arrivalSequence==token else{return}
                 self.inventoryWindow?.gateFinished()
+                if !self.viewingInventory {self.refresh(true)}
             }
         }
         guard inventory,allowsInventory else{preparedApps=nil;return}
@@ -629,9 +659,20 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         MainActor.assumeIsolated{handleLockEvent(note.name)}
     }
     @MainActor private func handleLockEvent(_ event:Notification.Name){
-        guard event==GateLatch.lock || gate.armed || inventoryLatch.armed else{return}
-        loginLaunch=false
         let session=GateSession.current
+        if event==GateLatch.lock && session == .locked {
+            locked=true
+            rails.forEach{$0.hide()}
+            syncPointerClock()
+        }else if event==GateLatch.unlock && session == .desktop {
+            locked=false
+            syncPointerClock()
+        }
+        guard event==GateLatch.lock || gate.armed || inventoryLatch.armed else{
+            if event==GateLatch.unlock && session == .desktop {refresh(true)}
+            return
+        }
+        loginLaunch=false
         let show=gate.observe(event,session:session,enabled:allowsArrival)
         let inventory=inventoryLatch.observe(event,session:session,enabled:allowsInventory && InventoryArrival.current.unlockEnabled)
         if event==GateLatch.lock{
@@ -669,12 +710,13 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         case NSWorkspace.sessionDidBecomeActiveNotification:sleepReasons.remove(NSWorkspace.sessionDidResignActiveNotification)
         default:sleepReasons.insert(note.name)
         }
-        if !sleepReasons.isEmpty {stopSideTrip();sideRail.hide();receipt.hide()}
+        if !sleepReasons.isEmpty {stopSideTrip();sideRail.hide();receipt.hide();focusTrim.hide()}
         else{refresh(true)}
         motion()
     }
     @objc private func motion(_ note:Notification?=nil){
         guard Thread.isMainThread else{DispatchQueue.main.async{[weak self] in self?.motion()};return}
+        syncPointerClock()
         guard let world=world,let win=mainWindow else{return}
         let info=ProcessInfo.processInfo,reduce=quiet
         if paused || reduce || !motionEnabled || !sleepReasons.isEmpty{
@@ -695,6 +737,8 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         // A status probe may arrive before the cross-process change notification.
         syncMotion(note)
         guard var report=world?.motionReport else{return}
+        report.appVersion=launchVersion
+        report.dockPollHz=pointerTimer.map{Int((1.0/$0.timeInterval).rounded())} ?? 0
         report.worldID=worldTheme?.id
         report.barLayers=Skin.current.barImages.count
         report.expectedBarLayers=LiveDesign.value.appearance.bars?.art?.count ?? 0
@@ -881,7 +925,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
     private func refresh(_ force:Bool=false){
-        guard mainWindow != nil,!paused,!viewingInventory else{return}
+        guard canPollDock else{return}
         let displays=screens
         let scale=DockScale.current()
         if mirrorsDock{_=try? dockMirror.refresh(catalog)}
@@ -914,8 +958,15 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     func applicationDidBecomeActive(_ notification:Notification){syncDesktopEdge();refresh()}
     private func timeChanged(){
-        if canUpdateBackdrop && !paused && sleepReasons.isEmpty{focusTrim.reload()}
-        guard !paused else{return}
+        guard !paused,!loggingOut,sleepReasons.isEmpty else{return}
+        if locked {
+            // A missed notification can resume input but must never replay an unlock.
+            guard GateSession.current == .desktop else{return}
+            locked=false
+            syncPointerClock()
+            refresh(true)
+        }
+        if canUpdateBackdrop && !viewingInventory{focusTrim.reload()}
         if let recipe {
             if world?.tuning.look == .auto && recipe.phase() != currentMoment {
                 rails.forEach{$0.hide()};rails.removeAll()

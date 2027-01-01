@@ -2,6 +2,24 @@ import Foundation
 import CoreGraphics
 @main struct EdgeTests {
     static func main(){
+        var cadence=DockSampling()
+        let outside=NSPoint(x:200,y:160)
+        precondition(cadence.rate(at:outside,now:4,dragging:false)==30)
+        precondition(cadence.rate(at:outside,now:4.7,dragging:false)==30)
+        precondition(cadence.rate(at:outside,now:5,dragging:false)==10)
+        precondition(cadence.rate(at:outside,now:5.1,dragging:true)==30)
+        precondition(cadence.rate(at:outside,now:6,dragging:false)==10)
+        let edge=NSPoint(x:200,y:1)
+        precondition(cadence.rate(at:edge,now:6.1,dragging:false)==30)
+        var trigger=EdgeTrigger()
+        let display=NSRect(x:0,y:0,width:1400,height:900)
+        let strip=NSRect(x:100,y:8,width:1200,height:74)
+        func test(_ point:NSPoint,_ time:TimeInterval)->Bool{
+            trigger.update(now:time,point:point,screen:display,bar:strip,atHome:false)
+        }
+        precondition(!test(edge,6.1) && !test(edge,6.13) && test(edge,6.17))
+        precondition(test(outside,6.22) && !test(outside,6.5))
+        print("PASS · idle, drag, pointer wake, edge dwell and timed dismissal")
         for screen in [NSRect(x:0,y:0,width:1920,height:1080),NSRect(x:-1470,y:124,width:1470,height:956)] {
             let bar=NSRect(x:screen.midX-500,y:screen.minY+6,width:1000,height:67)
             var state=EdgeTrigger()

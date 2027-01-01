@@ -2,6 +2,7 @@
 """Exercise the CLI against an isolated, fake desktop helper. Never run the installed app."""
 import json
 import os
+import plistlib
 from pathlib import Path
 import subprocess
 import tempfile
@@ -22,6 +23,7 @@ class TuneCLI(unittest.TestCase):
         engine = app / 'Contents/Resources/Engine/pack.py'
         engine.parent.mkdir(parents=True)
         engine.touch()
+        (app/'Contents/Info.plist').write_bytes(plistlib.dumps({'CFBundleShortVersionString':'9.8.7'}))
         helper = app / 'Contents/Helpers/SceneDesktop.app/Contents/MacOS/Workshop'
         helper.parent.mkdir(parents=True)
         self.status = helper.with_name('status.json')
@@ -52,6 +54,12 @@ else:
         self.assertEqual(result.returncode, expected, result.stderr)
         calls = [json.loads(line) for line in self.calls.read_text().splitlines()] if self.calls.exists() else []
         return calls, result.stdout
+
+    def test_mac_version_uses_bundle_without_launching_desktop(self):
+        for option in ('version','--version','-V'):
+            reply=subprocess.check_output(['/bin/bash',self.cli,option],text=True,timeout=5)
+            self.assertEqual(reply.strip(),'景匣 Mac 9.8.7')
+        self.assertFalse(self.calls.exists())
 
     def test_partial_update_while_stopped(self):
         calls, output = self.run_tune('--look=night', '--ripple', 'on')
