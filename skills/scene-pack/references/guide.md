@@ -28,7 +28,7 @@ python $scene make '海岸 来信' '海岸 来信.scenepack'
 python $scene check '海岸 来信.scenepack'
 ```
 
-从图片取色、核对视频、保存到景匣主题库和应用桌面外观仍需 Mac。
+Windows 可从 PNG 取色。视频参数校验和截取需要 ffprobe 与 FFmpeg。安装 Windows 桌面版后，可以双击包导入，选择组件，再开启互动桌面。只安装创作工具时不更改系统外观。
 
 | 想做什么 | 文件夹里放什么 | 使用时会看到什么 |
 | --- | --- | --- |

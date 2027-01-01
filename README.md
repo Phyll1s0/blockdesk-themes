@@ -1,5 +1,7 @@
 # <img src="docs/scene-icon.png" width="46" alt=""> 景匣 ScenePack
 
+> 使用 Windows？见 [Windows x64 版](windows/README.md)。可以把互动场景放在普通窗口下方，点画面里的物件启动应用，按 `B` 打开图鉴。下面的安装包和安装脚本适用于 Mac。
+
 把 Mac 桌面变成能点的场景。在璃月港点船打开浏览器，按 `B` 翻应用图鉴。换到星港总站，同一个键会打开车站的应用仓库。
 
 [在线逛主题馆](https://phyll1s0.github.io/scene-pack-themes/) · [安装景匣](#安装景匣) · [看 25 秒演示](demo/channel/screens/preview.mp4) · [自己做主题](#做自己的主题) · [使用指南](docs/guide.md)

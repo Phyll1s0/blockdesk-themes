@@ -1,6 +1,6 @@
 ---
 name: scene-pack
-description: "为 Mac 景匣创作、导入、切换和恢复 .scenepack 主题，包括联动换装、暂停外观、游戏风应用图鉴、Linux v4 主题、v5 布局预览和四时段外观。用户提到景匣、ScenePack、主题包、用作品或图片定制桌面和 Dock、访达文件图标、应用配色、锁屏和解锁视频，或要求给旧包加内容、减小体积、做可分享的主题时使用。"
+description: "为 Windows 和 Mac 景匣创作、导入、切换和恢复 .scenepack 主题，包括联动换装、暂停外观、游戏风应用图鉴、Linux v4 主题、v5 布局预览和四时段外观。用户提到景匣、ScenePack、主题包、用作品或图片定制桌面和 Dock、访达文件图标、应用配色、锁屏和解锁视频，或要求给旧包加内容、减小体积、做可分享的主题时使用。"
 ---
 
 # 景匣 ScenePack
@@ -35,7 +35,9 @@ description: "为 Mac 景匣创作、导入、切换和恢复 .scenepack 主题�
 
 ## 制作和检查
 
-在 Windows 上，用 `python scripts/scene.py` 制作和检查静态主题包，参见[PowerShell 示例](references/guide.md#素材清单)。用色号或已有色板配色。主题库、访达和系统外观需要 Mac，`plan` 仅供查看包内组件和预览素材。
+在 Windows 上，先用 PowerShell 的 `Get-Command scenepack` 和 `scenepack status` 核对本机独立桌面版。已安装时，用 `scenepack list` 查看主题，`scenepack open '文件.scenepack'` 导入并查看，`scenepack switch '主题名'` 启用已收藏的主题。`scenepack apps` 打开图鉴，`scenepack studio` 打开创作台，`scenepack off` 打开恢复页。Windows 桌面版 1.1 起可用 `scenepack desktop` 常驻互动桌面，`scenepack native` 暂时显示原图标，`scenepack window` 回到普通窗口。文件图标和标签在景匣文件柜内显示，影片用于前台待机和登录或解锁之后，Windows 安全登录保持原样。系统壁纸、应用配色和登录启动由用户在界面确认。
+
+仅安装创作工具时用 `python scripts/scene.py` 制作和检查主题包，参见[PowerShell 示例](references/guide.md#素材清单)。Windows 可从本机图片取色，媒体检查和无损截取需要 ffprobe 和 FFmpeg。`plan` 仅供查看包内组件和预览素材。
 
 从 Skill 所在目录运行以下命令。需要 Python 3.9 以上。装过命令行工具也可用 `~/.local/bin/scenepack` 代替 `python3 scripts/scene.py`。景匣 1.10.3 能打开 v1 至 v5，完整布局支持范围见 `references/worlds.md`。输出到新文件，保留原件。
 

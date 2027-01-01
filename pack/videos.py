@@ -6,8 +6,18 @@ import sys
 from archive import FILES, LIMITS, VIDEO_KEYS, member, need, parse
 
 
+def inspection_available():
+    if sys.platform == 'win32':
+        from windows_video import tool
+        return bool(tool('ffprobe'))
+    return sys.platform == 'darwin'
+
+
 def probe(path, *args):
     path = Path(path).absolute()
+    if sys.platform=='win32':
+        from windows_video import probe as native_probe
+        return native_probe(path,*args)
     need(sys.platform == 'darwin', '请在 Mac 上核对或无损截取视频，其他系统可另存完整原片。')
     need(not path.is_symlink() and path.is_file(), '请选择本机视频文件。')
     helper = Path(__file__).resolve().parent / 'adapters/video-helper'
@@ -23,7 +33,7 @@ def probe(path, *args):
 
 
 def validate(path, key, options, poster=None):
-    if key == 'lock' and not options:
+    if key == 'lock' and not options and sys.platform!='win32':
         from adapters.lock import inspect_asset
         return inspect_asset(path, poster)
     info = probe(path, poster or '--check')
@@ -45,7 +55,7 @@ def inspect(m, root, *, details=True):
             continue
         path = member(c, key)
         row = dict(bytes=m['files'][path]['bytes'], events=c[key].get('events', ['lock']))
-        if details and sys.platform == 'darwin':
+        if details and inspection_available():
             try:
                 row.update(probe(root/path))
             except (OSError, ValueError) as e:

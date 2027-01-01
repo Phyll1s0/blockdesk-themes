@@ -118,6 +118,9 @@ def suggest(image):
     import subprocess, sys, tempfile
     from pathlib import Path
     import archive
+    if sys.platform=='win32':
+        from windows_palette import swatches
+        return swatches(image)
     need(sys.platform=='darwin','从图片取色需要 macOS，也可以直接指定色号。')
     need(not image.is_symlink() and image.is_file() and 0<image.stat().st_size<=12*1024**2,'请选择本机横向 PNG。')
     raw=image.read_bytes()
