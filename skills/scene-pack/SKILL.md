@@ -54,4 +54,4 @@ python3 scripts/scene.py preview 小屋.scenepack 小屋预览 --trial
 
 ## 在 Linux 上应用
 
-在统一 Linux 分支的源码根目录，运行 `./linux/scenepack import 包.scenepack --plan` 核对组件、权限及确定性导入摘要；`./linux/scenepack import 包.scenepack --explore` 启动私有原生探索模式。v4 `setup.workspace` 推荐首屏时独立导入默认采用探索。包内 `interface` 先验证再报告本平台支持范围，Mac 专属渲染与验证后进场效果不等于 Linux 支持。v5 声明式布局走经校验的原生引擎，v6 游戏使用显式 `--play`。对宿主应用只用经用户同意、可回退的确定性事务。离线创作可参考[世界创作](references/world-creation.md)。Linux 入口见[原生探索](../../linux/EXPLORER.md)；任何 Linux 原生合成截图均须真实验证。
+在统一 Linux 分支的源码根目录，运行 `./linux/scenepack import 包.scenepack --plan` 核对组件、权限及确定性导入摘要；`./linux/scenepack import 包.scenepack --explore` 启动私有原生探索模式。v4 `setup.workspace` 推荐首屏时独立导入默认采用探索。包内 `interface` 先验证再报告本平台支持范围，Mac 专属渲染与验证后进场效果不等于 Linux 支持。v5 声明式布局走经校验的原生引擎，v6 创作可在 `world.json` 中填写经过校验的 `play` 字段并用正常 `make/check`；只允许可信游戏模块与引用的 PNG 素材。运行游戏仍需要显式 `--play` 或导入器勾选。Linux 安装 Pillow 后普通 `make` 可直接从 PNG 在本地取配色。对宿主应用只用经用户同意、可回退的确定性事务。离线创作可参考[世界创作](references/world-creation.md)。Linux 入口见[原生探索](../../linux/EXPLORER.md)；任何 Linux 原生合成截图均须真实验证。

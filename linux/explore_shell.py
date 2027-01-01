@@ -617,7 +617,12 @@ class Explorer:
                     if current==self.return_workspace and not self.win.get_visible():self.show("scene")
             def geometry(w):
                 a=w.get_allocation();return [a.x,a.y,a.width,a.height]
-            record=dict(mapped=self.win.get_mapped(),mode=self.mode,phase=self.phase,hidden=self.hidden,
+            launch_target=[]
+            if self.mode=="inventory" and self.win.get_mapped() and self.launch_button.get_mapped():
+                a=self.launch_button.get_allocation()
+                xy=self.launch_button.translate_coordinates(self.win,a.width//2,a.height//2)
+                if xy:launch_target=list(xy[-2:])
+            record=dict(launch_target=launch_target,mapped=self.win.get_mapped(),mode=self.mode,phase=self.phase,hidden=self.hidden,
                         combined=self.combined,pixel_hotbar=self.pixel,scene_slots=len(self.rail.get_children()),
                         selected=self.selected_id,slot_selection=self.wheel_index,slots=self.slots,
                         pick_slot=self.pick_slot,visible_count=len(self.visible_apps),last_launch=self.last_launch,

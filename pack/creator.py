@@ -88,9 +88,9 @@ def make_world(recipe,args,take,tmp):
     need(args.art is not None,'四时段样例需要 day.png。只打包单个组件时，请把该组件放到单独的文件夹。')
     need(recipe.stat().st_size<=v4.LIMIT_META,'world.json 太大。')
     config=parse(recipe.read_bytes())
-    keys={'format','phases','setup','interface','components','ui'}
+    keys={'format','phases','setup','interface','components','ui','play'}
     need(isinstance(config,dict) and set(config)<=keys,
-         'world.json 只放 format、phases、setup、interface、components 和 ui。主题信息用 make 参数指定。')
+         'world.json 只放 format、phases、setup、interface、components、ui 和 play。主题信息用 make 参数指定。')
     manifest=dict(config,base=v4.BASE,id=args.id,name=args.name,version=args.version,license=args.license)
     if args.author:manifest['author']=args.author
     base=tmp/v4.BASE

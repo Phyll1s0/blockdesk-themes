@@ -82,6 +82,26 @@ class SkillTests(unittest.TestCase):
             self.assertNotIn('launcher',diff['world']['missing'])
             self.assertEqual(diff['settings']['changed'],[])
 
+    def test_v6_local_play_recipe_roundtrip_and_unsafe_fields(self):
+        for i,skill in enumerate(self.roots):
+            folder=self.home/f"play-{i}"
+            self.run_cli(skill,"init",folder,"--world")
+            recipe=folder/"world.json"
+            row=json.loads(recipe.read_bytes());row["format"]="scene.pack/6"
+            row["play"]=dict(format="scene.play/1",module="garden",required=False,plots=6,growth_seconds=12,fishing_seconds=5,
+                             palette=dict(grass="#43695A",soil="#926645",water="#487C82",crop="#D4DCA0",highlight="#F2C976"))
+            recipe.write_text(json.dumps(row))
+            pack=self.home/f"play-{i}.scenepack"
+            self.run_cli(skill,"make",folder,pack)
+            self.assertEqual(self.run_cli(skill,"check",pack)["manifest"]["format"],"scene.pack/6")
+            with zipfile.ZipFile(pack) as z:
+                self.assertEqual(json.loads(z.read("manifest.json"))["play"],row["play"])
+            row["play"]["script"]="unknown executable"
+            recipe.write_text(json.dumps(row))
+            bad=self.home/f"bad-play-{i}.scenepack"
+            self.run_cli(skill,"make",folder,bad,expected_status=1)
+            self.assertFalse(bad.exists())
+
     def test_launch_layer_override_and_duplicate_warning(self):
         for i,skill in enumerate(self.roots):
             folder=self.home/f'夜色{i}'

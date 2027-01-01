@@ -106,9 +106,12 @@ def test(pack,shots,pointer,theme="living-garden",anchored=False):
                 point(*bar_data["action_targets"]["Apps"])
                 wait_for(album,lambda e:e["mapped"] and e["mode"]=="inventory","Visible hotbar did not open native album")
                 cap("world-album")
-                subprocess.run(["wtype","-s","200","foot"],env=keyenv,check=True,timeout=10)
-                chosen=wait_for(album,lambda e:e.get("selected") and "foot" in e["selected"].lower(),"Installed Foot is not discoverable")
-                subprocess.run(["wtype","-k","Return"],env=keyenv,check=True,timeout=10)
+                def launch_foot():
+                    subprocess.run(["wtype","-s","210","foot","-s","110"],env=keyenv,check=True,timeout=10)
+                    chosen=wait_for(album,lambda e:e.get("selected") and "foot" in e["selected"].lower() and len(e.get("launch_target",[]))==2,"Installed Foot is not discoverable")
+                    point(*chosen["launch_target"])
+                    return chosen
+                chosen=launch_foot()
                 def windows():return json.loads(cli("world","status",path))["windows"]
                 actual=wait_for(windows,lambda rows:any("foot" in (w.get("app_id") or "").lower() and w.get("workspace")==2 for w in rows),"Album did not launch real Foot on working workspace")
                 focus=next(w for w in actual if "foot" in (w.get("app_id") or "").lower())
@@ -129,7 +132,7 @@ def test(pack,shots,pointer,theme="living-garden",anchored=False):
                 # its workspace. Earlier explicit return canceled pending state.
                 point(*bar_data["action_targets"]["Apps"])
                 wait_for(album,lambda e:e["mapped"] and e["mode"]=="inventory","Second album did not open")
-                subprocess.run(["wtype","-s","200","foot","-k","Return"],env=keyenv,check=True,timeout=10)
+                launch_foot()
                 actual=wait_for(windows,lambda rows:any("foot" in (w.get("app_id") or "").lower() and w.get("workspace")==2 for w in rows),"Second real launch not observed")
                 focus=next(w for w in actual if "foot" in (w.get("app_id") or "").lower())
                 wait_for(album,lambda e:not e["mapped"] and e["pending_return"],"Return tracker unavailable")
@@ -140,7 +143,7 @@ def test(pack,shots,pointer,theme="living-garden",anchored=False):
                 assert read(path/"session.json")["pid"]==native_pid and not album()["mapped"]
                 point(*bar_data["action_targets"]["Apps"])
                 wait_for(album,lambda e:e["mapped"] and e["mode"]=="inventory","Third album did not open")
-                subprocess.run(["wtype","-s","200","foot","-k","Return"],env=keyenv,check=True,timeout=10)
+                launch_foot()
                 actual=wait_for(windows,lambda rows:any("foot" in (w.get("app_id") or "").lower() and w.get("workspace")==2 for w in rows),"Third real launch not observed")
                 focus=next(w for w in actual if "foot" in (w.get("app_id") or "").lower())
                 sway("workspace number 3")
@@ -169,7 +172,7 @@ def test(pack,shots,pointer,theme="living-garden",anchored=False):
             state=final["state"]
             assert read(saves/("play-"+theme+".json"))==state
         except BaseException:
-            for p in (root/"world.log",path/"play.log",path/"explore.log",path/"hotbar.log",path/"sway.log"):
+            for p in (root/"world.log",path/"play.log",path/"explore.log",path/"hotbar.log",path/"sway.log",path/"explore-evidence.json",path/"hotbar.json",path/"session.json"):
                 if p.exists(): print(p.name,p.read_text(errors="replace")[-6000:])
             raise
         finally:terminate(proc)

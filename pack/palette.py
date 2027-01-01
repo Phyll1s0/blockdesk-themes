@@ -118,10 +118,12 @@ def suggest(image):
     import subprocess, sys, tempfile
     from pathlib import Path
     import archive
-    need(sys.platform=='darwin','从图片取色需要 macOS，也可以直接指定色号。')
     need(not image.is_symlink() and image.is_file() and 0<image.stat().st_size<=12*1024**2,'请选择本机横向 PNG。')
     raw=image.read_bytes()
     archive.png(raw)
+    if sys.platform.startswith('linux'):
+        return _portable_swatches(raw)
+    need(sys.platform=='darwin','此平台暂不支持图片取色，也可以直接指定色号。')
     folder=Path(__file__).resolve().parent
     with tempfile.TemporaryDirectory() as temp:
         file=Path(temp)/'art.png'
@@ -137,6 +139,38 @@ def suggest(image):
         swatches=parse(result.stdout)
     need(isinstance(swatches,list) and swatches and all(color(v) for v in swatches),'取色结果无效。')
     return swatches
+
+def _portable_swatches(raw):
+    """Bounded deterministic PNG color sampling; no external tool or host writes."""
+    import io
+    try:
+        from PIL import Image
+    except ImportError as exc:
+        raise ValueError("Linux 图片取色需要 Pillow（如 python3-pil），或直接指定色号。") from exc
+    # The caller already validates byte and dimension bounds with archive.png.
+    # Downsample once, before visiting individual pixels, and ignore transparency.
+    from collections import defaultdict
+    groups=defaultdict(lambda:[0,0,0,0])
+    with Image.open(io.BytesIO(raw),formats=["PNG"]) as im:
+        im.thumbnail((96,96),Image.Resampling.BOX)
+        for r,g,b,a in im.convert("RGBA").getdata():
+            if a<128:continue
+            row=groups[(r//16,g//16,b//16)]
+            row[0]+=a;row[1]+=r*a;row[2]+=g*a;row[3]+=b*a
+    need(bool(groups),"图片没有足够的不透明颜色，试试直接指定色号。")
+    candidates=[]
+    for weight,r,g,b in groups.values():
+        c=hexcolor((r/weight/255,g/weight/255,b/weight/255))
+        values=rgb(c);sat=max(values)-min(values)
+        light=luminance(c)
+        score=weight*(.45+sat)*(.7+.3*(1-abs(light-.5)*2))
+        candidates.append((score,weight,c))
+    selected=[]
+    for _,_,c in sorted(candidates,reverse=True):
+        if all(sum((a-b)**2 for a,b in zip(rgb(c),rgb(old)))>.045 for old in selected):
+            selected.append(c)
+        if len(selected)==6:break
+    return selected
 
 def from_swatches(swatches):
     accent=swatches[0]

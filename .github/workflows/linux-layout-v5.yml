@@ -37,6 +37,7 @@ jobs:
           runuser -u scene -- python3 -B -m unittest discover -s tests -p 'test_layout_schema.py' -v
           runuser -u scene -- python3 -B -m unittest discover -s tests -p 'test_explore_model.py' -v
           runuser -u scene -- python3 -B tests/scene_world.py
+          runuser -u scene -- python3 -B tests/scene_skill.py
       - name: Build two original worlds from editable declarative sources
         run: |
           runuser -u scene -- python3 -I -B examples/skinpack-v5/build_examples.py /tmp/layout-packs

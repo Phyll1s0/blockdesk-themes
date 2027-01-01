@@ -30,7 +30,7 @@ python $scene make '海岸 来信' '海岸 来信.scenepack'
 python $scene check '海岸 来信.scenepack'
 ```
 
-从图片取色、核对视频、保存到景匣主题库和应用桌面外观仍需 Mac。
+Linux 加装 Pillow（例如 python3-pil）可本地抽取静态 PNG 配色。Windows 的纯配色包制作不依赖 Mac；核对视频及 Mac 主题库、系统外观仍需相应平台。
 Linux 也能用源码打包、校验和预览，实际启用以[独立会话支持范围](../../../linux/README.md)为准。
 
 | 想做什么 | 文件夹里放什么 | 使用时会看到什么 |
