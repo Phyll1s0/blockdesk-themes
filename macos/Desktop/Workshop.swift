@@ -86,8 +86,7 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var sampling=DockSampling()
     private var locked=false
     // Capture the release that launched this process before its bundle can be replaced.
-    private let launchVersion=Workshop.importerURL.flatMap { Bundle(url:$0) }?
-        .object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String
+    private let launchInfo=Workshop.importerURL.flatMap { Bundle(url:$0) }?.infoDictionary
     private var tick=0
     private var keys=[Int:EventHotKeyRef]()
     private var receiver:EventHandlerRef?
@@ -641,7 +640,11 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if !self.viewingInventory {self.refresh(true)}
             }
         }
-        guard inventory,allowsInventory else{preparedApps=nil;return}
+        guard inventory,allowsInventory else{
+            preparedApps=nil
+            if !playing && !viewingInventory {refresh(true)}
+            return
+        }
         let reveal={ [weak self] in
             guard let self,self.arrivalSequence==token,self.allowsInventory,self.sleepReasons.isEmpty,
                   GateSession.current == .desktop else{return}
@@ -737,7 +740,8 @@ final class Workshop:NSObject, NSApplicationDelegate, NSMenuDelegate {
         // A status probe may arrive before the cross-process change notification.
         syncMotion(note)
         guard var report=world?.motionReport else{return}
-        report.appVersion=launchVersion
+        report.appVersion=launchInfo?["CFBundleShortVersionString"] as? String
+        report.appBuild=launchInfo?["CFBundleVersion"] as? String
         report.dockPollHz=pointerTimer.map{Int((1.0/$0.timeInterval).rounded())} ?? 0
         report.worldID=worldTheme?.id
         report.barLayers=Skin.current.barImages.count

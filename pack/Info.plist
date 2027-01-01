@@ -6,7 +6,7 @@
 <key>CFBundleIdentifier</key><string>studio.scenepack.importer</string>
 <key>CFBundleExecutable</key><string>Scene</string>
 <key>CFBundleIconFile</key><string>Scene.icns</string>
-<key>CFBundleVersion</key><string>28</string>
+<key>CFBundleVersion</key><string>29</string>
 <key>CFBundleShortVersionString</key><string>1.11.0</string>
 <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
 <key>CFBundlePackageType</key><string>APPL</string>

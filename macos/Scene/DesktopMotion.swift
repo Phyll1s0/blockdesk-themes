@@ -73,7 +73,7 @@ enum DesktopMotion: String {
         var headerMode:String?
         var menuBadge:Bool?
         var menuInset:Double?
-        var appVersion:String?
+        var appVersion,appBuild:String?
         var dockPollHz:Int?
 
         // A full report can include both the unlock diagnostics and an open inventory.

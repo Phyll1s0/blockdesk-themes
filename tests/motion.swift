@@ -58,6 +58,7 @@ import QuartzCore
         report.worldID=String(repeating:"d",count:64)
         report.revision=UUID().uuidString
         report.appVersion="1.11.0"
+        report.appBuild="29"
         report.dockPollHz=10
         report.gateFrames=75
         report.inventoryPage="scene"
@@ -68,7 +69,7 @@ import QuartzCore
         func decode(_ data:Data)->DesktopMotion.Report?{
             DesktopMotion.Report.live(data,themeID:report.themeID,revision:report.revision)
         }
-        precondition(decode(raw)?.appVersion=="1.11.0" && decode(raw)?.dockPollHz==10)
+        precondition(decode(raw)?.appVersion=="1.11.0" && decode(raw)?.appBuild=="29" && decode(raw)?.dockPollHz==10)
         precondition(DesktopMotion.Report.live(raw,themeID:"other",revision:report.revision)==nil)
         precondition(DesktopMotion.Report.live(raw,themeID:report.themeID,revision:"stale")==nil)
         raw.append(Data(repeating:32,count:4096))

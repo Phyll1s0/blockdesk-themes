@@ -61,7 +61,7 @@ mac="$(python3 -IB scripts/release_macos.py "$out" "$releases")" &&
 
 ### Mac 怎样检查更新
 
-景匣首页的版本号取自正在运行的管理窗口。点开可核对正在运行的桌面版本。`scenepack version` 查看「应用程序」里安装的版本，`scenepack status` 的 `appVersion` 查看桌面进程启动时读到的版本。旧版桌面没有这个字段，重启景匣桌面后再核对。
+景匣首页的版本号取自正在运行的管理窗口。点开可以核对桌面进程的版本号和构建号。`scenepack version` 查看「应用程序」里安装的版本，`scenepack status` 的 `appVersion` 和 `appBuild` 分别是桌面进程启动时读到的版本号和构建号。若刚替换了应用，桌面仍报告旧版或缺少这些字段，重启景匣桌面后再核对。
 
 只有点击「检查 Mac 更新」才会查询 [GitHub Releases](https://github.com/Phyll1s0/scene-pack/releases)。景匣按版本号比较已发布的 Mac 安装包，接受当前架构和通用包，兼容以前的 `vX.Y.Z` 和 `ScenePack-Mac-arm64.zip`。草稿、预发布、缺少安装包和上传中的版本都会跳过。请求只读公开发布列表，不会发送桌面设置、应用清单或主题文件。若分页查询中断，界面会提示重试。
 

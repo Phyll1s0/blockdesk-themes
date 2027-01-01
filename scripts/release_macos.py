@@ -16,13 +16,16 @@ def require(value, message):
         raise ValueError(message)
 
 
+def architectures(path):
+    require(path.is_file() and not path.is_symlink(), f'缺少可执行文件 {path.name}')
+    return set(subprocess.check_output(['/usr/bin/lipo', '-archs', path], text=True).split())
+
+
 def bundle(path, identifier, executable):
     info = plistlib.loads((path / 'Contents/Info.plist').read_bytes())
     require(info['CFBundleIdentifier'] == identifier and info['CFBundleExecutable'] == executable,
             '应用标识或可执行文件不符')
-    archs = subprocess.check_output(
-        ['/usr/bin/lipo', '-archs', path / 'Contents/MacOS' / executable], text=True).split()
-    return info, set(archs)
+    return info, architectures(path / 'Contents/MacOS' / executable)
 
 
 def asset_names(version, architectures):
@@ -92,7 +95,11 @@ def prepare(source, output):
     require(archs == helper_archs, '景匣和桌面组件的架构不同')
     version = info['CFBundleShortVersionString']
     tag, app_name, skill_name = asset_names(version, archs)
-    verify_skill(skill, app / 'Contents/Resources/Engine', directory)
+    engine = app / 'Contents/Resources/Engine'
+    for name in ('encode', 'extract', 'adapters/finder-host', 'adapters/terminal-helper',
+                 'adapters/video-helper', 'adapters/lock-helper', 'adapters/marks-helper'):
+        require(archs <= architectures(engine / name), f'{name} 缺少所需的 Mac 芯片架构')
+    verify_skill(skill, engine, directory)
     dest = output / tag
     require(not dest.exists() and not dest.is_symlink(), '该版本已打包，请用新的输出位置')
     output.mkdir(parents=True, exist_ok=True)

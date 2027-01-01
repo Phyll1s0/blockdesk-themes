@@ -3,6 +3,7 @@ import Foundation
 /// Only a manual request reads the public release list. Never execute or download an asset.
 struct MacRelease {
     static let installed = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? ""
+    static let build = Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? ""
     #if arch(arm64)
     static let architecture = "arm64"
     #else

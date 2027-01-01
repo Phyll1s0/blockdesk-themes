@@ -328,17 +328,19 @@ struct MacVersionPanel:View {
     @ViewState private var release:MacRelease?
     @ViewState private var error:String?
 
-    private var desktop:String {
+    var desktop:String {
         if !status.running {return status.state=="正在查看" ? status.state:"桌面未运行"}
         guard let current=status.appVersion else{return "桌面正在运行，版本未确认"}
-        return current==MacRelease.installed ? "桌面已运行同一版本":"桌面仍在运行 "+current
+        guard current==MacRelease.installed else{return "桌面仍在运行 "+current}
+        guard let build=status.appBuild else{return "桌面版本 "+current+"，构建号未知"}
+        return build==MacRelease.build ? "桌面已运行同一版本":"桌面仍在运行 \(current) (\(build))"
     }
     var body:some View {
         VStack(alignment:.leading,spacing:12){
             HStack(spacing:10){
                 Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:42,height:42)
                 VStack(alignment:.leading,spacing:3){
-                    Text("景匣 "+MacRelease.installed).font(.headline)
+                    Text("景匣 \(MacRelease.installed) (\(MacRelease.build))").font(.headline)
                     Text(MacRelease.architecture=="arm64" ? "Mac · Apple 芯片":"Mac · Intel")
                         .font(.caption).foregroundStyle(.secondary)
                 }
